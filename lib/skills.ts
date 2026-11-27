@@ -64,7 +64,9 @@ let isFetchingPersonaSkills = false;
 
 const userSkillsCache = new Map<number, { skills: { skill_id: string; granted: boolean }[]; time: number }>();
 
-const CACHE_TTL_MS = 600_000; // 10 minutes
+// 30 seconds: the cache refreshes in the background without slowing a request, and a switch in Settings > Skills must reach every page (the
+// session reads these skills on every request, and each server bundle keeps its own copy) within about half a minute, without anyone logging in again.
+const CACHE_TTL_MS = 30_000;
 
 export function invalidateSkillsCache(): void {
   cachedSkills = null;
