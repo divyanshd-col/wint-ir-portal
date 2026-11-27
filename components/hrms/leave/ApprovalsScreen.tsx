@@ -81,8 +81,7 @@ function ActionPanel({ it, onDone }: { it: Item; onDone: (msg: string) => void }
   return (
     <div className="col" style={{ gap: 14 }}>
       {err && <Banner kind="error">{err}</Banner>}
-      {(it.fullHalves?.length ?? 0) > 0 && !over && <Banner kind="error">Limit crossed for this day. Please reach out to your Sr TL.</Banner>}
-      {a.approveBlockedWhy && <Banner kind="info">{a.approveBlockedWhy}</Banner>}
+      {a.approveBlockedWhy && <Banner kind={(it.fullHalves?.length ?? 0) > 0 ? 'error' : 'info'}>{a.approveBlockedWhy}</Banner>}
       <div className="row">{acts.map(x => <Button key={x} kind={act === x ? 'primary' : 'secondary'} size="sm" onClick={() => { setAct(x); setErr(null); }}>{label(x)}</Button>)}</div>
       {act && <div className="col" style={{ gap: 12, paddingTop: 4 }}>
         <Field label="Reason" req help={reason.trim() ? `${first} sees this reason.` : 'Required. The button stays off until it’s filled.'}><textarea className="input" placeholder="Write your reason" value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></Field>
