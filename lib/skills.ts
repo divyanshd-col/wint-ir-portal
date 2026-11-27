@@ -27,7 +27,8 @@ export interface PersonaWithSkills extends Persona {
 let cachedSkills: Skill[] | null = null;
 let cachedSkillsTime = 0;
 
-// Hardcoded fallback mappings in case DB is momentarily unreachable
+// Hardcoded fallback mappings in case DB is momentarily unreachable. Roster and Leave stay off for agents and QA here (and TLs use leave only
+// once it is switched on): the fallback must fail closed, because the database is what grants them (scripts/leave-rules.test.ts, scripts/roster.test.ts).
 const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
   admin: [
     'roster:view:access', 'roster:manage:access',
@@ -38,7 +39,6 @@ const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
     'tl:quality_calls:access', 'tl:reports:access', 'agent:my_analytics:access',
     'agent:my_chats:access', 'agent:my_calls:access', 'agent:reports:access',
     'tokens:view:access', 'settings:manage:access', 'users:manage:access', 'skills:manage:access',
-    'roster:view:access', 'roster:manage:access', 'leave:use:access', 'leave:approve:access',
   ],
   tl: [
     'roster:view:access', 'roster:manage:access',
@@ -46,18 +46,15 @@ const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
     'chat:access', 'analytics:access', 'call_analysis:access', 'cx_dashboard:access',
     'quality:analytics:access', 'tl:team_analytics:access', 'tl:member_analytics:access',
     'tl:quality_chats:access', 'tl:quality_calls:access', 'tl:reports:access',
-    'roster:view:access', 'roster:manage:access', 'leave:use:access', 'leave:approve:access',
   ],
   quality: [
     'roster:view:access',
     'chat:access', 'cx_dashboard:access', 'quality:analytics:access',
     'quality:chat_eval:access', 'quality:call_eval:access',
-    'roster:view:access',
   ],
   agent: [
     'chat:access', 'quality:analytics:access', 'agent:my_analytics:access',
     'agent:my_chats:access', 'agent:my_calls:access', 'agent:reports:access',
-    'roster:view:access', 'leave:use:access',
   ],
 };
 
