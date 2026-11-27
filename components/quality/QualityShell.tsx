@@ -115,6 +115,11 @@ export default function QualityShell({ role, name, skills, children }: Props) {
   const platformDomain = user?.platformDomain || 'cx';
   const activeDomain: 'cx' | 'pcg' = user?.activeDomain || (platformDomain === 'pcg' ? 'pcg' : 'cx');
 
+  const resolvedRole = (role || user?.role || '').toLowerCase();
+  if (activeDomain !== 'pcg' && ['agent', 'tl', 'quality'].includes(resolvedRole)) {
+    return <>{children}</>;
+  }
+
   const nav = activeDomain === 'pcg' ? PCG_NAV : NAV_ALL;
 
   return (
