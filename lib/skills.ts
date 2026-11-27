@@ -108,6 +108,18 @@ export async function listAllSkills(): Promise<Skill[]> {
   }
 }
 
+/** Read every persona's skills from the database into the cache. Awaited after a change so the next read sees it; also run in the background when the cache is old. */
+export async function refreshPersonaSkills(): Promise<void> {
+  const rows = await query<{ persona_id: string; skill_id: string }>('SELECT persona_id, skill_id FROM persona_skills');
+  const map: Record<string, string[]> = { admin: [], tl: [], quality: [], agent: [] };
+  for (const row of rows) {
+    if (!map[row.persona_id]) map[row.persona_id] = [];
+    map[row.persona_id].push(row.skill_id);
+  }
+  cachedPersonaSkills = map;
+  cachedPersonaSkillsTime = Date.now();
+}
+
 export async function getPersonaSkillsMap(): Promise<Record<string, string[]>> {
   const now = Date.now();
   if (now - cachedPersonaSkillsTime < CACHE_TTL_MS) {
@@ -115,31 +127,9 @@ export async function getPersonaSkillsMap(): Promise<Record<string, string[]>> {
   }
   if (!isFetchingPersonaSkills) {
     isFetchingPersonaSkills = true;
-    (async () => {
-      try {
-        const rows = await query<{ persona_id: string; skill_id: string }>(
-          'SELECT persona_id, skill_id FROM persona_skills'
-        );
-        const map: Record<string, string[]> = {
-          admin: [],
-          tl: [],
-          quality: [],
-          agent: [],
-        };
-        for (const row of rows) {
-          if (!map[row.persona_id]) {
-            map[row.persona_id] = [];
-          }
-          map[row.persona_id].push(row.skill_id);
-        }
-        cachedPersonaSkills = map;
-        cachedPersonaSkillsTime = Date.now();
-      } catch (err) {
-        console.warn('[skills] Background fetch failed:', (err as Error)?.message);
-      } finally {
-        isFetchingPersonaSkills = false;
-      }
-    })();
+    refreshPersonaSkills()
+      .catch((err) => { console.warn('[skills] Background fetch failed:', (err as Error)?.message); })
+      .finally(() => { isFetchingPersonaSkills = false; });
   }
   return cachedPersonaSkills;
 }
@@ -299,6 +289,8 @@ export async function togglePersonaSkill(
   });
 
   invalidateSkillsCache();
+  // Read the new list now (not in the background), so the answer below, and the next page that is opened, already show the change.
+  await refreshPersonaSkills().catch((err) => { console.warn('[skills] Refresh after a change failed:', (err as Error)?.message); });
   return getSkillsForPersona(personaId);
 }
 
