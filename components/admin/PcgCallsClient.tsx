@@ -23,6 +23,7 @@ import PcgQualityParametersView from './PcgQualityParametersView';
 import PcgTlCallsView from './PcgTlCallsView';
 import PcgPeriodFilter, { type PcgPeriod } from './PcgPeriodFilter';
 import PcgChatQualityView from './PcgChatQualityView';
+import PcgRmHomeView from './PcgRmHomeView';
 import PcgEmailQualityView from './PcgEmailQualityView';
 
 // Type definitions
@@ -155,7 +156,7 @@ interface TeamLeadSummary {
   rms: string[];
 }
 
-export type PcgTab = 'calls' | 'chat_quality' | 'email_quality' | 'tl_calls' | 'team_analytics' | 'rm_performance' | 'member_analytics' | 'scorecard' | 'disputes' | 'security' | 'parameter_definitions';
+export type PcgTab = 'home' | 'quality' | 'my_performance' | 'team_perf' | 'admin_team_perf' | 'disputes_hub' | 'calls' | 'chat_quality' | 'email_quality' | 'tl_calls' | 'team_analytics' | 'rm_performance' | 'member_analytics' | 'scorecard' | 'disputes' | 'security' | 'parameter_definitions';
 
 const PCG_FALLBACK_TL_TEAMS: Record<string, string[]> = {
   Swetha: [
@@ -366,14 +367,28 @@ export default function PcgCallsClient() {
   const isSuperAdmin = Boolean((session?.user as any)?.isSuperAdmin);
   const platformDomain = (session?.user as any)?.platformDomain || 'pcg';
   const loggedInUserName = (session?.user as any)?.name || '';
+  const loggedInUserEmail = ((session?.user as any)?.email || '').toLowerCase();
 
   // Persona switcher: 'agent' | 'tl' | 'admin'
   const defaultPersona: 'agent' | 'tl' | 'admin' =
     userRole === 'agent' ? 'agent' : userRole === 'tl' ? 'tl' : 'admin';
   const [activePersona, setActivePersona] = useState<'agent' | 'tl' | 'admin'>(defaultPersona);
 
+  const isDiyaRm = activePersona === 'agent';
+
+  const isSwethaTl = activePersona === 'tl';
+
+  const isPcgAdmin = activePersona === 'admin';
+
+  const hasUnifiedPcgHome = isDiyaRm || isSwethaTl || isPcgAdmin;
+
   // SubTab: 'calls' (calls list & analytics) | 'scorecard' (weekly RM scorecard) | 'disputes' (quality disputes)
   const [activeTab, setActiveTab] = useState<PcgTab>('calls');
+  const [qualityChannel, setQualityChannel] = useState<'chats' | 'calls' | 'emails'>('chats');
+  const [perfSubTab, setPerfSubTab] = useState<'scorecard' | 'analytics'>('scorecard');
+  const [tlPerfSubTab, setTlPerfSubTab] = useState<'member_analytics' | 'scorecard'>('member_analytics');
+  const [adminPerfSubTab, setAdminPerfSubTab] = useState<'team_analytics' | 'member_analytics' | 'rm_performance'>('team_analytics');
+  const [disputesChannel, setDisputesChannel] = useState<'chats' | 'calls' | 'emails'>('chats');
 
   // Selected RM should lock to logged-in user when user is an agent
   const [selectedRm, setSelectedRm] = useState<string>(
@@ -438,14 +453,16 @@ export default function PcgCallsClient() {
         setActiveCohortToggle('tl');
       } else if (tabParam === 'tl_chats') {
         setActiveTab('chat_quality');
-      } else if (tabParam === 'scorecard' || tabParam === 'chat_quality' || tabParam === 'email_quality' || tabParam === 'disputes' || tabParam === 'calls' || tabParam === 'member_analytics' || tabParam === 'team_analytics' || tabParam === 'rm_performance' || tabParam === 'security' || tabParam === 'parameter_definitions') {
+      } else if (tabParam === 'home' || tabParam === 'quality' || tabParam === 'my_performance' || tabParam === 'team_perf' || tabParam === 'admin_team_perf' || tabParam === 'disputes_hub' || tabParam === 'scorecard' || tabParam === 'chat_quality' || tabParam === 'email_quality' || tabParam === 'disputes' || tabParam === 'calls' || tabParam === 'member_analytics' || tabParam === 'team_analytics' || tabParam === 'rm_performance' || tabParam === 'security' || tabParam === 'parameter_definitions') {
         if ((activePersona === 'agent' || activePersona === 'tl') && (tabParam === 'team_analytics' || tabParam === 'rm_performance')) {
-          setActiveTab('calls');
+          setActiveTab(hasUnifiedPcgHome ? 'home' : 'calls');
         } else if (activePersona === 'agent' && tabParam === 'parameter_definitions') {
-          setActiveTab('calls');
+          setActiveTab(isDiyaRm ? 'home' : 'calls');
         } else {
           setActiveTab(tabParam as PcgTab);
         }
+      } else if (!tabParam && hasUnifiedPcgHome) {
+        setActiveTab('home');
       }
       const callIdParam = urlParams.get('callId') || urlParams.get('call_id') || urlParams.get('cid');
       if (callIdParam) {
@@ -1465,7 +1482,9 @@ export default function PcgCallsClient() {
                   );
                   const canOverride = activePersona === 'tl'
                     ? !isTlCall
-                    : (isTlCall && (isMappedAdmin || userRole === 'admin'));
+                    : activePersona === 'admin'
+                      ? (isTlCall && isMappedAdmin)
+                      : false;
 
                   return (
                     <React.Fragment key={call.id}>
@@ -1766,7 +1785,7 @@ export default function PcgCallsClient() {
           {/* Global Date Selector */}
           {/* Calls and TL Calls have the period filter in the page itself, Team / Member Analytics their own period controls;
               Scorecard, RM Performance, Security and Parameters do not use a date range. Only Disputes still relies on this one. */}
-          {activeTab === 'disputes' && (
+          {(activeTab === 'disputes' || (activeTab === 'disputes_hub' && disputesChannel === 'calls')) && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs text-[#71717A] font-semibold">Date Range:</span>
               <select
@@ -1809,18 +1828,56 @@ export default function PcgCallsClient() {
           )}
 
           <div className="flex items-center gap-1.5 ml-2">
+            {hasUnifiedPcgHome && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('home')}
+                aria-label="Home"
+                title="Home"
+                className="w-8 h-8 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-700 cursor-pointer transition"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                  <polyline points="9 22 9 12 15 12 15 22" />
+                </svg>
+              </button>
+            )}
             <ThemeToggle />
             <AccountMenu
               name={loggedInUserName}
               email={session?.user?.email ?? ''}
               role={userRole}
               roleLabel={userRole === 'agent' ? 'RM' : userRole === 'tl' ? 'Team Lead' : 'Admin'}
+              showSecurity={hasUnifiedPcgHome}
             />
           </div>
         </div>
       </header>
 
-      {/* ── BODY: SIDEBAR + MAIN CONTENT (EXACT CX TL REPLICATION) ───────── */}
+      {hasUnifiedPcgHome && activeTab === 'home' ? (
+        <PcgRmHomeView
+          rmName={loggedInUserName || (isPcgAdmin ? 'Admin' : isSwethaTl ? 'Swetha' : 'Diya Sharma')}
+          rmEmail={loggedInUserEmail}
+          sidebarTitle={isPcgAdmin ? 'PCG ADMIN TOOLS' : isSwethaTl ? 'PCG TL TOOLS' : 'PCG RM TOOLS'}
+          onOpenAnalytics={() => {
+            if (isPcgAdmin) {
+              setAdminPerfSubTab('team_analytics');
+              handleTabChange('admin_team_perf');
+            } else if (isSwethaTl) {
+              setTlPerfSubTab('member_analytics');
+              handleTabChange('team_perf');
+            } else {
+              setPerfSubTab('analytics');
+              handleTabChange('my_performance');
+            }
+          }}
+          onOpenQuality={() => {
+            setQualityChannel(isSwethaTl || isPcgAdmin ? 'calls' : 'chats');
+            handleTabChange('quality');
+          }}
+        />
+      ) : (
+      /* ── BODY: SIDEBAR + MAIN CONTENT (EXACT CX TL REPLICATION) ───────── */
       <div className="flex flex-1 min-h-[calc(var(--vh100)_-_65px)] bg-[#f5f3ee]">
         {/* Left Sidebar Panel (Replicated from CX TL with Call Quality & RM Scorecard) */}
         <aside
@@ -1840,24 +1897,112 @@ export default function PcgCallsClient() {
             {activePersona === 'admin' ? 'Admin' : activePersona === 'tl' ? 'Team Lead' : 'Agent'}
           </div>
 
-          {/* 1. Team Analytics Navigation Link (For Admin) */}
-          {activePersona === 'admin' && (
-            <button
-              type="button"
-              onClick={() => handleTabChange('team_analytics')}
-              className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'team_analytics' ? ' active' : ''}`}
-            >
-              <span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="20" x2="18" y2="10" />
-                  <line x1="12" y1="20" x2="12" y2="4" />
-                  <line x1="6" y1="20" x2="6" y2="14" />
-                </svg>
-              </span>
-              <span className="quality-shell-sidebar-label">Team Analytics</span>
-            </button>
-          )}
+          {hasUnifiedPcgHome ? (
+            activeTab === 'admin_team_perf' || (isPcgAdmin && activeTab === 'scorecard') ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('admin_team_perf')}
+                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'admin_team_perf' ? ' active' : ''}`}
+                >
+                  <span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="20" x2="18" y2="10" />
+                      <line x1="12" y1="20" x2="12" y2="4" />
+                      <line x1="6" y1="20" x2="6" y2="14" />
+                    </svg>
+                  </span>
+                  <span className="quality-shell-sidebar-label">Team Performance</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('scorecard')}
+                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'scorecard' ? ' active' : ''}`}
+                >
+                  <span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                      <polyline points="14 2 14 8 20 8" />
+                      <line x1="16" y1="13" x2="8" y2="13" />
+                      <line x1="16" y1="17" x2="8" y2="17" />
+                    </svg>
+                  </span>
+                  <span className="quality-shell-sidebar-label">Scorecard</span>
+                </button>
+              </>
+            ) : activeTab === 'my_performance' || activeTab === 'team_perf' ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange(isSwethaTl ? 'team_perf' : 'my_performance')}
+                  className="quality-shell-sidebar-link quality-shell-sidebar-btn active"
+                  style={{ height: 'auto', minHeight: 38, paddingTop: 8, paddingBottom: 8, paddingRight: 12, textAlign: 'left', lineHeight: 1.25, whiteSpace: 'normal' }}
+                >
+                  <span style={{ flexShrink: 0 }}>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="20" x2="18" y2="10" />
+                      <line x1="12" y1="20" x2="12" y2="4" />
+                      <line x1="6" y1="20" x2="6" y2="14" />
+                    </svg>
+                  </span>
+                  <span className="quality-shell-sidebar-label" style={{ whiteSpace: 'normal' }}>
+                    {isSwethaTl ? 'Team Performance & Scorecard' : 'My Performance'}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <>
+                {/* 1. Quality */}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('quality')}
+                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'quality' ? ' active' : ''}`}
+                >
+                  <span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                  </span>
+                  <span className="quality-shell-sidebar-label">Quality</span>
+                </button>
 
+                {/* 2. Disputes */}
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('disputes_hub')}
+                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'disputes_hub' ? ' active' : ''}`}
+                >
+                  <span>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                      <line x1="4" y1="22" x2="4" y2="15" />
+                    </svg>
+                  </span>
+                  <span className="quality-shell-sidebar-label">Disputes</span>
+                </button>
+
+                {/* 3. Quality Parameters (TL & Admin) */}
+                {(isSwethaTl || isPcgAdmin) && (
+                  <button
+                    type="button"
+                    onClick={() => handleTabChange('parameter_definitions')}
+                    className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'parameter_definitions' ? ' active' : ''}`}
+                  >
+                    <span>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
+                        <path d="M8 7h8" />
+                        <path d="M8 11h8" />
+                        <path d="M8 15h5" />
+                      </svg>
+                    </span>
+                    <span className="quality-shell-sidebar-label">Quality Parameters</span>
+                  </button>
+                )}
+              </>
+            )
+          ) : (
+          <>
           {/* 2. Member Analytics / My Analytics Navigation Link */}
           <button
             type="button"
@@ -1934,29 +2079,8 @@ export default function PcgCallsClient() {
             <span className="quality-shell-sidebar-label">{activePersona === 'agent' ? 'My Scorecard' : 'RM Scorecard'}</span>
           </button>
 
-          {/* 5. RM Performance Navigation Link */}
-          {activePersona === 'admin' && (
-            <button
-              type="button"
-              onClick={() => handleTabChange('rm_performance')}
-              className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'rm_performance' ? ' active' : ''}`}
-            >
-              <span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
-                  <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
-                  <path d="M4 22h16" />
-                  <path d="M10 14.66V17c0 .55-.45 1-1 1H7" />
-                  <path d="M14 14.66V17c0 .55.45 1 1 1h2" />
-                  <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-                </svg>
-              </span>
-              <span className="quality-shell-sidebar-label">RM Performance</span>
-            </button>
-          )}
-
-          {/* 6. Quality Parameter Definitions Navigation Link (For TL and Admin) */}
-          {(activePersona === 'admin' || activePersona === 'tl') && (
+          {/* 6. Quality Parameter Definitions Navigation Link (For TL) */}
+          {activePersona === 'tl' && (
             <button
               type="button"
               onClick={() => handleTabChange('parameter_definitions')}
@@ -1974,41 +2098,26 @@ export default function PcgCallsClient() {
             </button>
           )}
 
-          {/* Bottom section: Security & Settings */}
+          {/* Bottom section: Security */}
+          {!hasUnifiedPcgHome && (
           <div className="mt-4 pt-3 border-t border-[var(--sb-border)]">
-            {/* Security Navigation Link (Agent and TL). Admins reach Security inside Settings, so it is not repeated for them. */}
-            {activePersona !== 'admin' && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('security')}
-                className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'security' ? ' active' : ''}`}
-              >
-                <span>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                  </svg>
-                </span>
-                <span className="quality-shell-sidebar-label">Security</span>
-              </button>
-            )}
-
-            {/* Settings Link (Admin Only) */}
-            {activePersona === 'admin' && (
-              <Link
-                href="/settings?section=pcg-users"
-                className="quality-shell-sidebar-link"
-              >
-                <span>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="3" />
-                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                  </svg>
-                </span>
-                <span className="quality-shell-sidebar-label">Settings</span>
-              </Link>
-            )}
+            <button
+              type="button"
+              onClick={() => handleTabChange('security')}
+              className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'security' ? ' active' : ''}`}
+            >
+              <span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+              </span>
+              <span className="quality-shell-sidebar-label">Security</span>
+            </button>
           </div>
+          )}
+          </>
+          )}
         </aside>
 
         {/* Main Content Area */}
@@ -2033,7 +2142,319 @@ export default function PcgCallsClient() {
               </button>
             </div>
           )}
-          {activeTab === 'security' ? (
+          {activeTab === 'admin_team_perf' && isPcgAdmin ? (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
+                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                  {([
+                    ['team_analytics', 'Team Analytics'],
+                    ['member_analytics', 'Member Analytics'],
+                    ['rm_performance', 'RM Performance'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setAdminPerfSubTab(key)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        adminPerfSubTab === key
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {adminPerfSubTab === 'team_analytics' ? (
+                <PcgTeamAnalyticsDashboard
+                  activePersona={activePersona}
+                  selectedTl={activeTlName}
+                  onSelectTl={(tl) => setSelectedTl(tl as any)}
+                  onSelectRm={(rm) => setSelectedRm(rm)}
+                  onSwitchToMemberAnalytics={() => setAdminPerfSubTab('member_analytics')}
+                  teamLeads={teamLeads}
+                  rmScorecards={rmScorecards}
+                  departmentStats={departmentStats}
+                  dateRange={dateRange === 'all' ? '30d' : dateRange}
+                  customStart={customStartDate}
+                  customEnd={customEndDate}
+                  onDateRangeChange={(range, from, to) => {
+                    setDateRange(range);
+                    if (from && to) {
+                      setCustomStartDate(from);
+                      setCustomEndDate(to);
+                    }
+                  }}
+                />
+              ) : adminPerfSubTab === 'member_analytics' ? (
+                <div className="pt-2">
+                  <PcgMemberAnalyticsDashboard
+                    selectedRm={selectedRm}
+                    onSelectRm={(rm) => setSelectedRm(rm)}
+                    availableRms={allKnownRms}
+                    allTlNames={teamLeads.map((t) => t.tlName)}
+                    calls={calls}
+                    activePersona={activePersona}
+                    rmScorecards={rmScorecards}
+                    teamLeads={teamLeads}
+                    tlName={activeTlName}
+                    dateRange={dateRange === 'all' ? '30d' : dateRange}
+                    onDateRangeChange={(range, from, to) => {
+                      setDateRange(range);
+                      if (from && to) {
+                        setCustomStartDate(from);
+                        setCustomEndDate(to);
+                      }
+                    }}
+                  />
+                </div>
+              ) : (
+                <PcgRmPerformanceDashboard
+                  activePersona={activePersona}
+                  onSelectRm={(rm) => {
+                    setSelectedRm(rm);
+                    setAdminPerfSubTab('member_analytics');
+                  }}
+                  onOpenScorecard={(rm, ch) => {
+                    setSelectedRm(rm);
+                    if (ch) setScorecardDefaultChannel(ch);
+                    handleTabChange('scorecard');
+                  }}
+                  rmScorecards={rmScorecards}
+                  teamLeads={teamLeads}
+                />
+              )}
+            </div>
+          ) : activeTab === 'team_perf' && isSwethaTl ? (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
+                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                  {([
+                    ['member_analytics', 'Member Analytics'],
+                    ['scorecard', 'Scorecards'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setTlPerfSubTab(key)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        tlPerfSubTab === key
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {tlPerfSubTab === 'member_analytics' ? (
+                <div className="pt-2">
+                  <PcgMemberAnalyticsDashboard
+                    selectedRm={selectedRm}
+                    onSelectRm={(rm) => setSelectedRm(rm)}
+                    availableRms={activeTlName ? [activeTlName, ...teamRms] : teamRms}
+                    allTlNames={teamLeads.map((t) => t.tlName)}
+                    calls={calls}
+                    activePersona={activePersona}
+                    rmScorecards={rmScorecards}
+                    teamLeads={teamLeads}
+                    tlName={activeTlName}
+                    dateRange={dateRange === 'all' ? '30d' : dateRange}
+                    onDateRangeChange={(range, from, to) => {
+                      setDateRange(range);
+                      if (from && to) {
+                        setCustomStartDate(from);
+                        setCustomEndDate(to);
+                      }
+                    }}
+                  />
+                </div>
+              ) : (
+                <PcgScorecardView
+                  activePersona={activePersona}
+                  selectedRm={selectedRm}
+                  onSelectRm={(rm) => setSelectedRm(rm)}
+                  selectedTl={activeTlName}
+                  onSelectTl={(tl) => setSelectedTl(tl)}
+                  onOpenCallView={(cid) => handleOpenCallById(cid)}
+                  onOpenChatView={() => {
+                    setQualityChannel('chats');
+                    handleTabChange('quality');
+                  }}
+                  onSwitchToCallsTab={() => {
+                    setQualityChannel('calls');
+                    handleTabChange('quality');
+                  }}
+                  onSwitchToChatQuality={() => {
+                    setQualityChannel('chats');
+                    handleTabChange('quality');
+                  }}
+                  allowedRms={teamRms}
+                  defaultChannel={scorecardDefaultChannel}
+                />
+              )}
+            </div>
+          ) : activeTab === 'my_performance' && isDiyaRm ? (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                  {([
+                    ['scorecard', 'Scorecard'],
+                    ['analytics', 'Analytics'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setPerfSubTab(key)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        perfSubTab === key
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {perfSubTab === 'scorecard' ? (
+                <PcgScorecardView
+                  activePersona={activePersona}
+                  selectedRm={selectedRm}
+                  onSelectRm={(rm) => setSelectedRm(rm)}
+                  selectedTl={activeTlName}
+                  onSelectTl={(tl) => setSelectedTl(tl)}
+                  onOpenCallView={(cid) => handleOpenCallById(cid)}
+                  onOpenChatView={() => {
+                    setQualityChannel('chats');
+                    handleTabChange('quality');
+                  }}
+                  onSwitchToCallsTab={() => {
+                    setQualityChannel('calls');
+                    handleTabChange('quality');
+                  }}
+                  onSwitchToChatQuality={() => {
+                    setQualityChannel('chats');
+                    handleTabChange('quality');
+                  }}
+                  defaultChannel={scorecardDefaultChannel}
+                />
+              ) : (
+                <PcgMemberAnalyticsDashboard
+                  selectedRm={selectedRm}
+                  onSelectRm={(rm) => setSelectedRm(rm)}
+                  availableRms={[selectedRm]}
+                  allTlNames={teamLeads.map((t) => t.tlName)}
+                  calls={calls}
+                  activePersona={activePersona}
+                  rmScorecards={rmScorecards}
+                  teamLeads={teamLeads}
+                  tlName={activeTlName}
+                  dateRange={dateRange === 'all' ? '30d' : dateRange}
+                  onDateRangeChange={(range, from, to) => {
+                    setDateRange(range);
+                    if (from && to) {
+                      setCustomStartDate(from);
+                      setCustomEndDate(to);
+                    }
+                  }}
+                />
+              )}
+            </div>
+          ) : activeTab === 'quality' && hasUnifiedPcgHome && qualityChannel !== 'calls' ? (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                  {(isSwethaTl || isPcgAdmin
+                    ? ([['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] as const)
+                    : ([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const)
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setQualityChannel(key)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        qualityChannel === key
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {qualityChannel === 'chats' ? (
+                <PcgChatQualityView
+                  key="quality-chats"
+                  activePersona={activePersona}
+                  selectedRm={activePersona === 'agent' ? selectedRm : undefined}
+                  selectedTl={activePersona === 'tl' ? activeTlName : undefined}
+                  loggedInUserName={loggedInUserName}
+                  teamRms={teamRms}
+                  qualityOnly={true}
+                />
+              ) : (
+                <PcgEmailQualityView
+                  key="quality-emails"
+                  activePersona={activePersona}
+                  selectedRm={activePersona === 'agent' ? selectedRm : undefined}
+                  selectedTl={activePersona === 'tl' ? activeTlName : undefined}
+                  loggedInUserName={loggedInUserName}
+                  teamRms={teamRms}
+                  qualityOnly={true}
+                />
+              )}
+            </div>
+          ) : activeTab === 'disputes_hub' && hasUnifiedPcgHome && disputesChannel !== 'calls' ? (
+            <div className="space-y-5">
+              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                  {([
+                    ['chats', 'Chats'],
+                    ['calls', 'Calls'],
+                    ['emails', 'Emails'],
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setDisputesChannel(key)}
+                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        disputesChannel === key
+                          ? 'bg-zinc-900 text-white shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {disputesChannel === 'chats' ? (
+                <PcgChatQualityView
+                  key="disputes-chats"
+                  activePersona={activePersona}
+                  selectedRm={activePersona === 'agent' ? selectedRm : undefined}
+                  selectedTl={activePersona === 'tl' ? activeTlName : undefined}
+                  loggedInUserName={loggedInUserName}
+                  teamRms={teamRms}
+                  disputesOnly={true}
+                />
+              ) : (
+                <PcgEmailQualityView
+                  key="disputes-emails"
+                  activePersona={activePersona}
+                  selectedRm={activePersona === 'agent' ? selectedRm : undefined}
+                  selectedTl={activePersona === 'tl' ? activeTlName : undefined}
+                  loggedInUserName={loggedInUserName}
+                  teamRms={teamRms}
+                  disputesOnly={true}
+                />
+              )}
+            </div>
+          ) : activeTab === 'security' ? (
             <div>
               <SecuritySection />
             </div>
@@ -2070,9 +2491,30 @@ export default function PcgCallsClient() {
                 selectedTl={activeTlName}
                 onSelectTl={(tl) => setSelectedTl(tl)}
                 onOpenCallView={(cid) => handleOpenCallById(cid)}
-                onOpenChatView={() => handleTabChange('chat_quality')}
-                onSwitchToCallsTab={() => handleTabChange('calls')}
-                onSwitchToChatQuality={() => handleTabChange('chat_quality')}
+                onOpenChatView={() => {
+                  if (hasUnifiedPcgHome) {
+                    setQualityChannel('chats');
+                    handleTabChange('quality');
+                  } else {
+                    handleTabChange('chat_quality');
+                  }
+                }}
+                onSwitchToCallsTab={() => {
+                  if (hasUnifiedPcgHome) {
+                    setQualityChannel('calls');
+                    handleTabChange('quality');
+                  } else {
+                    handleTabChange('calls');
+                  }
+                }}
+                onSwitchToChatQuality={() => {
+                  if (hasUnifiedPcgHome) {
+                    setQualityChannel('chats');
+                    handleTabChange('quality');
+                  } else {
+                    handleTabChange('chat_quality');
+                  }
+                }}
                 allowedRms={activePersona === 'tl' ? teamRms : undefined}
                 defaultChannel={scorecardDefaultChannel}
               />
@@ -2088,6 +2530,16 @@ export default function PcgCallsClient() {
                 teamLeads={teamLeads}
                 rmScorecards={rmScorecards}
                 departmentStats={departmentStats}
+                dateRange={dateRange === 'all' ? '30d' : dateRange}
+                customStart={customStartDate}
+                customEnd={customEndDate}
+                onDateRangeChange={(range, from, to) => {
+                  setDateRange(range);
+                  if (from && to) {
+                    setCustomStartDate(from);
+                    setCustomEndDate(to);
+                  }
+                }}
               />
             </div>
           ) : activeTab === 'rm_performance' ? (
@@ -2142,10 +2594,59 @@ export default function PcgCallsClient() {
 
           ) : (
             <div className="space-y-6">
+              {hasUnifiedPcgHome && activeTab === 'quality' && (
+                <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+                  <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                    {(isSwethaTl || isPcgAdmin
+                      ? ([['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] as const)
+                      : ([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const)
+                    ).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setQualityChannel(key)}
+                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          qualityChannel === key
+                            ? 'bg-zinc-900 text-white shadow-xs'
+                            : 'text-zinc-600 hover:text-zinc-900'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {hasUnifiedPcgHome && activeTab === 'disputes_hub' && (
+                <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+                  <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                    {([
+                      ['chats', 'Chats'],
+                      ['calls', 'Calls'],
+                      ['emails', 'Emails'],
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setDisputesChannel(key)}
+                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          disputesChannel === key
+                            ? 'bg-zinc-900 text-white shadow-xs'
+                            : 'text-zinc-600 hover:text-zinc-900'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {/* Call Quality View Header / Switcher: Evaluated Calls / Disputes Raised / Disputes Reviewed */}
+              {(!hasUnifiedPcgHome || activeTab === 'disputes_hub') && (
               <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#E4E4E7]">
                 <div className="flex items-center gap-2">
                   {/* 1. Evaluated Calls */}
+                  {!hasUnifiedPcgHome && (
                   <button
                     onClick={() => {
                       handleTabChange('calls');
@@ -2168,15 +2669,20 @@ export default function PcgCallsClient() {
                       {totalCallsCount || summary?.evaluatedCalls || calls.length}
                     </span>
                   </button>
+                  )}
 
                   {/* 2. Disputes Raised */}
                   <button
                     onClick={() => {
-                      handleTabChange('disputes', 'raised');
+                      if (hasUnifiedPcgHome) {
+                        setDisputeTab('raised');
+                      } else {
+                        handleTabChange('disputes', 'raised');
+                      }
                       setExpandedDisputeId(null);
                     }}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
-                      activeTab === 'disputes' && disputeTab === 'raised'
+                      (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'raised'
                         ? 'bg-zinc-900 text-white font-bold shadow-sm'
                         : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-[#E4E4E7]'
                     }`}
@@ -2189,7 +2695,7 @@ export default function PcgCallsClient() {
                     ) : (
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                          activeTab === 'disputes' && disputeTab === 'raised'
+                          (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'raised'
                             ? 'bg-zinc-700 text-white'
                             : 'bg-zinc-100 text-zinc-700'
                         }`}
@@ -2202,11 +2708,15 @@ export default function PcgCallsClient() {
                   {/* 3. Disputes Reviewed */}
                   <button
                     onClick={() => {
-                      handleTabChange('disputes', 'reviewed');
+                      if (hasUnifiedPcgHome) {
+                        setDisputeTab('reviewed');
+                      } else {
+                        handleTabChange('disputes', 'reviewed');
+                      }
                       setExpandedDisputeId(null);
                     }}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
-                      activeTab === 'disputes' && disputeTab === 'reviewed'
+                      (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'reviewed'
                         ? 'bg-zinc-900 text-white font-bold shadow-sm'
                         : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-[#E4E4E7]'
                     }`}
@@ -2214,7 +2724,7 @@ export default function PcgCallsClient() {
                     <span>Disputes Reviewed</span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                        activeTab === 'disputes' && disputeTab === 'reviewed'
+                        (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'reviewed'
                           ? 'bg-zinc-700 text-white'
                           : 'bg-zinc-100 text-zinc-700'
                       }`}
@@ -2224,8 +2734,9 @@ export default function PcgCallsClient() {
                   </button>
                 </div>
               </div>
+              )}
 
-              {activeTab === 'disputes' ? (
+              {(activeTab === 'disputes' || activeTab === 'disputes_hub') ? (
                 <div className="space-y-6">
                   {/* Persona Header for Disputes - Only for Admin */}
                   {activePersona === 'admin' && (
@@ -3230,6 +3741,7 @@ export default function PcgCallsClient() {
           )}
         </main>
       </div>
+      )}
 
       {/* ── SLIDE-OVER CALL VIEW & EVALUATION DRAWER ───────────────────────── */}
       {activeCallAudit && (

@@ -27,6 +27,45 @@ import {
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 
+function cleanEmailTextForEval(raw: string, stripQuoted = false): string {
+  if (!raw) return '';
+  let text = raw;
+
+  if (/<\/?[a-z][\s\S]*?>/i.test(text) || /&(?:nbsp|amp|lt|gt|quot|#39|apos);/i.test(text)) {
+    text = text
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '\n• ')
+      .replace(/<\/(?:p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
+      .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/(?:&#39;|&apos;)/gi, "'");
+  }
+
+  text = text
+    .replace(/\s+(?=\d{1,2}\.\s+[A-Z])/g, '\n')
+    .replace(/\s+(?=•\s+)/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+  if (stripQuoted) {
+    const quoteMatch = text.match(
+      /(?:^|\s)(On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{1,4}|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[\s,./-]+[\s\S]{5,180}?\s+wrote:|-{3,}\s*Original Message\s*-{3,}|From:\s+[^\n]+\s+Sent:\s+)/i
+    );
+    if (quoteMatch && quoteMatch.index !== undefined) {
+      const head = text.slice(0, quoteMatch.index).trim();
+      if (head) text = head;
+    }
+  }
+
+  return text;
+}
+
 export interface PcgEmailScoringInput {
   ticketId: string;
   messageId: string;
@@ -275,15 +314,25 @@ export async function evaluatePcgEmailReplySync(messageId: string): Promise<any>
 
   const rawHistory = preceding
     .map((t: any, idx: number) => {
-      const role = t.authorRole
+      const isNote = t.direction === 'internal' || t.messageType === 'note';
+      const role = isNote
+        ? 'INTERNAL NOTE (context only)'
+        : t.authorRole
         ? String(t.authorRole).toUpperCase()
         : t.direction === 'inbound'
         ? 'CUSTOMER'
         : 'AGENT';
       const sender = t.authorName || 'Participant';
-      return `[Turn ${idx + 1} - ${role} (${sender})]\n${t.content || t.snippet || ''}`;
+      const turnBody = cleanEmailTextForEval(String(t.content || t.snippet || ''), true);
+      return `[Turn ${idx + 1} - ${role} (${sender})]\n${turnBody}`;
     })
     .join('\n\n---\n\n');
+
+  const cleanCustomerMsg = cleanEmailTextForEval(
+    row.customer_message || row.subject_line || 'Customer inquiry',
+    true
+  );
+  const cleanAgentReply = cleanEmailTextForEval(row.agent_reply_text || '', true);
 
   try {
     const scoringResult = await evaluatePcgEmailReply({
@@ -292,8 +341,8 @@ export async function evaluatePcgEmailReplySync(messageId: string): Promise<any>
       agentName: row.rm_name,
       sentAt: row.sent_at ? new Date(row.sent_at).toISOString() : new Date().toISOString(),
       subjectLine: row.subject_line,
-      customerMessage: row.customer_message || row.subject_line || 'Customer inquiry',
-      agentReplyText: row.agent_reply_text,
+      customerMessage: cleanCustomerMsg || row.subject_line || 'Customer inquiry',
+      agentReplyText: cleanAgentReply,
       historyCount: preceding.length,
       rawHistory,
       mergedTicketSummary: row.ticket_summary,

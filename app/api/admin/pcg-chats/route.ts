@@ -303,6 +303,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
           conditions.push(`(
             LOWER(TRIM(rm_name)) = LOWER(TRIM($${paramIdx}))
             OR LOWER(TRIM(rm_name)) = LOWER(TRIM($${paramIdx + 1}))
+            OR LOWER(TRIM(preceding_rm_name)) = LOWER(TRIM($${paramIdx}))
+            OR LOWER(TRIM(preceding_rm_name)) = LOWER(TRIM($${paramIdx + 1}))
           )`);
           params.push(rmFilter, canonicalReq);
           paramIdx += 2;

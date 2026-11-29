@@ -327,6 +327,8 @@ export async function generatePcgScorecard(input: PcgScorecardInput): Promise<Ge
       r.phone_number,
       r.start_time,
       r.duration_seconds,
+      r.tag,
+      r.call_type,
       r.call_category,
       r.call_nature,
       e.is_evaluable,
@@ -597,6 +599,8 @@ export async function generatePcgUnifiedScorecard(input: PcgScorecardInput): Pro
       r.phone_number,
       r.start_time,
       r.duration_seconds,
+      r.tag,
+      r.call_type,
       r.call_category,
       r.call_nature,
       e.is_evaluable,
@@ -627,15 +631,23 @@ export async function generatePcgUnifiedScorecard(input: PcgScorecardInput): Pro
 
   const rmCalls = calls.filter((c) => isSamePcgAgent(c.effective_rm, canonicalName));
   const clientRmCalls = rmCalls.filter((c) => !isExcludedCallUnified(c));
-  const totalCalls = clientRmCalls.length;
-  const answeredCalls = clientRmCalls.filter((c) => Number(c.duration_seconds || 0) > 0);
-  const evaluatedCalls = clientRmCalls.filter((c) => c.iqs_score != null || c.human_override_score != null);
-  const callConnectRate = totalCalls > 0 ? Math.round((answeredCalls.length / totalCalls) * 100) : 0;
-  const callPickupRateText = totalCalls > 0
-    ? `${callConnectRate}% pickup rate (${answeredCalls.length} of ${totalCalls} calls connected)`
+  const answeredCalls = clientRmCalls.filter(
+    (c) => Number(c.duration_seconds || 0) > 0 && c.tag !== 'unanswered' && c.call_type !== 'missed'
+  );
+  const unansweredByRm = clientRmCalls.filter(
+    (c) =>
+      (Number(c.duration_seconds || 0) === 0 || c.tag === 'unanswered' || c.call_type === 'missed') &&
+      (c.call_type === 'missed' || /drop|miss/i.test(c.tag || ''))
+  );
+  const totalCalls = answeredCalls.length;
+  const evaluatedCalls = answeredCalls.filter((c) => c.iqs_score != null || c.human_override_score != null);
+  const pickupDenom = answeredCalls.length + unansweredByRm.length;
+  const callConnectRate = pickupDenom > 0 ? Math.round((answeredCalls.length / pickupDenom) * 100) : 100;
+  const callPickupRateText = clientRmCalls.length > 0
+    ? `${callConnectRate}% pickup rate (${answeredCalls.length} valid client calls answered · ${unansweredByRm.length} unanswered by RM)`
     : '—';
   const callScores = evaluatedCalls.map((c) => Number(c.human_override_score ?? c.iqs_score));
-  const callAvgScore = callScores.length > 0 ? Math.round(callScores.reduce((a, b) => a + b, 0) / callScores.length) : null;
+  const callAvgScore = callScores.length > 0 ? Math.round((callScores.reduce((a, b) => a + b, 0) / callScores.length) * 10) / 10 : null;
   const callBelow85 = callScores.filter((s) => s < 85).length;
   const callBreachCalls = evaluatedCalls.filter((c) => {
     if (c.compliance_tripwire === true) return true;
@@ -699,7 +711,7 @@ export async function generatePcgUnifiedScorecard(input: PcgScorecardInput): Pro
   const totalComplianceBreaches = callBreachesCount + chatBreachesCount + emailBreachesCount;
   const allScores = [...callScores, ...chatScores];
   const blendedAvgScore = allScores.length > 0
-    ? Math.round(allScores.reduce((a, b) => a + b, 0) / allScores.length)
+    ? Math.round((allScores.reduce((a, b) => a + b, 0) / allScores.length) * 10) / 10
     : (callAvgScore ?? chatAvgScore ?? 0);
 
   // 5. Team Lead
