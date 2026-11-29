@@ -220,19 +220,17 @@ export default function PcgEmailQualityView({
       const rm = selectedRm || loggedInUserName;
       if (rm) setSelectedRmName(rm);
       setSelectedAmName('all');
-      setActiveSection('evaluated');
     } else if (activePersona === 'tl') {
       if (selectedTl) setSelectedTlName(selectedTl);
       setSelectedRmName('all');
       setSelectedAmName('all');
-      setActiveSection('evaluated');
     } else {
       setSelectedRmName('all');
       setSelectedAmName('all');
       setSelectedTlName('all');
-      setActiveSection('evaluated');
     }
-  }, [activePersona, selectedRm, selectedTl, loggedInUserName]);
+    setActiveSection(disputesOnly ? 'disputes_pending' : 'evaluated');
+  }, [activePersona, selectedRm, selectedTl, loggedInUserName, disputesOnly]);
 
   // Fetch PCG Email Evaluations
   const fetchEmails = useCallback(async () => {

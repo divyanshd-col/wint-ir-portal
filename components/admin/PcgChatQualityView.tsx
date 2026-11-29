@@ -195,8 +195,8 @@ export default function PcgChatQualityView({
       const rm = selectedRm || loggedInUserName;
       if (rm) setSelectedRmName(rm);
     }
-    setActiveSection('evaluated');
-  }, [activePersona, selectedRm, loggedInUserName]);
+    setActiveSection(disputesOnly ? 'disputes_pending' : 'evaluated');
+  }, [activePersona, selectedRm, loggedInUserName, disputesOnly]);
 
   // Canonical AMs mapped to Swetha Jayakumar
   const SWETHA_AMS = useMemo(
