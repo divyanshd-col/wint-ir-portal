@@ -11,7 +11,7 @@ import PcgTeamAnalyticsDashboard from './PcgTeamAnalyticsDashboard';
 import PcgRmPerformanceDashboard from './PcgRmPerformanceDashboard';
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
 import CallEvalPanel from '@/components/quality/CallEvalPanel';
-import { ThemeToggle, AccountMenu } from '@/components/shell/TopBar';
+import { AccountMenu } from '@/components/shell/TopBar';
 import { isSamePcgAgent, isPcgAm, isPcgTl } from '@/lib/pcg/canonical-names';
 import {
   formatPcgCallIqsScoresForPanel,
@@ -1842,13 +1842,13 @@ export default function PcgCallsClient() {
                 </svg>
               </button>
             )}
-            <ThemeToggle />
             <AccountMenu
               name={loggedInUserName}
               email={session?.user?.email ?? ''}
               role={userRole}
               roleLabel={userRole === 'agent' ? 'RM' : userRole === 'tl' ? 'Team Lead' : 'Admin'}
               showSecurity={hasUnifiedPcgHome}
+              settingsHref={isPcgAdmin ? '/settings?section=pcg-users' : undefined}
             />
           </div>
         </div>
