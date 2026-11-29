@@ -470,6 +470,7 @@ export default function CallEvalPanel({
     userName.includes('sindhu') ||
     userEmail.includes('yashvi') ||
     userName.includes('yashvi');
+  const showAiAudit = isQA && !isPcg;
 
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
   const [isComplianceOpen, setIsComplianceOpen] = useState(false);
@@ -978,7 +979,7 @@ export default function CallEvalPanel({
   };
 
   const handleSubmitOverride = async () => {
-    if (isQA && !auditSelection) {
+    if (showAiAudit && !auditSelection) {
       setIsAiAuditOpen(true);
       return;
     }
@@ -1567,8 +1568,8 @@ export default function CallEvalPanel({
           </div>
 
           <div className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
-            {/* QA-only AI Evaluation Audit Dropdown */}
-            {isQA && (
+            {/* QA-only AI Evaluation Audit Dropdown (CX only; hidden for PCG) */}
+            {showAiAudit && (
               <div
                 style={{
                   marginBottom: 12,
@@ -2321,13 +2322,13 @@ export default function CallEvalPanel({
               <div style={{ marginTop: 0 }}>
                 <button
                   type="button"
-                  disabled={saving || (isQA && !auditSelection)}
+                  disabled={saving || (showAiAudit && !auditSelection)}
                   onClick={handleSubmitOverride}
                   className="eval-submit"
                   style={{
                     width: '100%',
-                    opacity: saving || (isQA && !auditSelection) ? 0.45 : 1,
-                    cursor: saving || (isQA && !auditSelection) ? 'not-allowed' : 'pointer',
+                    opacity: saving || (showAiAudit && !auditSelection) ? 0.45 : 1,
+                    cursor: saving || (showAiAudit && !auditSelection) ? 'not-allowed' : 'pointer',
                   }}
                 >
                   {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}

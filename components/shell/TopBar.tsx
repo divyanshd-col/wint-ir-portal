@@ -40,7 +40,7 @@ export function ThemeToggle() {
   );
 }
 
-export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, isSindhu }: { name: string; email: string; role: string; roleLabel?: string; isDhanush?: boolean; isHarsh?: boolean; isSindhu?: boolean }) {
+export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, isSindhu, showSecurity }: { name: string; email: string; role: string; roleLabel?: string; isDhanush?: boolean; isHarsh?: boolean; isSindhu?: boolean; showSecurity?: boolean }) {
   const [open, setOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -80,7 +80,7 @@ export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, 
               MCP Connector
             </Link>
           )}
-          {(isDhanush || isHarsh || isSindhu) && (
+          {(isDhanush || isHarsh || isSindhu || showSecurity) && (
             <button
               type="button"
               role="menuitem"

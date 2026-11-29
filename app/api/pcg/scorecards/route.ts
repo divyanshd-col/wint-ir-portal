@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
 import { isSamePcgAgent, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
+import { isPcgExcludedInternalPhone } from '@/lib/pcg/excluded-numbers';
 import { readConfig } from '@/lib/config';
 import { listUsers } from '@/lib/users';
 import { TL_TEAMS } from '@/app/api/admin/pcg-calls/route';
@@ -149,6 +150,170 @@ export async function GET(req: NextRequest) {
         evidence: (g.evidence || []).map((e: any) => ({ ...e, channel: e.channel || 'call' })),
       };
     });
+
+    // Enrich ALL returned scorecards with live, accurate DB metrics (Calls, Chats, Emails)
+    if (reports.length > 0) {
+      const minWeekStart = reports.reduce((min, r) => (r.weekStart < min ? r.weekStart : min), reports[0].weekStart);
+      const maxWeekEnd = reports.reduce((max, r) => (r.weekEnd > max ? r.weekEnd : max), reports[0].weekEnd);
+      const rangeStartIso = `${minWeekStart}T00:00:00.000Z`;
+      const rangeEndIso = `${maxWeekEnd}T23:59:59.999Z`;
+
+      const [liveCalls, liveChats, liveEmails] = await Promise.all([
+        query<any>(
+          `SELECT
+            r.phone_number, r.start_time, r.duration_seconds, r.tag, r.call_type,
+            r.call_nature, e.is_evaluable, e.verdict,
+            COALESCE(NULLIF(e.rm_name, 'Unknown'), r.called_by, r.agent_name) AS effective_rm,
+            e.iqs_score, e.human_override_score, e.compliance_tripwire, e.compliance_reason, e.parameters
+           FROM pcg_call_recordings r
+           LEFT JOIN pcg_call_evaluations e ON (e.call_id = r.call_id OR e.call_id = r.id::text)
+           WHERE r.start_time >= $1 AND r.start_time <= $2`,
+          [rangeStartIso, rangeEndIso]
+        ).catch(() => []),
+        query<any>(
+          `SELECT rm_name, customer_phone, iqs_score, compliance_tripwire, compliance_reason, first_response_time_seconds, chat_closed_at
+           FROM pcg_chat_evaluations
+           WHERE is_evaluable = true AND chat_closed_at >= $1 AND chat_closed_at <= $2`,
+          [rangeStartIso, rangeEndIso]
+        ).catch(() => []),
+        query<any>(
+          `SELECT id, ticket_id, subject_line, customer_name, ticket_summary,
+                  rm_name AS agent_name,
+                  COALESCE(qa_override_score, iqs_score) AS score,
+                  compliance_passed,
+                  sent_at
+           FROM pcg_email_evaluations
+           WHERE sent_at >= $1 AND sent_at <= $2
+             AND (is_tl IS NULL OR is_tl = false)`,
+          [rangeStartIso, rangeEndIso]
+        ).catch(() => []),
+      ]);
+
+      for (const rep of reports) {
+        const wStartMs = new Date(`${rep.weekStart}T00:00:00.000Z`).getTime();
+        const wEndMs = new Date(`${rep.weekEnd}T23:59:59.999Z`).getTime();
+
+        const repCalls = liveCalls.filter((c: any) => {
+          if (!c.start_time || !isSamePcgAgent(c.effective_rm || '', rep.rmName)) return false;
+          const t = new Date(c.start_time).getTime();
+          if (t < wStartMs || t > wEndMs) return false;
+          const isExcluded =
+            c.is_evaluable === false ||
+            c.verdict === 'EXCLUDED_NON_CLIENT' ||
+            c.call_nature === 'non_client' ||
+            isPcgExcludedInternalPhone(c.phone_number);
+          return !isExcluded;
+        });
+
+        const answeredCalls = repCalls.filter(
+          (c: any) => Number(c.duration_seconds || 0) > 0 && c.tag !== 'unanswered' && c.call_type !== 'missed'
+        );
+        const unansweredByRm = repCalls.filter(
+          (c: any) =>
+            (Number(c.duration_seconds || 0) === 0 || c.tag === 'unanswered' || c.call_type === 'missed') &&
+            (c.call_type === 'missed' || /drop|miss/i.test(c.tag || ''))
+        );
+        const evaluatedCalls = answeredCalls.filter((c: any) => c.iqs_score != null || c.human_override_score != null);
+        const callScores = evaluatedCalls.map((c: any) => Number(c.human_override_score ?? c.iqs_score));
+        const callAvg = callScores.length > 0
+          ? Math.round((callScores.reduce((a: number, b: number) => a + b, 0) / callScores.length) * 10) / 10
+          : rep.numbers.calls.avgScore;
+        const callBelow85 = callScores.filter((s: number) => s < 85).length;
+        const callBreaches = evaluatedCalls.filter(
+          (c: any) => c.compliance_tripwire === true || (c.compliance_reason && String(c.compliance_reason).trim() !== '')
+        ).length;
+        const pickupDenom = answeredCalls.length + unansweredByRm.length;
+        const rmPickupPct = pickupDenom > 0 ? Math.round((answeredCalls.length / pickupDenom) * 100) : 100;
+        const pickupRateText = repCalls.length > 0
+          ? `${rmPickupPct}% pickup rate (${answeredCalls.length} valid client calls answered · ${unansweredByRm.length} unanswered by RM)`
+          : '—';
+
+        const repChats = liveChats.filter((c: any) => {
+          if (!c.chat_closed_at || !isSamePcgAgent(c.rm_name || '', rep.rmName)) return false;
+          if (isPcgExcludedInternalPhone(c.customer_phone)) return false;
+          const t = new Date(c.chat_closed_at).getTime();
+          return t >= wStartMs && t <= wEndMs;
+        });
+        const chatScores = repChats.filter((c: any) => c.iqs_score != null).map((c: any) => Number(c.iqs_score));
+        const chatAvg = chatScores.length > 0
+          ? Math.round((chatScores.reduce((a: number, b: number) => a + b, 0) / chatScores.length) * 10) / 10
+          : null;
+        const chatBelow85 = chatScores.filter((s: number) => s < 85).length;
+        const chatBreaches = repChats.filter(
+          (c: any) => c.compliance_tripwire === true || (c.compliance_reason && String(c.compliance_reason).trim() !== '')
+        ).length;
+
+        const repEmails = liveEmails.filter((e: any) => {
+          if (!e.sent_at || !isSamePcgAgent(e.agent_name || '', rep.rmName)) return false;
+          const t = new Date(e.sent_at).getTime();
+          return t >= wStartMs && t <= wEndMs;
+        });
+        const emailScores = repEmails.filter((e: any) => e.score != null && Number(e.score) > 0).map((e: any) => Number(e.score));
+        const emailAvg = emailScores.length > 0
+          ? Math.round((emailScores.reduce((a: number, b: number) => a + b, 0) / emailScores.length) * 10) / 10
+          : null;
+        const emailBelow85 = emailScores.filter((s: number) => s < 85).length;
+        const emailBreaches = repEmails.filter((e: any) => e.compliance_passed === false).length;
+
+        const callsHandled = answeredCalls.length;
+        const chatsHandled = repChats.length;
+        const emailsHandled = repEmails.length;
+        const allScores = [...callScores, ...chatScores, ...emailScores];
+        const blendedAvg = allScores.length > 0
+          ? Math.round((allScores.reduce((a: number, b: number) => a + b, 0) / allScores.length) * 10) / 10
+          : (callAvg ?? chatAvg ?? emailAvg ?? 0);
+
+        rep.numbers.calls = {
+          ...rep.numbers.calls,
+          handled: callsHandled,
+          avgScore: callAvg,
+          below85Count: callBelow85,
+          pickupRateText,
+          breachesCount: callBreaches,
+        };
+        rep.numbers.chats = {
+          ...rep.numbers.chats,
+          handled: chatsHandled,
+          avgScore: chatAvg,
+          below85Count: chatBelow85,
+          breachesCount: chatBreaches,
+        };
+        rep.numbers.emails = {
+          ...rep.numbers.emails,
+          handled: emailsHandled,
+          avgScore: emailAvg,
+          below85Count: emailBelow85,
+          breachesCount: emailBreaches,
+        };
+        rep.numbers.callsHandled = callsHandled;
+        rep.numbers.pickupRateText = pickupRateText;
+        rep.numbers.connectRateText = pickupRateText;
+        rep.numbers.totalInteractions = callsHandled + chatsHandled + emailsHandled;
+        rep.numbers.blendedAvgScore = blendedAvg;
+        rep.numbers.averageScore = blendedAvg;
+        rep.numbers.totalBelow85Count = callBelow85 + chatBelow85 + emailBelow85;
+        rep.numbers.below85Count = rep.numbers.totalBelow85Count;
+        rep.numbers.totalComplianceBreaches = callBreaches + chatBreaches + (rep.numbers.emails.breachesCount || 0);
+        rep.numbers.complianceBreachesCount = rep.numbers.totalComplianceBreaches;
+
+        // Include evaluated emails in Interactions Evidence Breakdown
+        const existingEmailIds = new Set(
+          (rep.evidence || []).filter((e: any) => e.channel === 'email').map((e: any) => String(e.callId))
+        );
+        const emailEvidenceItems = repEmails
+          .filter((e: any) => e.score != null && Number(e.score) > 0 && !existingEmailIds.has(String(e.ticket_id || e.id)))
+          .map((e: any) => ({
+            callId: String(e.ticket_id || e.id),
+            channel: 'email' as const,
+            score: Math.round(Number(e.score)),
+            topic: e.subject_line || e.customer_name || 'Email',
+            summary: e.ticket_summary || 'Evaluated email interaction.',
+          }));
+        if (emailEvidenceItems.length > 0) {
+          rep.evidence = [...(rep.evidence || []), ...emailEvidenceItems].sort((a: any, b: any) => a.score - b.score);
+        }
+      }
+    }
 
     // 1. Determine latest system week from pcg_reports
     const latestWeekRes = await query<any>(

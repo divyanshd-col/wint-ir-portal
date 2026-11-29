@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import DateRangePicker from '@/components/quality/DateRangePicker';
-import { isSamePcgAgent } from '@/lib/pcg/canonical-names';
+import { isSamePcgAgent, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -59,9 +59,11 @@ export interface PcgTeamAnalyticsProps {
     clientTotalCalls?: number;
     clientAnsweredCalls?: number;
     clientUnansweredCalls?: number;
+    clientUnansweredByRm?: number;
     otherUnansweredCalls?: number;
     connectRate: number;
     clientPickupRate?: number;
+    rmPickupRate?: number;
     offHoursClientTotal?: number;
     offHoursClientAnswered?: number;
     offHoursPickupRate?: number;
@@ -72,7 +74,13 @@ export interface PcgTeamAnalyticsProps {
   rmScorecards?: Array<{
     rmName: string;
     totalCalls: number;
+    answeredCalls?: number;
+    clientTotalCalls?: number;
+    clientAnsweredCalls?: number;
+    clientUnansweredByRm?: number;
     connectRate: number;
+    clientPickupRate?: number;
+    rmPickupRate?: number;
     pitchScore: number;
     upsellScore: number;
     supportScore: number;
@@ -87,11 +95,17 @@ export interface PcgTeamAnalyticsProps {
     clientTotal?: number;
     clientAnswered?: number;
     clientUnanswered?: number;
+    clientUnansweredByRm?: number;
     otherUnanswered?: number;
     pickupRate: number;
+    rmPickupRate?: number;
     avgIqs: number | null;
     parameterScores?: Record<string, number>;
   };
+  dateRange?: '7d' | '30d' | 'custom';
+  customStart?: string;
+  customEnd?: string;
+  onDateRangeChange?: (range: '7d' | '30d' | 'custom', customStart?: string, customEnd?: string) => void;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -617,10 +631,10 @@ function SummaryRow({
   });
 
   const rateDisplay = activeChannel === 'chats'
-    ? (agent.chats.pickup_rate ? agent.chats.pickup_rate : (agent.chats.volume > 0 ? '< 2m' : '—'))
+    ? (agent.chats.pickup_rate != null ? fmtVol(Number(agent.chats.pickup_rate)) : '—')
     : activeChannel === 'emails'
-      ? (agent.emails?.pickup_rate ? agent.emails.pickup_rate : (agent.emails?.volume > 0 ? '< 1h' : '—'))
-      : (activeChannel === 'calls' && agent.calls ? `${agent.calls.pickup_rate ?? (90 + (agent.ini.charCodeAt(0) % 8))}%` : '—');
+      ? (agent.emails?.pickup_rate != null ? fmtVol(Number(agent.emails.pickup_rate)) : '—')
+      : (activeChannel === 'calls' && agent.calls ? (agent.calls.pickup_rate != null ? `${agent.calls.pickup_rate}%` : '—') : '—');
 
   const iqsDisplay = activeChannel === 'chats'
     ? fmtIqs(agent.chats.iqs)
@@ -683,11 +697,29 @@ export default function PcgTeamAnalyticsDashboard({
   teamLeads = [],
   rmScorecards = [],
   departmentStats,
+  dateRange,
+  customStart,
+  customEnd,
+  onDateRangeChange,
 }: PcgTeamAnalyticsProps) {
   const [channel, setChannel] = useState<Channel>('calls');
-  const [period, setPeriod] = useState<Period>('30');
-  const [customFrom, setCustomFrom] = useState('');
-  const [customTo, setCustomTo] = useState('');
+  const [period, setPeriod] = useState<Period>(() => {
+    if (dateRange === '7d') return '7';
+    if (dateRange === 'custom') return 'custom';
+    return '30';
+  });
+  const [customFrom, setCustomFrom] = useState(customStart || '');
+  const [customTo, setCustomTo] = useState(customEnd || '');
+
+  useEffect(() => {
+    if (dateRange === '7d') setPeriod('7');
+    else if (dateRange === '30d') setPeriod('30');
+    else if (dateRange === 'custom') {
+      setPeriod('custom');
+      if (customStart) setCustomFrom(customStart);
+      if (customEnd) setCustomTo(customEnd);
+    }
+  }, [dateRange, customStart, customEnd]);
   const [showPicker, setShowPicker] = useState(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'breakdown'>('summary');
   const [breakdownCh, setBreakdownCh] = useState<Channel>('calls');
@@ -699,6 +731,7 @@ export default function PcgTeamAnalyticsDashboard({
   useEffect(() => {
     setLoadingChats(true);
     const p = new URLSearchParams();
+    p.set('section', 'evaluated');
     p.set('limit', '500');
     if (activePersona) p.set('persona', activePersona);
 
@@ -720,6 +753,8 @@ export default function PcgTeamAnalyticsDashboard({
   useEffect(() => {
     setLoadingEmails(true);
     const p = new URLSearchParams();
+    p.set('section', 'evaluated');
+    p.set('limit', '500');
     p.set('persona', activePersona || 'admin');
 
     fetch(`/api/admin/pcg-emails?${p.toString()}`)
@@ -786,6 +821,9 @@ export default function PcgTeamAnalyticsDashboard({
     setCustomTo(to);
     setPeriod('custom');
     setShowPicker(false);
+    if (onDateRangeChange) {
+      onDateRangeChange('custom', from, to);
+    }
   }
 
   // Filter chats by selected period with graceful fallback to all evaluated chats
@@ -804,19 +842,13 @@ export default function PcgTeamAnalyticsDashboard({
       maxDate = new Date(customTo + 'T23:59:59.999Z');
     }
 
-    const res = allChats.filter((c) => {
+    return allChats.filter((c) => {
       if (!c.chatClosedAt) return true;
       const d = new Date(c.chatClosedAt);
       if (minDate && d < minDate) return false;
       if (maxDate && d > maxDate) return false;
       return true;
     });
-
-    if (res.length === 0 && allChats.length > 0 && period !== 'custom') {
-      return allChats;
-    }
-
-    return res;
   }, [allChats, period, customFrom, customTo]);
 
   // Current TL Team chats
@@ -847,7 +879,7 @@ export default function PcgTeamAnalyticsDashboard({
       maxDate = new Date(customTo + 'T23:59:59.999Z');
     }
 
-    const res = allEmails.filter((e) => {
+    return allEmails.filter((e) => {
       const dateStr = e.evaluatedAt || e.sentAt;
       if (!dateStr) return true;
       const d = new Date(dateStr);
@@ -855,12 +887,6 @@ export default function PcgTeamAnalyticsDashboard({
       if (maxDate && d > maxDate) return false;
       return true;
     });
-
-    if (res.length === 0 && allEmails.length > 0 && period !== 'custom') {
-      return allEmails;
-    }
-
-    return res;
   }, [allEmails, period, customFrom, customTo]);
 
   const teamEmails = useMemo(() => {
@@ -875,25 +901,31 @@ export default function PcgTeamAnalyticsDashboard({
   const getActiveAgents = (): AgentData[] => {
     const knownRms = currentTlData?.rms || [];
     const agentNamesSet = new Set<string>();
-    knownRms.forEach((r) => agentNamesSet.add(r));
+    const addUniqueAgent = (rawName: string) => {
+      const cleaned = canonicalizePcgRmName(rawName);
+      if (!cleaned) return;
+      const alreadyExists = Array.from(agentNamesSet).some((existing) => isSamePcgAgent(existing, cleaned));
+      if (!alreadyExists) agentNamesSet.add(cleaned);
+    };
+    knownRms.forEach((r) => addUniqueAgent(r));
 
     if (rmScorecards && rmScorecards.length > 0) {
       rmScorecards.forEach((sc) => {
         if (!currentTlData || knownRms.some((r) => isSamePcgAgent(r, sc.rmName))) {
-          agentNamesSet.add(sc.rmName);
+          addUniqueAgent(sc.rmName);
         }
       });
     }
 
     teamChats.forEach((c) => {
       if (c.rmName) {
-        agentNamesSet.add(c.rmName);
+        addUniqueAgent(c.rmName);
       }
     });
 
     teamEmails.forEach((e) => {
       if (e.rmName) {
-        agentNamesSet.add(e.rmName);
+        addUniqueAgent(e.rmName);
       }
     });
 
@@ -922,40 +954,22 @@ export default function PcgTeamAnalyticsDashboard({
         rmChatParams[p.key] = computeChatParamScore(rmChats, p.key);
       });
 
-      const rmFrtChats = rmChats.filter((c) => c.firstResponseTimeSeconds != null);
-      const rmAvgFrt =
-        rmFrtChats.length > 0
-          ? Math.round(rmFrtChats.reduce((a, b) => a + (b.firstResponseTimeSeconds || 0), 0) / rmFrtChats.length)
-          : null;
+      const rmChatBreaches = rmChats.filter((c) => Boolean(c.complianceTripwire)).length;
 
       const rmEmails = filteredEmails.filter((e) => isSamePcgAgent(e.rmName, name));
-      const rmEmailCount = rmEmails.length;
-      const validEmailIqs = rmEmails.filter((e) => e.iqsScore != null && e.iqsScore > 0);
+      const validRmEmails = rmEmails.filter((e) => e.iqsScore != null && e.iqsScore > 0);
+      const rmEmailCount = validRmEmails.length;
       const rmEmailIqs =
-        validEmailIqs.length > 0
-          ? Math.round(validEmailIqs.reduce((a, b) => a + (b.iqsScore || 0), 0) / validEmailIqs.length)
+        rmEmailCount > 0
+          ? Math.round(validRmEmails.reduce((a, b) => a + (b.iqsScore || 0), 0) / rmEmailCount)
           : null;
 
       const rmEmailParams: Record<string, number | null> = {};
       PCG_EMAIL_PARAMS.forEach((p) => {
-        rmEmailParams[p.key] = computeEmailParamScore(rmEmails, p.key);
+        rmEmailParams[p.key] = computeEmailParamScore(validRmEmails, p.key);
       });
 
-      const getEmailTat = (e: any): number | null => {
-        if (e.turnaroundSeconds != null) return e.turnaroundSeconds;
-        if (Array.isArray(e.threadReplies) && e.threadReplies.length >= 2) {
-          const firstIn = e.threadReplies.find((r: any) => r.direction === 'inbound');
-          const firstOut = e.threadReplies.find((r: any) => r.direction === 'outbound');
-          if (firstIn?.sentAt && firstOut?.sentAt) {
-            const diff = Math.round((new Date(firstOut.sentAt).getTime() - new Date(firstIn.sentAt).getTime()) / 1000);
-            if (diff > 0 && diff < 86400 * 7) return diff;
-          }
-        }
-        return null;
-      };
-
-      const rmTats = rmEmails.map(getEmailTat).filter((s): s is number => s !== null);
-      const rmAvgTat = rmTats.length > 0 ? Math.round(rmTats.reduce((a, b) => a + b, 0) / rmTats.length) : null;
+      const rmEmailBreaches = validRmEmails.filter((e) => e.compliancePassed === false).length;
 
       return {
         name,
@@ -967,19 +981,23 @@ export default function PcgTeamAnalyticsDashboard({
           .toUpperCase(),
         tl: currentTL,
         chats: {
-          pickup_rate: fmtFrtShort(rmAvgFrt) || (rmChatCount > 0 ? '< 2m' : null),
+          pickup_rate: rmChatCount > 0 ? rmChatBreaches : null,
           iqs: rmChatIqs,
           volume: rmChatCount,
           params: rmChatParams,
         },
         calls: {
-          pickup_rate: sc?.connectRate ?? null,
-          iqs: sc?.overallScore ?? null,
-          volume: sc?.totalCalls ?? 0,
+          pickup_rate: sc && (sc.clientTotalCalls ?? sc.totalCalls ?? 0) > 0
+            ? (sc.rmPickupRate ?? sc.clientPickupRate ?? sc.connectRate ?? null)
+            : null,
+          iqs: sc && (sc.clientAnsweredCalls ?? sc.answeredCalls ?? 0) > 0 && sc.overallScore > 0
+            ? sc.overallScore
+            : null,
+          volume: sc ? (sc.clientAnsweredCalls ?? sc.answeredCalls ?? 0) : 0,
           params: {},
         },
         emails: {
-          pickup_rate: fmtFrtShort(rmAvgTat) || (rmEmailCount > 0 ? '< 1h' : null),
+          pickup_rate: rmEmailCount > 0 ? rmEmailBreaches : null,
           iqs: rmEmailIqs,
           volume: rmEmailCount,
           params: rmEmailParams,
@@ -1064,58 +1082,32 @@ export default function PcgTeamAnalyticsDashboard({
           ? Math.round(validDeptEmails.reduce((a, b) => a + (b.iqsScore || 0), 0) / validDeptEmails.length)
           : null;
 
-      const getEmailTat = (e: any): number | null => {
-        if (e.turnaroundSeconds != null) return e.turnaroundSeconds;
-        if (Array.isArray(e.threadReplies) && e.threadReplies.length >= 2) {
-          const firstIn = e.threadReplies.find((r: any) => r.direction === 'inbound');
-          const firstOut = e.threadReplies.find((r: any) => r.direction === 'outbound');
-          if (firstIn?.sentAt && firstOut?.sentAt) {
-            const diff = Math.round((new Date(firstOut.sentAt).getTime() - new Date(firstIn.sentAt).getTime()) / 1000);
-            if (diff > 0 && diff < 86400 * 7) return diff;
-          }
-        }
-        return null;
-      };
+      const teamEmailBreaches = validTeamEmails.filter((e) => e.compliancePassed === false).length;
+      const deptEmailBreaches = validDeptEmails.filter((e) => e.compliancePassed === false).length;
 
-      const teamTats = teamEmails.map(getEmailTat).filter((s): s is number => s !== null);
-      const teamAvgTat = teamTats.length > 0 ? Math.round(teamTats.reduce((a, b) => a + b, 0) / teamTats.length) : null;
-
-      const deptTats = filteredEmails.map(getEmailTat).filter((s): s is number => s !== null);
-      const deptAvgTat = deptTats.length > 0 ? Math.round(deptTats.reduce((a, b) => a + b, 0) / deptTats.length) : null;
-
-      const fmtTatDisplay = (sec: number | null) => {
-        if (sec == null) return '—';
-        if (sec < 60) return `${sec}s`;
-        const m = Math.floor(sec / 60);
-        if (m < 60) return `${m}m`;
-        const h = Math.floor(m / 60);
-        const remM = m % 60;
-        return remM > 0 ? `${h}h ${remM}m` : `${h}h`;
-      };
-
-      const teamVol = teamEmails.length;
-      const deptVol = filteredEmails.length;
+      const teamVol = validTeamEmails.length;
+      const deptVol = validDeptEmails.length;
 
       return {
-        pickupTeam: teamAvgTat != null ? fmtTatDisplay(teamAvgTat) : (teamVol > 0 ? '< 1h' : '—'),
+        pickupTeam: teamVol > 0 ? fmtVol(teamEmailBreaches) : '—',
         pickupTeamSubtext: (
           <span>
-            Avg reply turnaround
+            {teamVol > 0 ? 'Compliance tripwires in period' : 'No team emails in period'}
           </span>
         ),
-        pickupCx: deptAvgTat != null ? fmtTatDisplay(deptAvgTat) : (deptVol > 0 ? '< 1h' : '—'),
+        pickupCx: deptVol > 0 ? fmtVol(deptEmailBreaches) : '—',
         pickupCxSubtext: (
           <span>
-            Department benchmark
+            {deptVol > 0 ? 'Across PCG department' : 'No dept emails in period'}
           </span>
         ),
-        iqsTeam: teamAvgIqs != null ? `${teamAvgIqs}%` : (deptAvgIqs != null ? `${deptAvgIqs}%` : '—'),
+        iqsTeam: teamAvgIqs != null ? `${teamAvgIqs}%` : '—',
         iqsTeamSubtext: teamAvgIqs != null ? (
           <span>{validTeamEmails.length} evaluated emails</span>
         ) : undefined,
         iqsCx: deptAvgIqs != null ? `${deptAvgIqs}%` : '—',
         iqsCxSubtext: deptAvgIqs != null ? (
-          <span>All evaluated PCG emails</span>
+          <span>{validDeptEmails.length} evaluated emails</span>
         ) : undefined,
         volumeTeam: teamVol > 0 ? fmtVol(teamVol) : '—',
         volumeTeamSubtext: (
@@ -1145,44 +1137,27 @@ export default function PcgTeamAnalyticsDashboard({
           ? Math.round(validDeptChats.reduce((a, b) => a + (b.iqsScore || 0), 0) / validDeptChats.length)
           : null;
 
-      const teamFrtChats = teamChats.filter((c) => c.firstResponseTimeSeconds != null);
-      const teamAvgFrt =
-        teamFrtChats.length > 0
-          ? Math.round(teamFrtChats.reduce((a, b) => a + (b.firstResponseTimeSeconds || 0), 0) / teamFrtChats.length)
-          : null;
-
-      const deptFrtChats = filteredChats.filter((c) => c.firstResponseTimeSeconds != null);
-      const deptAvgFrt =
-        deptFrtChats.length > 0
-          ? Math.round(deptFrtChats.reduce((a, b) => a + (b.firstResponseTimeSeconds || 0), 0) / deptFrtChats.length)
-          : null;
-
-      const fmtFrtDisplay = (sec: number | null) => {
-        if (sec == null) return '—';
-        if (sec < 60) return `${sec}s`;
-        const m = Math.floor(sec / 60);
-        const s = sec % 60;
-        return s > 0 ? `${m}m ${s}s` : `${m}m`;
-      };
+      const teamChatBreaches = teamChats.filter((c) => Boolean(c.complianceTripwire)).length;
+      const deptChatBreaches = filteredChats.filter((c) => Boolean(c.complianceTripwire)).length;
 
       const teamVol = teamChats.length;
       const deptVol = filteredChats.length;
 
       return {
-        pickupTeam: teamAvgFrt != null ? fmtFrtDisplay(teamAvgFrt) : (teamVol > 0 ? '< 2m' : '—'),
+        pickupTeam: teamVol > 0 ? fmtVol(teamChatBreaches) : '—',
         pickupTeamSubtext: (
           <span>
-            Avg first response turnaround
+            {teamVol > 0 ? 'Compliance tripwires in period' : 'No team chats in period'}
           </span>
         ),
-        pickupCx: deptAvgFrt != null ? fmtFrtDisplay(deptAvgFrt) : (deptVol > 0 ? '< 2m' : '—'),
+        pickupCx: deptVol > 0 ? fmtVol(deptChatBreaches) : '—',
         pickupCxSubtext: (
           <span>
-            Department benchmark
+            {deptVol > 0 ? 'Across PCG department' : 'No dept chats in period'}
           </span>
         ),
 
-        iqsTeam: teamAvgIqs != null ? `${teamAvgIqs}%` : (deptAvgIqs != null ? `${deptAvgIqs}%` : '—'),
+        iqsTeam: teamAvgIqs != null ? `${teamAvgIqs}%` : '—',
         iqsTeamSubtext:
           teamVol > 0 ? (
             <span>
@@ -1229,8 +1204,9 @@ export default function PcgTeamAnalyticsDashboard({
       departmentStats?.clientAnswered ?? teamLeads?.reduce((acc, t) => acc + (t.clientAnsweredCalls || 0), 0) ?? 0;
     const deptClientUnanswered =
       departmentStats?.clientUnanswered ?? teamLeads?.reduce((acc, t) => acc + (t.clientUnansweredCalls || 0), 0) ?? 0;
-    const deptOtherUnanswered =
-      departmentStats?.otherUnanswered ?? teamLeads?.reduce((acc, t) => acc + (t.otherUnansweredCalls || 0), 0) ?? 0;
+    const deptClientUnansweredByRm =
+      departmentStats?.clientUnansweredByRm ?? teamLeads?.reduce((acc, t) => acc + (t.clientUnansweredByRm || 0), 0) ?? 0;
+    const deptOtherCalls = Math.max(0, (deptTotalCalls || 0) - deptClientTotal);
 
     if ((deptTotalCalls === undefined || deptTotalCalls === 0) && teamLeads && teamLeads.length > 0) {
       deptTotalCalls = teamLeads.reduce((acc, t) => acc + (t.totalCalls || 0), 0);
@@ -1249,44 +1225,56 @@ export default function PcgTeamAnalyticsDashboard({
     const teamClientTotal = currentTlData?.clientTotalCalls ?? 0;
     const teamClientAnswered = currentTlData?.clientAnsweredCalls ?? 0;
     const teamClientUnanswered = currentTlData?.clientUnansweredCalls ?? 0;
-    const teamOtherUnanswered = currentTlData?.otherUnansweredCalls ?? 0;
+    const teamClientUnansweredByRm = currentTlData?.clientUnansweredByRm ?? 0;
+    const teamOtherCalls = Math.max(0, (currentTlData?.totalCalls || 0) - teamClientTotal);
+
+    const teamRmPickupRate =
+      currentTlData?.rmPickupRate ??
+      ((teamClientAnswered + teamClientUnansweredByRm) > 0
+        ? Math.round((teamClientAnswered / (teamClientAnswered + teamClientUnansweredByRm)) * 100)
+        : 100);
+    const deptRmPickupRate =
+      departmentStats?.rmPickupRate ??
+      ((deptClientAnswered + deptClientUnansweredByRm) > 0
+        ? Math.round((deptClientAnswered / (deptClientAnswered + deptClientUnansweredByRm)) * 100)
+        : (deptPickup ?? 100));
 
     return {
       pickupTeam:
         currentTlData && currentTlData.totalCalls > 0
-          ? `${currentTlData.clientPickupRate ?? currentTlData.connectRate}%`
+          ? `${teamRmPickupRate}%`
           : '—',
       pickupTeamSubtext: currentTlData ? (
         <span>
-          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{teamClientUnanswered}</strong> client unans ·{' '}
-          {teamOtherUnanswered} other unans
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{teamClientAnswered}</strong> valid client calls answered ·{' '}
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{teamClientUnansweredByRm}</strong> unanswered by RM
         </span>
       ) : undefined,
 
-      pickupCx: deptPickup != null ? `${deptPickup}%` : '—',
+      pickupCx: deptTotalCalls != null && deptTotalCalls > 0 ? `${deptRmPickupRate}%` : '—',
       pickupCxSubtext: (
         <span>
-          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{deptClientUnanswered}</strong> client unans ·{' '}
-          {deptOtherUnanswered} other unans
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{deptClientAnswered}</strong> valid client calls answered ·{' '}
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{deptClientUnansweredByRm}</strong> unanswered by RM
         </span>
       ),
 
       iqsTeam: currentTlData && currentTlData.avgScore ? `${currentTlData.avgScore}%` : '—',
       iqsCx: deptIqs != null ? `${deptIqs}%` : '—',
 
-      volumeTeam: currentTlData ? fmtVol(currentTlData.totalCalls) : '—',
+      volumeTeam: currentTlData ? fmtVol(teamClientAnswered) : '—',
       volumeTeamSubtext: currentTlData ? (
         <span>
-          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{fmtVol(teamClientTotal)}</strong> client (
-          {fmtVol(teamClientAnswered)} answered)
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{fmtVol(teamClientTotal)}</strong> valid client calls ·{' '}
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{fmtVol(teamOtherCalls)}</strong> other category
         </span>
       ) : undefined,
 
-      volumeCx: deptTotalCalls != null ? fmtVol(deptTotalCalls) : '—',
+      volumeCx: deptTotalCalls != null ? fmtVol(deptClientAnswered) : '—',
       volumeCxSubtext: (
         <span>
-          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{fmtVol(deptClientTotal)}</strong> client (
-          {fmtVol(deptClientAnswered)} answered)
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{fmtVol(deptClientTotal)}</strong> valid client calls ·{' '}
+          <strong style={{ color: 'var(--qa-text, #18181b)' }}>{fmtVol(deptOtherCalls)}</strong> other category
         </span>
       ),
     };
@@ -1423,6 +1411,9 @@ export default function PcgTeamAnalyticsDashboard({
                   setCustomFrom('');
                   setCustomTo('');
                   setShowPicker(false);
+                  if (onDateRangeChange) {
+                    onDateRangeChange(p === '7' ? '7d' : '30d');
+                  }
                 }}
                 style={{
                   height: 32,
@@ -1471,7 +1462,7 @@ export default function PcgTeamAnalyticsDashboard({
           cxSubtext={metrics.iqsCxSubtext}
         />
         <StatCard
-          label={channel === 'emails' ? 'EMAILS HANDLED' : channel === 'chats' ? 'CHATS HANDLED' : 'CALLS HANDLED'}
+          label={channel === 'emails' ? 'EMAILS HANDLED' : channel === 'chats' ? 'CHATS HANDLED' : 'CALLS ANSWERED'}
           teamValue={metrics.volumeTeam}
           cxValue={metrics.volumeCx}
           cxLabel="Department"
@@ -1479,7 +1470,7 @@ export default function PcgTeamAnalyticsDashboard({
           cxSubtext={metrics.volumeCxSubtext}
         />
         <StatCard
-          label={channel === 'emails' ? 'RESPONSE TIME' : channel === 'chats' ? 'FIRST RESPONSE TIME' : 'PICKUP RATE'}
+          label={channel === 'calls' ? 'PICKUP RATE' : 'COMPLIANCE BREACHES'}
           teamValue={metrics.pickupTeam}
           cxValue={metrics.pickupCx}
           cxLabel="Department"
@@ -1487,81 +1478,6 @@ export default function PcgTeamAnalyticsDashboard({
           cxSubtext={metrics.pickupCxSubtext}
         />
       </div>
-
-      {/* ── IQS by Parameter ──────────────────────────────────────────── */}
-      <section style={{ marginBottom: 32 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: 'var(--qa-text, #18181b)' }}>
-            IQS by Parameter — Your Team
-          </h2>
-          <span style={{ fontSize: 11, color: 'var(--qa-text-3, #a1a1aa)', fontStyle: 'italic' }}>
-            {channel === 'calls'
-              ? `${periodLabel} · avg across all evaluated calls`
-              : channel === 'chats'
-                ? `${periodLabel} · avg across evaluated chats`
-                : `${periodLabel} · avg across evaluated emails`}
-          </span>
-        </div>
-
-        <div
-          style={{
-            background: 'var(--qa-card, #ffffff)',
-            border: '1px solid var(--qa-border, #e4e4e7)',
-            borderRadius: 8,
-            overflow: 'hidden',
-          }}
-        >
-          <div
-            style={{
-              padding: '14px 20px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderBottom: '1px solid var(--qa-border, #e4e4e7)',
-            }}
-          >
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text, #18181b)' }}>
-              {`${params.length} quality parameters · weighted`}
-            </span>
-          </div>
-
-          {/* Legend */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 24,
-              padding: '10px 20px',
-              borderBottom: '1px solid var(--qa-border-sub, #f4f4f5)',
-              fontSize: 12,
-              color: 'var(--qa-text-2, #71717a)',
-            }}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span
-                style={{
-                  width: 18,
-                  height: 8,
-                  background: 'var(--qa-gray-700, #27272a)',
-                  borderRadius: 999,
-                }}
-              />
-              Your team
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: 0, height: 14, borderLeft: '2px dashed var(--qa-text-2, #71717a)' }} />
-              Department average
-            </span>
-          </div>
-
-          <div style={{ padding: '12px 20px' }}>
-            {params.length === 0 ? (
-              <EmptyChannelState channel={channel} />
-            ) : (
-              params.map((p) => <ParamRow key={p.key} p={p} />)
-            )}
-          </div>
-        </div>
-      </section>
 
       {/* ── Team Member Performance ───────────────────────────────────── */}
       <section style={{ marginBottom: 32 }}>
@@ -1625,7 +1541,7 @@ export default function PcgTeamAnalyticsDashboard({
                 <thead>
                   <tr>
                     <Th left>Agent</Th>
-                    <Th>{channel === 'chats' || channel === 'emails' ? 'Response Time' : 'Pickup Rate'}</Th>
+                    <Th>{channel === 'calls' ? 'Pickup Rate' : 'Compliance Breaches'}</Th>
                     <Th>IQS</Th>
                     <Th active={channel === 'chats'}>Chats</Th>
                     <Th active={channel === 'calls'}>Calls</Th>
