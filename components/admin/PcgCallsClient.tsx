@@ -1969,7 +1969,10 @@ export default function PcgCallsClient() {
                 {/* 2. Disputes */}
                 <button
                   type="button"
-                  onClick={() => handleTabChange('disputes_hub')}
+                  onClick={() => {
+                    setDisputeTab('raised');
+                    handleTabChange('disputes_hub');
+                  }}
                   className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'disputes_hub' ? ' active' : ''}`}
                 >
                   <span>
