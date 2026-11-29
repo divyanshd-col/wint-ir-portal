@@ -282,12 +282,16 @@ function extractAssignedAgent(payload: any): { agentId: string | null; agentName
  */
 function cleanContentText(content: string): string {
   return content
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -384,16 +388,23 @@ export async function ingestPcgEmailEvent(
     const fromEmail = String(rawMsg.from_email || rawMsg.sender_email || '');
     const msgSentAt = rawMsg.created_at || createdAt;
 
+    const isInternalNote =
+      eventType === 'INTERNAL_NOTE_ADDED' ||
+      String(rawMsg.message_type || '').toLowerCase() === 'note' ||
+      payload?.data?.private === true;
+
     const isWintEmail = fromEmail.toLowerCase().includes('@wintwealth.com');
     const isCustomer =
+      !isInternalNote &&
       !isWintEmail &&
       (authorType === 'customer' ||
         rawMsg.sender_type === 'customer' ||
         (eventType === 'NEW_MESSAGE' && !isWintEmail));
 
     isOutboundAgentReply =
-      isWintEmail ||
-      (!isCustomer && (eventType === 'REPLY_SENT' || authorType === 'human_agent' || authorType === 'agent'));
+      !isInternalNote &&
+      (isWintEmail ||
+        (!isCustomer && (eventType === 'REPLY_SENT' || authorType === 'human_agent' || authorType === 'agent')));
     replyAuthorName = isOutboundAgentReply ? sender : '';
     if (isOutboundAgentReply) {
       evaluatedMessageId = msgId;
@@ -429,12 +440,12 @@ export async function ingestPcgEmailEvent(
       authorName: sender,
       authorEmail: fromEmail || (isCustomer ? customerEmail : ''),
       authorRole,
-      direction: isCustomer ? 'inbound' : 'outbound',
+      direction: isInternalNote ? 'internal' : isCustomer ? 'inbound' : 'outbound',
       sentAt: msgSentAt,
       subject: rawMsg.subject || subjectLine,
       snippet: cleanSnippet,
       content: rawContent,
-      messageType: rawMsg.message_type || (isCustomer ? 'incoming' : 'outgoing'),
+      messageType: isInternalNote ? 'note' : rawMsg.message_type || (isCustomer ? 'incoming' : 'outgoing'),
     };
   }
 

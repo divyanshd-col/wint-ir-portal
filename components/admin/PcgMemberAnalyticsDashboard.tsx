@@ -22,11 +22,14 @@ export interface PcgMemberAnalyticsProps {
     durationSeconds: number;
     isAnswered: boolean;
     category: string;
+    complianceTripwire?: boolean;
+    complianceGate?: { status?: string };
   }>;
   activePersona?: 'agent' | 'tl' | 'admin';
   rmScorecards?: Array<{
     rmName: string;
     totalCalls: number;
+    clientAnsweredCalls?: number;
     connectRate: number;
     pitchScore: number;
     upsellScore: number;
@@ -118,6 +121,7 @@ export default function PcgMemberAnalyticsDashboard({
     else if (dateRange === '7d') setPeriod('7');
   }, [dateRange]);
 
+  const [breachChannel, setBreachChannel] = useState<'all' | 'calls' | 'chats' | 'emails'>('all');
   const [wowTab, setWowTab] = useState<'metrics' | 'params'>('metrics');
   const [wowChannel, setWowChannel] = useState<'calls' | 'chats' | 'emails'>('calls');
   const [wowCategory, setWowCategory] = useState<'all' | '13_pitching' | 'upselling' | 'support'>('all');
@@ -242,8 +246,11 @@ export default function PcgMemberAnalyticsDashboard({
   const rmAvgIqs = rmScorecard?.overallScore ?? (rmAnswered.length > 0
     ? Math.round(rmAnswered.reduce((acc, c) => acc + (c.iqsScore ?? 0), 0) / rmAnswered.length)
     : 0);
-  const callsVol = rmScorecard?.totalCalls ?? rmCalls.length;
+  const callsVol = rmScorecard?.clientAnsweredCalls ?? rmAnswered.length;
   const callsIqs = rmAvgIqs;
+
+  // Fetch 5-week PCG calls for this RM for Week-on-Week Performance
+  const [wowCalls, setWowCalls] = useState<any[]>([]);
 
   // Fetch PCG chat evaluations for this RM
   const [chats, setChats] = useState<any[]>([]);
@@ -254,6 +261,7 @@ export default function PcgMemberAnalyticsDashboard({
     setLoadingChats(true);
     const params = new URLSearchParams();
     params.set('rm', effectiveRm);
+    params.set('section', 'all');
     params.set('limit', '500');
     if (isCurrentTl) {
       params.set('caller_role', 'tl');
@@ -320,6 +328,8 @@ export default function PcgMemberAnalyticsDashboard({
     setLoadingEmails(true);
     const params = new URLSearchParams();
     params.set('rmName', effectiveRm);
+    params.set('section', 'all');
+    params.set('limit', '500');
     if (isCurrentTl) {
       params.set('caller_role', 'tl');
       params.set('my_emails', 'true');
@@ -626,13 +636,76 @@ export default function PcgMemberAnalyticsDashboard({
     return null;
   };
 
-  const wowWeeks = ['2026-09-21', '2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19'];
-  const wowWeekLabels = ['SEP 21 – 27', 'SEP 28 – OCT 4', 'OCT 5 – 11', 'OCT 12 – 18', 'OCT 19 – 25'];
+  const { wowWeeks, wowWeekLabels } = useMemo(() => {
+    const today = new Date();
+    const day = today.getUTCDay() || 7;
+    const thisMon = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - day + 1));
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const weeks: string[] = [];
+    const labels: string[] = [];
+    for (let i = 4; i >= 0; i--) {
+      const mon = new Date(thisMon.getTime() - i * 7 * 86400000);
+      const sun = new Date(mon.getTime() + 6 * 86400000);
+      weeks.push(mon.toISOString().slice(0, 10));
+      const m1 = months[mon.getUTCMonth()];
+      const d1 = mon.getUTCDate();
+      const m2 = months[sun.getUTCMonth()];
+      const d2 = sun.getUTCDate();
+      labels.push(m1 === m2 ? `${m1} ${d1} – ${d2}` : `${m1} ${d1} – ${m2} ${d2}`);
+    }
+    return { wowWeeks: weeks, wowWeekLabels: labels };
+  }, []);
+
+  useEffect(() => {
+    if (!effectiveRm || !wowWeeks.length) return;
+    let cancelled = false;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const buildParams = (pageNum: number) => {
+      const params = new URLSearchParams();
+      params.set('rm_name', effectiveRm);
+      params.set('date_range', 'custom');
+      params.set('date_from', wowWeeks[0]);
+      params.set('date_to', todayIso);
+      params.set('limit', '100');
+      params.set('page', String(pageNum));
+      if (activePersona) params.set('persona', activePersona);
+      if (tlName && activePersona === 'tl') params.set('tl', tlName);
+      return params.toString();
+    };
+
+    fetch(`/api/admin/pcg-calls?${buildParams(1)}`)
+      .then(async (r) => {
+        if (!r.ok) return [];
+        const d = await r.json();
+        const firstCalls = Array.isArray(d?.calls) ? d.calls : [];
+        const totalPages = Math.min(Number(d?.totalPages || 1), 10);
+        if (totalPages <= 1) return firstCalls;
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            fetch(`/api/admin/pcg-calls?${buildParams(i + 2)}`)
+              .then((res) => (res.ok ? res.json() : null))
+              .then((pageData) => (Array.isArray(pageData?.calls) ? pageData.calls : []))
+              .catch(() => [])
+          )
+        );
+        return [firstCalls, ...rest].flat();
+      })
+      .then((allCalls) => {
+        if (!cancelled) setWowCalls(allCalls);
+      })
+      .catch(() => {
+        if (!cancelled) setWowCalls([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveRm, activePersona, tlName, wowWeeks]);
 
   const wowMetrics = useMemo(() => {
     if (wowChannel === 'emails') {
       const iqsVals = wowWeeks.map(ws => {
-        const start = new Date(ws + 'T00:00:00Z').getTime();
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
         const end = start + 7 * 86400000;
         const weekEmails = emails.filter(e => {
           const dateStr = e.evaluatedAt || e.sentAt;
@@ -645,7 +718,7 @@ export default function PcgMemberAnalyticsDashboard({
       });
 
       const volVals = wowWeeks.map(ws => {
-        const start = new Date(ws + 'T00:00:00Z').getTime();
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
         const end = start + 7 * 86400000;
         const weekEmails = emails.filter(e => {
           const dateStr = e.evaluatedAt || e.sentAt;
@@ -672,7 +745,7 @@ export default function PcgMemberAnalyticsDashboard({
 
     if (wowChannel === 'chats') {
       const iqsVals = wowWeeks.map(ws => {
-        const start = new Date(ws + 'T00:00:00Z').getTime();
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
         const end = start + 7 * 86400000;
         const weekChats = chats.filter(c => {
           if (!c.chatClosedAt) return false;
@@ -684,7 +757,7 @@ export default function PcgMemberAnalyticsDashboard({
       });
 
       const volVals = wowWeeks.map(ws => {
-        const start = new Date(ws + 'T00:00:00Z').getTime();
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
         const end = start + 7 * 86400000;
         const weekChats = chats.filter(c => {
           if (!c.chatClosedAt) return false;
@@ -708,17 +781,50 @@ export default function PcgMemberAnalyticsDashboard({
       ];
     }
 
-    if (callsVol === 0 || callsIqs === 0) {
+    const callPool = (wowCalls.length > 0 ? wowCalls : rmCalls).filter(
+      (c: any) => isSamePcgAgent(c.rmName, effectiveRm) && c.isAnswered && !c.exclusionReason
+    );
+    const callIqsVals = wowWeeks.map(ws => {
+      const start = new Date(ws + 'T00:00:00+05:30').getTime();
+      const end = start + 7 * 86400000;
+      const weekCalls = callPool.filter((c: any) => {
+        if (!c.startTime) return false;
+        const t = new Date(c.startTime).getTime();
+        return t >= start && t < end && c.iqsScore != null;
+      });
+      if (weekCalls.length === 0) return null;
+      return Math.round((weekCalls.reduce((acc: number, c: any) => acc + (c.iqsScore || 0), 0) / weekCalls.length) * 10) / 10;
+    });
+    const callVolVals = wowWeeks.map(ws => {
+      const start = new Date(ws + 'T00:00:00+05:30').getTime();
+      const end = start + 7 * 86400000;
+      const weekCalls = callPool.filter((c: any) => {
+        if (!c.startTime) return false;
+        const t = new Date(c.startTime).getTime();
+        return t >= start && t < end;
+      });
+      return weekCalls.length > 0 ? weekCalls.length : null;
+    });
+
+    const hasAnyCallVal = callVolVals.some(v => v !== null && v > 0);
+    if (!hasAnyCallVal) {
+      if (callsVol === 0 || callsIqs === 0) {
+        return [
+          { name: 'IQS', vals: [null, null, null, null, null] as (number | null)[], isPct: true },
+          { name: 'Volume', vals: [null, null, null, null, null] as (number | null)[], isPct: false },
+        ];
+      }
       return [
-        { name: 'IQS', vals: [null, null, null, null, null] as (number | null)[], isPct: true },
-        { name: 'Volume', vals: [null, null, null, null, null] as (number | null)[], isPct: false },
+        { name: 'IQS', vals: [null, null, null, null, callsIqs] as (number | null)[], isPct: true },
+        { name: 'Volume', vals: [null, null, null, null, callsVol] as (number | null)[], isPct: false },
       ];
     }
+
     return [
-      { name: 'IQS', vals: [null, null, null, null, callsIqs] as (number | null)[], isPct: true },
-      { name: 'Volume', vals: [null, null, null, null, callsVol] as (number | null)[], isPct: false },
+      { name: 'IQS', vals: callIqsVals, isPct: true },
+      { name: 'Volume', vals: callVolVals, isPct: false },
     ];
-  }, [wowChannel, chats, chatCount, chatAvgIqs, emails, emailCount, emailAvgIqs, callsVol, callsIqs, wowWeeks]);
+  }, [wowChannel, chats, chatCount, chatAvgIqs, emails, emailCount, emailAvgIqs, wowCalls, rmCalls, effectiveRm, callsVol, callsIqs, wowWeeks]);
 
   const wowParameters: Array<{ name: string; vals: (number | null)[] }> = useMemo(() => {
     if (wowChannel === 'emails') {
@@ -1136,122 +1242,124 @@ export default function PcgMemberAnalyticsDashboard({
         </div>
       </div>
 
-      {/* ── Section 2: IQS by Parameters ── */}
-      <section style={{ marginBottom: 32 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <SectionTitle>IQS by Parameters</SectionTitle>
-          <span style={{ fontSize: 11, color: 'var(--qa-text-3, #A1A1AA)', fontStyle: 'italic' }}>
-            {periodLabel} · 11 quality parameters evaluated for {effectiveRm}
-          </span>
-        </div>
-        <Panel>
-          <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border, #E4E4E7)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text, #111111)' }}>
-              11 quality parameters · evaluated across calls, chats & emails
-            </span>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th style={{ height: 28, background: 'var(--qa-bg, #f5f3ee)', borderBottom: 0, padding: '8px 16px 0', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2, #6B6B6B)', fontWeight: 500, textAlign: 'left', width: '40%' }} />
-                  <th colSpan={3} style={{ height: 28, background: 'var(--qa-bg, #f5f3ee)', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)', padding: '8px 16px 0', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2, #6B6B6B)', fontWeight: 500, textAlign: 'center' }}>
-                    IQS
-                  </th>
-                </tr>
-                <tr>
-                  {['Parameter', 'Calls', 'Chats', 'Emails'].map((h, i) => (
-                    <th
-                      key={h}
-                      style={{
-                        height: 34,
-                        background: 'var(--qa-bg, #f5f3ee)',
-                        borderBottom: '1px solid var(--qa-border, #E4E4E7)',
-                        fontSize: 12,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.08em',
-                        color: 'var(--qa-text-2, #6B6B6B)',
-                        fontWeight: 500,
-                        whiteSpace: 'nowrap',
-                        padding: '0 16px',
-                        textAlign: i > 0 ? 'right' : 'left',
-                        width: i === 0 ? '40%' : '20%',
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {PCG_PARAMETERS.map(param => {
-                  const score = getAgentParamScore(effectiveRm, param.key, param.deptScore);
-                  const chatScore = getChatParamScore(param.key);
-                  const emailScore = getEmailParamScore(param.key);
-                  return (
-                    <tr
-                      key={param.key}
-                      style={{ height: 48, transition: 'background 0.1s' }}
-                      onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light, #F4F4F5)')}
-                      onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                    >
-                      <td style={{ padding: '0 16px', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text, #111111)' }}>
-                            {param.label}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 11,
-                              padding: '1px 6px',
-                              borderRadius: 4,
-                              background: 'var(--qa-fill-light, #F4F4F5)',
-                              border: '1px solid var(--qa-border, #E4E4E7)',
-                              color: 'var(--qa-text-3, #71717A)',
-                              fontFamily: 'monospace',
-                              fontWeight: 600,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {param.weight}%
-                          </span>
-                        </div>
-                      </td>
-                      <td style={{ padding: '0 16px', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: 'var(--qa-text, #111111)' }}>
-                        {fmtPct(score)}
-                      </td>
-                      <td
+      {/* ── Section 2: Compliance Breaches ── */}
+      {(() => {
+        const callsBreaches =
+          rmScorecard?.complianceFlags ??
+          rmCalls.filter(c => Boolean(c.complianceTripwire) || c.complianceGate?.status === 'FAIL').length;
+        const chatsBreaches = filteredChats.filter(c => Boolean(c.complianceTripwire)).length;
+        const emailsBreaches = filteredEmails.filter(e => e.compliancePassed === false).length;
+
+        const allRows = [
+          { key: 'calls' as const, label: 'Calls', evaluated: callsVol, breaches: callsBreaches },
+          { key: 'chats' as const, label: 'Chats', evaluated: chatCount, breaches: chatsBreaches },
+          { key: 'emails' as const, label: 'Emails', evaluated: emailCount, breaches: emailsBreaches },
+        ];
+        const visibleRows = breachChannel === 'all' ? allRows : allRows.filter(r => r.key === breachChannel);
+        const totalEvaluated = visibleRows.reduce((s, r) => s + r.evaluated, 0);
+        const totalBreaches = visibleRows.reduce((s, r) => s + r.breaches, 0);
+
+        const renderRow = (label: string, evaluated: number, breaches: number, isTotal = false) => {
+          return (
+            <tr
+              key={label}
+              style={{
+                height: 46,
+                background: isTotal ? 'var(--qa-bg, #f5f3ee)' : 'transparent',
+                fontWeight: isTotal ? 600 : 400,
+              }}
+            >
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', fontSize: 14, fontWeight: isTotal ? 600 : 500, color: 'var(--qa-text, #111111)' }}>
+                {label}
+              </td>
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: evaluated > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+                {evaluated > 0 ? fmtVol(evaluated) : '—'}
+              </td>
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 14, fontWeight: breaches > 0 ? 700 : 500, color: breaches > 0 ? '#B91C1C' : evaluated > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+                {evaluated > 0 || breaches > 0 ? fmtVol(breaches) : '—'}
+              </td>
+            </tr>
+          );
+        };
+
+        return (
+          <section style={{ marginBottom: 32 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <SectionTitle>Compliance Breaches</SectionTitle>
+              <span style={{ fontSize: 11, color: 'var(--qa-text-3, #A1A1AA)', fontStyle: 'italic' }}>
+                {periodLabel} · {effectiveRm}
+              </span>
+            </div>
+            <Panel>
+              <div style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid var(--qa-border, #E4E4E7)' }}>
+                <span style={{ fontSize: 13, color: 'var(--qa-text-2, #6B6B6B)' }}>
+                  Compliance tripwire count across evaluated interactions
+                </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', fontWeight: 600 }}>
+                    CHANNEL
+                  </span>
+                  <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
+                    {(['all', 'calls', 'chats', 'emails'] as const).map((ch, idx) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setBreachChannel(ch)}
                         style={{
-                          padding: '0 16px',
-                          borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)',
-                          textAlign: 'right',
-                          fontFamily: chatScore !== null ? 'monospace' : 'inherit',
+                          height: 30,
+                          padding: '0 13px',
+                          background: breachChannel === ch ? 'var(--qa-text, #111111)' : 'transparent',
+                          border: 0,
+                          borderRight: idx < 3 ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
                           fontSize: 13,
-                          color: chatScore !== null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)',
+                          fontFamily: 'inherit',
+                          cursor: 'pointer',
+                          color: breachChannel === ch ? '#ffffff' : 'var(--qa-text-2, #6B6B6B)',
+                          fontWeight: breachChannel === ch ? 500 : 400,
                         }}
                       >
-                        {chatScore !== null ? fmtPct(chatScore) : '—'}
-                      </td>
-                      <td
-                        style={{
-                          padding: '0 16px',
-                          borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)',
-                          textAlign: 'right',
-                          fontFamily: emailScore !== null ? 'monospace' : 'inherit',
-                          fontSize: 13,
-                          color: emailScore !== null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)',
-                        }}
-                      >
-                        {emailScore !== null ? fmtPct(emailScore) : '—'}
-                      </td>
+                        {ch === 'all' ? 'All' : ch === 'calls' ? 'Calls' : ch === 'chats' ? 'Chats' : 'Emails'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr>
+                      {['Channel', 'Evaluated', 'Compliance Breaches'].map((h, i) => (
+                        <th
+                          key={h}
+                          style={{
+                            height: 34,
+                            background: 'var(--qa-bg, #f5f3ee)',
+                            borderBottom: '1px solid var(--qa-border, #E4E4E7)',
+                            fontSize: 12,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.08em',
+                            color: 'var(--qa-text-2, #6B6B6B)',
+                            fontWeight: 500,
+                            whiteSpace: 'nowrap',
+                            padding: '0 16px',
+                            textAlign: i > 0 ? 'right' : 'left',
+                          }}
+                        >
+                          {h}
+                        </th>
+                      ))}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      </section>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map(r => renderRow(r.label, r.evaluated, r.breaches))}
+                    {breachChannel === 'all' && renderRow('Total', totalEvaluated, totalBreaches, true)}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          </section>
+        );
+      })()}
 
       {/* ── Section 3: Week-on-Week Performance ── */}
       <section style={{ marginBottom: 32 }}>
