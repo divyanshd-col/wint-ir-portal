@@ -46,6 +46,7 @@ export interface PcgEmailEvaluation {
   messageId: string;
   subjectLine: string;
   intentL1: string;
+  intentL2?: string;
   customerName: string;
   customerEmail: string;
   customerPhone?: string | null;
@@ -191,6 +192,7 @@ function mapDbEvalRowToPcgEmailEvaluation(row: any): PcgEmailEvaluation {
     messageId: String(row.message_id),
     subjectLine: row.subject_line || 'No Subject',
     intentL1: row.intent_l1 || 'General Inquiry',
+    intentL2: row.intent_l2 || undefined,
     customerName: resolvedCustomerName,
     customerEmail: row.customer_email || 'client@wintwealth.com',
     customerPhone: row.customer_phone || null,
@@ -265,6 +267,7 @@ function mapConversationToPendingEvaluation(row: any): PcgEmailEvaluation {
     messageId: `msg_${row.ticket_id}`,
     subjectLine: row.subject_line || 'No Subject',
     intentL1: row.intent_l1 || 'General Inquiry',
+    intentL2: row.intent_l2 || undefined,
     customerName: resolvedCustomerName,
     customerEmail: row.customer_email || 'client@wintwealth.com',
     customerPhone: row.customer_phone || null,
@@ -340,7 +343,11 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let dbEvaluations: PcgEmailEvaluation[] = [];
   try {
     const evalRows = await query<any>(
-      `SELECT e.*, COALESCE(NULLIF(e.chat_id, ''), c.chat_id) as chat_id
+      `SELECT e.*, 
+              COALESCE(NULLIF(e.chat_id, ''), c.chat_id) as chat_id,
+              COALESCE(NULLIF(e.intent_l1, ''), NULLIF(c.intent_l1, '')) as intent_l1,
+              COALESCE(NULLIF(e.ticket_summary, ''), NULLIF(c.subject_line, ''), 'PCG Email Conversation') as ticket_summary,
+              COALESCE(e.preceding_thread_summary, c.thread_summary) as preceding_thread_summary
        FROM pcg_email_evaluations e
        LEFT JOIN pcg_email_conversations c ON e.ticket_id = c.ticket_id
        WHERE e.evaluation_status = 'Completed'
