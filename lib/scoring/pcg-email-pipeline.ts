@@ -93,6 +93,10 @@ export interface PcgEmailScoringResult {
   parameters: Record<string, any>;
   kbContextUsed: boolean;
   rawParsed: any;
+  disposition?: string;
+  subDisposition?: string;
+  ticketSummary?: string;
+  threadSummary?: ThreadSummary | null;
 }
 
 /**
@@ -252,6 +256,11 @@ export async function evaluatePcgEmailReply(
         .map((g) => `${g.label}: ${g.reason || 'Breach flagged'}`)
         .join(' | ');
 
+  const disposition = String(parsed.disposition || parsed.disposition_l1 || parsed.intent || '').trim() || undefined;
+  const subDisposition = String(parsed.sub_disposition || parsed.disposition_l2 || '').trim() || undefined;
+  const ticketSummary = String(parsed.ticket_summary || parsed.summary || '').trim() || undefined;
+  const threadSummary = parsed.thread_summary && typeof parsed.thread_summary === 'object' ? parsed.thread_summary : null;
+
   return {
     iqsScore,
     compliancePassed,
@@ -260,6 +269,10 @@ export async function evaluatePcgEmailReply(
     parameters: structuredParameters,
     kbContextUsed: Boolean(kbContext),
     rawParsed: parsed,
+    disposition,
+    subDisposition,
+    ticketSummary,
+    threadSummary,
   };
 }
 
@@ -271,7 +284,10 @@ export async function evaluatePcgEmailReply(
  */
 export async function evaluatePcgEmailReplySync(messageId: string): Promise<any> {
   const rows = await query<any>(
-    `SELECT e.*, COALESCE(NULLIF(e.chat_id, ''), c.chat_id) as chat_id, c.transcript as conv_transcript
+    `SELECT e.*, 
+            COALESCE(NULLIF(e.chat_id, ''), c.chat_id) as chat_id, 
+            c.transcript as conv_transcript,
+            COALESCE(e.preceding_thread_summary, c.thread_summary) as thread_summary
      FROM pcg_email_evaluations e
      LEFT JOIN pcg_email_conversations c ON e.ticket_id = c.ticket_id
      WHERE e.message_id = $1
@@ -345,6 +361,7 @@ export async function evaluatePcgEmailReplySync(messageId: string): Promise<any>
       agentReplyText: cleanAgentReply,
       historyCount: preceding.length,
       rawHistory,
+      threadSummary: row.thread_summary || row.preceding_thread_summary || null,
       mergedTicketSummary: row.ticket_summary,
     });
 
@@ -374,6 +391,11 @@ export async function evaluatePcgEmailReplySync(messageId: string): Promise<any>
       ? scoringResult.rawParsed.areasForImprovement
       : [];
 
+    const finalDisposition = scoringResult.disposition || null;
+    const finalSubDisposition = scoringResult.subDisposition || null;
+    const finalTicketSummary = scoringResult.ticketSummary || null;
+    const finalThreadSummary = scoringResult.threadSummary || null;
+
     await query(
       `UPDATE pcg_email_evaluations SET
         evaluation_status = 'Completed',
@@ -385,9 +407,13 @@ export async function evaluatePcgEmailReplySync(messageId: string): Promise<any>
         parameters = $6::jsonb,
         strengths = $7::jsonb,
         areas_for_improvement = $8::jsonb,
+        ticket_summary = COALESCE($9, ticket_summary),
+        preceding_thread_summary = COALESCE($10::jsonb, preceding_thread_summary),
+        intent_l1 = COALESCE($11, intent_l1),
+        intent_l2 = COALESCE($12, intent_l2),
         evaluated_at = NOW(),
         updated_at = NOW()
-       WHERE message_id = $9`,
+       WHERE message_id = $13`,
       [
         iqsScore,
         verdict,
@@ -397,9 +423,29 @@ export async function evaluatePcgEmailReplySync(messageId: string): Promise<any>
         JSON.stringify(scoringResult.parameters),
         JSON.stringify(strengths),
         JSON.stringify(areasForImprovement),
+        finalTicketSummary,
+        finalThreadSummary ? JSON.stringify(finalThreadSummary) : null,
+        finalDisposition,
+        finalSubDisposition,
         messageId,
       ]
     );
+
+    // Also persist disposition and thread summary to pcg_email_conversations
+    if (row.ticket_id && (finalDisposition || finalThreadSummary)) {
+      await query(
+        `UPDATE pcg_email_conversations SET
+          intent_l1 = COALESCE($1, intent_l1),
+          thread_summary = COALESCE($2::jsonb, thread_summary),
+          updated_at = NOW()
+         WHERE ticket_id = $3`,
+        [
+          finalDisposition,
+          finalThreadSummary ? JSON.stringify(finalThreadSummary) : null,
+          row.ticket_id,
+        ]
+      ).catch(() => {});
+    }
 
     return {
       messageId,

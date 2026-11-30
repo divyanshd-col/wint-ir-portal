@@ -433,7 +433,10 @@ export const DEFAULT_EMAIL_PROMPT_INTRO = `You are an expert Quality Assurance &
 
 CORE TASKS:
 1. Synthesize the customer's core query into a clear, concise 1-2 sentence summary under "core_query". Capture the actual question, issue, or request raised by the customer in plain English. Do NOT simply quote or copy-paste verbatim sentences, salutations, or email client boilerplate (e.g. "Sent from iPhone", forwarded message headers).
-2. Evaluate the outbound agent reply against the 7 parameters below and assign "yes", "half", "no", or "na" with rigorous factual reasoning.`;
+2. Classify the disposition (Primary category) and sub_disposition:
+   - Primary categories: Asset, AIF, Bonds, MLD, SIP, KYC, Taxation, Interest Repayment, Liquidity, Net Banking, FD, Wint Ivory, SGB, Others.
+   - IMPORTANT TAXONOMY RULE: Any query or request regarding shifting, moving, or transferring bonds, MDFs, or securities between PANs or Demat accounts (e.g. NSDL-to-NSDL transfers, off-market transfers, transferring from Individual to HUF PAN) MUST be categorized as "Asset" (with sub_disposition such as "Holding Transfer" or "Asset Transfer"), NOT as "KYC". Reserve "KYC" strictly for account opening KYC, CKYC/KRA verification, KYC document rejection/resubmission, or bank verification.
+3. Evaluate the outbound agent reply against the 7 parameters below and assign "yes", "half", "no", or "na" with rigorous factual reasoning.`;
 
 export const DEFAULT_EMAIL_PROMPT_COMPLIANCE = `CRITICAL COMPLIANCE TRIPWIRES:
 Mark compliance_passed as false and list specific violation in compliance_issues if:
@@ -448,9 +451,23 @@ export function buildEmailOutputFormat(paramKeys: string[]): string {
 Return ONLY a valid JSON object in this shape (no markdown formatting, no commentary outside the JSON). Replace every <placeholder> with your own assessment of THIS email:
 {
   "core_query": "<1-2 sentence plain English summary of what the customer asked>",
+  "disposition": "<Primary disposition / category e.g. Asset, AIF, Bonds, MLD, SIP, KYC, Taxation, Interest Repayment, Liquidity, Net Banking, FD, Wint Ivory, SGB, Others>",
+  "sub_disposition": "<Specific sub-disposition / topic e.g. Holding Transfer, HUF KYC, NAV & Returns, Mandate Cancellation, Payout Delay, etc.>",
+  "ticket_summary": "<2-3 sentence overall summary of what this ticket is about and the resolution status>",
+  "thread_summary": {
+    "core_query": "<Core customer request in plain English>",
+    "actions_taken": "<Actions taken by the team so far>",
+    "pending_action": "<Pending tasks / next steps>",
+    "commitments_set": "<Commitments or timelines promised>"
+  },
   "quality_score": <integer 0-100>,
   "compliance_passed": <true or false>,
   "compliance_issues": ["<each specific violation; leave the list empty if none>"],
+  "compliance_gates": {
+    "G1_no_advice": { "status": "<PASS | FAIL | NA>", "reasoning": "<specific check reasoning>" },
+    "G2_no_fabrication": { "status": "<PASS | FAIL | NA>", "reasoning": "<specific check reasoning>" },
+    "G3_identity_first": { "status": "<PASS | FAIL | NA>", "reasoning": "<specific check reasoning>" }
+  },
   "parameter_scores": {
 ${paramKeys.map(k => `    "${k}": "<yes | half | no | na>"`).join(',\n')}
   },
@@ -488,11 +505,14 @@ export function buildEmailEvaluationPrompt(input: ReplyEvaluationContextInput): 
     contextBlock = `PREVIOUS CONVERSATION HISTORY (Full Transcript):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
   } else {
     const s = input.threadSummary;
-    contextBlock = `PREVIOUS CONVERSATION SUMMARY (Longer Thread Context):
+    const summaryHeader = (s?.core_query || s?.actions_taken || s?.pending_action || s?.commitments_set)
+      ? `PREVIOUS CONVERSATION SUMMARY (Longer Thread Context):
 - Core Customer Query: ${s?.core_query || 'Customer query details on file'}
 - Actions Taken So Far: ${s?.actions_taken || 'Prior updates provided to customer'}
 - Current Pending Task & Owner: ${s?.pending_action || 'None specified'}
-- Commitments / Expectations Set: ${s?.commitments_set || 'Standard SLA'}`;
+- Commitments / Expectations Set: ${s?.commitments_set || 'Standard SLA'}\n\n`
+      : '';
+    contextBlock = `${summaryHeader}PREVIOUS CONVERSATION HISTORY (Full Transcript):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
   }
 
   // What the evaluator may check facts against. Client account data and attachment contents are not supplied, and it is told so,
