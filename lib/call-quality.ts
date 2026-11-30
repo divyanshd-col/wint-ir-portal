@@ -199,8 +199,15 @@ export function insertPoorListeningFlags(
 }
 
 // ── Transcription prompt (Pass 1) — audio → segment JSON ─────────────────────
-export const CALL_TRANSCRIPTION_PROMPT = `You are analyzing a customer service call for Wint Wealth, an Indian fixed income investment platform.
+export function buildCallTranscriptionPrompt(agentName?: string): string {
+  const cleanAgent = (agentName || 'Wint Wealth IR Executive').trim();
+  const agentFirstName = cleanAgent.split(/\s+/)[0] || cleanAgent;
+  return `You are analyzing a customer service call for Wint Wealth, an Indian fixed income investment platform.
 Listen to the ENTIRE audio before producing any output.
+
+KNOWN CALL METADATA:
+- Wint Wealth IR Executive Name: ${cleanAgent} (First name: ${agentFirstName})
+- Call Direction: OUTGOING (Wint Wealth initiates all CX calls to investors; the investor typically answers "Hello?", and the IR Executive introduces themselves)
 
 ══════════════════════════════════════════
 UNANSWERED CALLS, RINGING TONES & SILENCE (CRITICAL)
@@ -217,22 +224,24 @@ SPEAKER IDENTIFICATION
 ══════════════════════════════════════════
 There are exactly two speakers: IR EXECUTIVE and INVESTOR.
 
-IR EXECUTIVE: The Wint Wealth employee on the call. Introduces themselves by name AND says "Wint Wealth" (e.g. "This is Priya calling from Wint Wealth"). Professional tone. Explains products and answers queries.
-INVESTOR: The customer. May speak first OR second. May ask "Hello, is this Wint Wealth?" — this is still the INVESTOR asking a question, NOT the IR introducing themselves.
+IR EXECUTIVE: The Wint Wealth employee on the call (${cleanAgent}). Introduces themselves by name ("${agentFirstName}") AND says "Wint Wealth" (e.g. "This is ${agentFirstName} calling from Wint Wealth"). Professional tone. Explains products and answers queries.
+INVESTOR: The customer being called. Often answers first ("Hello?"). May ask "Hello, is this Wint Wealth?" or "Who is calling from Wint Wealth?" — this is still the INVESTOR asking a question, NOT the IR introducing themselves.
 
 DECISION PROCEDURE (follow in order):
 1. Listen to the ENTIRE call before labelling any speaker.
 2. Use VOICE CHARACTERISTICS as the PRIMARY identifier: distinguish the two voices by pitch, gender, accent, and speaking style. The same voice must get the same label throughout.
-3. The speaker who says their OWN NAME + "Wint Wealth" in a self-introduction = IR EXECUTIVE (e.g. "This is Rahul from Wint Wealth calling"). Assign that voice as IR EXECUTIVE for the whole call.
+3. The speaker who says their OWN NAME ("${agentFirstName}") + "Wint Wealth" in a statement self-introduction = IR EXECUTIVE. Assign that voice as IR EXECUTIVE for the whole call.
 4. The other voice = INVESTOR for the entire call.
 5. CRITICAL EDGE CASE: If the INVESTOR speaks first and says "Hello, is this Wint Wealth?" or similar — that is the INVESTOR asking, not the IR introducing. Do NOT label this voice IR EXECUTIVE.
-6. Do NOT rely on who speaks first. Either speaker may initiate. Use the self-introduction ("I am [Name] from Wint Wealth") as the definitive marker.
-7. Once you have identified both voices, apply the correct label to EVERY segment — never mix labels for the same voice.
+6. Once you have identified both voices, apply the correct label to EVERY segment — never mix labels for the same voice.
 
-Pay close attention to names — IR executives introduce themselves by name (e.g. "This is Priya from Wint Wealth").
-Transcribe that name EXACTLY as heard. Similarly transcribe bond names, fund names, and product names exactly as spoken.
-CRITICAL: NEVER guess, infer, or hallucinate any proper noun (person names, bond names, company names, product names).
-If a name is unclear, write it phonetically as best you can, or write [unclear]. Do NOT substitute a different name.
+Pay close attention to names — the IR Executive's name is "${cleanAgent}" (First name: "${agentFirstName}").
+Transcribe that name ACCURATELY as "${cleanAgent}" / "${agentFirstName}" when spoken. Similarly transcribe bond names, fund names, and product names accurately.
+CRITICAL: NEVER substitute, guess, or hallucinate a different surname for the IR Executive.
+If any other name is unclear, write it phonetically as best you can, or write [unclear].`;
+}
+
+export const CALL_TRANSCRIPTION_PROMPT = `${buildCallTranscriptionPrompt()}
 
 ══════════════════════════════════════════
 TRANSCRIPTION RULES
