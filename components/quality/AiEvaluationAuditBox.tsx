@@ -4,10 +4,66 @@ import React, { useEffect, useState } from 'react';
 
 export type AiAuditSelection = 'accurate' | 'hallucinated' | null;
 
+export interface AiAuditReasonOption {
+  label: string;
+  description: string;
+}
+
+export function getAiAuditReasonOptions(type: 'call' | 'chat' | 'email'): AiAuditReasonOption[] {
+  const firstOption: AiAuditReasonOption =
+    type === 'call'
+      ? {
+          label: 'Speaker or Transcript Mix-Up',
+          description: 'Customer and agent swapped, misheard words, or missing audio',
+        }
+      : type === 'chat'
+        ? {
+            label: 'Chat / Speaker Context Mix-Up',
+            description: 'AI blamed the agent for what the customer or bot said, or missed earlier messages in the chat',
+          }
+        : {
+            label: 'Missed Prior Email Thread Context',
+            description: "AI evaluated the agent's reply without taking context from previous email replies in the thread",
+          };
+
+  return [
+    firstOption,
+    {
+      label: 'False Compliance Alert',
+      description: "AI flagged a rule break that didn't happen",
+    },
+    {
+      label: 'Missed Compliance Breach',
+      description: 'Agent broke a rule, but AI marked it Pass',
+    },
+    {
+      label: 'Scored Too Harshly',
+      description: 'Agent did it right, but AI deducted points',
+    },
+    {
+      label: 'Scored Too Leniently / Inflated',
+      description: 'Agent missed things, but AI still gave full marks',
+    },
+    {
+      label: 'Misunderstood Product or Policy',
+      description: "AI misread Wint's rules/knowledge base or invented details",
+    },
+  ];
+}
+
+export function parseStoredAuditReasons(raw: string | null | undefined): string[] {
+  if (!raw || !raw.trim()) return [];
+  return raw
+    .split('|')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 interface AiEvaluationAuditBoxProps {
   type: 'call' | 'chat' | 'email';
   id: string;
   onSelectionChange?: (selection: AiAuditSelection) => void;
+  onValidChange?: (isValid: boolean) => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   style?: React.CSSProperties;
@@ -17,21 +73,27 @@ export default function AiEvaluationAuditBox({
   type,
   id,
   onSelectionChange,
+  onValidChange,
   open: controlledOpen,
   onOpenChange,
   style,
 }: AiEvaluationAuditBoxProps) {
   const [internalOpen, setInternalOpen] = useState(false);
   const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
-  const [reason, setReason] = useState('');
+  const [selectedReasons, setSelectedReasons] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  const options = getAiAuditReasonOptions(type);
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
   const setIsOpen = (next: boolean) => {
     if (onOpenChange) onOpenChange(next);
     if (controlledOpen === undefined) setInternalOpen(next);
   };
+
+  const computeValid = (sel: AiAuditSelection, reasons: string[]) =>
+    sel === 'accurate' || (sel === 'hallucinated' && reasons.length > 0);
 
   useEffect(() => {
     if (!id) return;
@@ -42,9 +104,11 @@ export default function AiEvaluationAuditBox({
         if (!live || !d) return;
         const sel: AiAuditSelection =
           d.ai_hallucinated === true ? 'hallucinated' : d.ai_hallucinated === false ? 'accurate' : null;
+        const parsedReasons = parseStoredAuditReasons(d.ai_hallucination_reason);
         setAuditSelection(sel);
+        setSelectedReasons(parsedReasons);
         onSelectionChange?.(sel);
-        setReason(d.ai_hallucination_reason || '');
+        onValidChange?.(computeValid(sel, parsedReasons));
       })
       .catch(() => {});
     return () => {
@@ -53,7 +117,7 @@ export default function AiEvaluationAuditBox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, id]);
 
-  const saveAudit = async (hallucinated: boolean | null, reasonText?: string) => {
+  const saveAudit = async (hallucinated: boolean | null, reasonsList: string[]) => {
     if (!id) return;
     setSaving(true);
     setSaved(false);
@@ -65,12 +129,12 @@ export default function AiEvaluationAuditBox({
           type,
           id,
           ai_hallucinated: hallucinated,
-          ai_hallucination_reason: reasonText !== undefined ? reasonText : reason,
+          ai_hallucination_reason: hallucinated ? reasonsList.join(' | ') : '',
         }),
       });
       if (res.ok) {
         setSaved(true);
-        setTimeout(() => setSaved(false), 2500);
+        setTimeout(() => setSaved(false), 2000);
       }
     } catch (err) {
       console.error('[AiEvaluationAuditBox] Failed to save AI audit:', err);
@@ -78,6 +142,17 @@ export default function AiEvaluationAuditBox({
       setSaving(false);
     }
   };
+
+  const toggleReason = (label: string) => {
+    const next = selectedReasons.includes(label)
+      ? selectedReasons.filter((r) => r !== label)
+      : [...selectedReasons, label];
+    setSelectedReasons(next);
+    onValidChange?.(computeValid(auditSelection, next));
+    saveAudit(true, next);
+  };
+
+  const isComplete = computeValid(auditSelection, selectedReasons);
 
   return (
     <div
@@ -130,7 +205,7 @@ export default function AiEvaluationAuditBox({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {auditSelection ? (
+          {auditSelection === 'accurate' ? (
             <span
               style={{
                 fontSize: 10,
@@ -139,12 +214,30 @@ export default function AiEvaluationAuditBox({
                 letterSpacing: '0.04em',
                 padding: '2px 8px',
                 borderRadius: 4,
-                background: auditSelection === 'hallucinated' ? '#111827' : '#f3f4f6',
-                color: auditSelection === 'hallucinated' ? '#ffffff' : '#374151',
-                border: auditSelection === 'hallucinated' ? '1px solid #111827' : '1px solid #e5e7eb',
+                background: '#f3f4f6',
+                color: '#374151',
+                border: '1px solid #e5e7eb',
               }}
             >
-              {auditSelection === 'hallucinated' ? 'AI Hallucinated' : 'AI Accurate'}
+              AI Accurate
+            </span>
+          ) : auditSelection === 'hallucinated' ? (
+            <span
+              style={{
+                fontSize: 10,
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em',
+                padding: '2px 8px',
+                borderRadius: 4,
+                background: isComplete ? '#111827' : '#fef2f2',
+                color: isComplete ? '#ffffff' : '#b91c1c',
+                border: isComplete ? '1px solid #111827' : '1px solid #fecaca',
+              }}
+            >
+              {selectedReasons.length > 0
+                ? `AI Needs Correction (${selectedReasons.length})`
+                : 'Select reason(s)'}
             </span>
           ) : (
             <span style={{ fontSize: 11, fontWeight: 500, color: '#6b7280' }}>
@@ -183,12 +276,10 @@ export default function AiEvaluationAuditBox({
                 onChange={(e) => {
                   const next: AiAuditSelection = e.target.checked ? 'accurate' : null;
                   setAuditSelection(next);
+                  setSelectedReasons([]);
                   onSelectionChange?.(next);
-                  if (e.target.checked) {
-                    saveAudit(false, '');
-                  } else {
-                    saveAudit(null, '');
-                  }
+                  onValidChange?.(computeValid(next, []));
+                  saveAudit(e.target.checked ? false : null, []);
                 }}
                 style={{ width: 15, height: 15, accentColor: '#111827', cursor: 'pointer' }}
               />
@@ -219,11 +310,10 @@ export default function AiEvaluationAuditBox({
                   const next: AiAuditSelection = e.target.checked ? 'hallucinated' : null;
                   setAuditSelection(next);
                   onSelectionChange?.(next);
-                  if (e.target.checked) {
-                    saveAudit(true, reason);
-                  } else {
-                    saveAudit(null, '');
-                  }
+                  const nextReasons = e.target.checked ? selectedReasons : [];
+                  if (!e.target.checked) setSelectedReasons([]);
+                  onValidChange?.(computeValid(next, nextReasons));
+                  saveAudit(e.target.checked ? true : null, nextReasons);
                 }}
                 style={{ width: 15, height: 15, accentColor: '#111827', cursor: 'pointer' }}
               />
@@ -234,52 +324,52 @@ export default function AiEvaluationAuditBox({
                   color: '#111827',
                 }}
               >
-                AI Hallucinated
+                AI Needs Correction
               </span>
             </label>
           </div>
 
           {auditSelection === 'hallucinated' && (
             <div style={{ marginTop: 12 }}>
-              <textarea
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                onBlur={() => saveAudit(true, reason)}
-                placeholder="State reason why this evaluation was marked as AI hallucinated..."
-                rows={2}
-                style={{
-                  width: '100%',
-                  padding: '7px 10px',
-                  fontSize: 12,
-                  borderRadius: 6,
-                  border: '1px solid #d1d5db',
-                  background: '#ffffff',
-                  color: '#111827',
-                  fontFamily: 'inherit',
-                  resize: 'vertical',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => saveAudit(true, reason)}
-                  style={{
-                    padding: '4px 12px',
-                    fontSize: 11,
-                    fontWeight: 600,
-                    borderRadius: 5,
-                    border: 'none',
-                    background: '#111827',
-                    color: '#ffffff',
-                    cursor: saving ? 'not-allowed' : 'pointer',
-                    opacity: saving ? 0.6 : 1,
-                  }}
-                >
-                  {saving ? 'Saving...' : 'Save Reason'}
-                </button>
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#4b5563', marginBottom: 8 }}>
+                Select all that apply <span style={{ color: '#dc2626' }}>*</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {options.map((opt) => {
+                  const checked = selectedReasons.includes(opt.label);
+                  return (
+                    <label
+                      key={opt.label}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: 8,
+                        padding: '7px 10px',
+                        borderRadius: 6,
+                        border: checked ? '1px solid #111827' : '1px solid #e5e7eb',
+                        background: checked ? '#f3f4f6' : '#ffffff',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={saving}
+                        onChange={() => toggleReason(opt.label)}
+                        style={{ width: 14, height: 14, marginTop: 2, accentColor: '#111827', cursor: 'pointer', flexShrink: 0 }}
+                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: '#111827' }}>
+                          {opt.label}
+                        </span>
+                        <span style={{ fontSize: 11, color: '#6b7280', lineHeight: 1.35 }}>
+                          {opt.description}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })}
               </div>
             </div>
           )}
