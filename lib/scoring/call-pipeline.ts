@@ -3,6 +3,7 @@ import { readConfig, type PortalConfig } from '@/lib/config';
 import { getIQSGeminiKeys, callGeminiForCall, geminiGenerate } from '@/lib/gemini';
 import { DEFAULT_GEMINI_MODEL } from '@/lib/models';
 import { analyzeCallFromUri, getMimeType } from '@/lib/call-analyzer';
+import { verifyAndFixCxSpeakerLabels } from '@/lib/cx/speaker-diarization';
 import { getKbContextForScoring } from './engine';
 import { GoogleGenAI } from '@google/genai';
 import { log } from '@/lib/log';
@@ -240,9 +241,11 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
 
   // Fetch the call recording row
   const rows = await query(`
-    SELECT cr.*, conv.id as linked_chat_id, conv.closed_at as chat_closed_at, conv.tags as chat_tags, conv.agent_id as conv_agent_id
+    SELECT cr.*, conv.id as linked_chat_id, conv.closed_at as chat_closed_at, conv.tags as chat_tags, conv.agent_id as conv_agent_id,
+           a.name as agent_name
     FROM call_recordings cr
     LEFT JOIN conversations conv ON conv.id = cr.chat_id
+    LEFT JOIN agents a ON a.id = COALESCE(cr.agent_id, conv.agent_id)
     WHERE cr.id = $1
   `, [callId]);
 
@@ -310,7 +313,10 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
           pyannoteUri,
           fileName: `call_${callId}${mimeType === 'audio/mpeg' ? '.mp3' : '.wav'}`,
           mimeType,
-          apiKey
+          apiKey,
+          agentName: call.agent_name || undefined,
+          callDirection: 'outgoing',
+          durationSeconds: call.duration_seconds || undefined,
         });
 
         segments = analysis.segments || [];
@@ -351,6 +357,38 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
         await query(`UPDATE call_recordings SET status = 'failed_transcription', updated_at = NOW() WHERE id = $1`, [callId]);
         throw new Error(`Transcription stage failed after 3 attempts: ${transcriptionError.message}`);
       }
+    }
+  }
+
+  // ── Stage 2b: Speaker Verification & Auto-Swap Guard ──────────────────────
+  const turnSegmentsOnly = segments.filter((s: any) => s.type === 'turn' || s.type === 'speech' || (!s.type && s.speaker));
+  if (turnSegmentsOnly.length >= 2) {
+    const verified = await verifyAndFixCxSpeakerLabels(turnSegmentsOnly, {
+      agentName: call.agent_name || '',
+      callId,
+      geminiKeys,
+    });
+    if (verified.swapped) {
+      log.info('call-pipeline', `[Call ${callId}] Speaker swap guard corrected labels (${verified.method}): ${verified.reason}`);
+      let turnIdx = 0;
+      segments = segments.map((s: any) => {
+        if (s.type === 'turn' || s.type === 'speech' || (!s.type && s.speaker)) {
+          const updatedTurn = verified.turns[turnIdx++];
+          return { ...s, speaker: updatedTurn.speaker };
+        }
+        if (s.type === 'overlap') {
+          return {
+            ...s,
+            interruption_by: s.interruption_by === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+            speaker_interrupted: s.speaker_interrupted === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+          };
+        }
+        return s;
+      });
+      await query(
+        `UPDATE call_recordings SET transcript = $1, updated_at = NOW() WHERE id = $2`,
+        [JSON.stringify(segments), callId]
+      );
     }
   }
 
