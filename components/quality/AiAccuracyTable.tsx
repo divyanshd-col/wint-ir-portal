@@ -68,7 +68,7 @@ export default function AiAccuracyTable({ channel, filter, qa, onQAsLoaded }: Pr
   }, [fetchItems]);
 
   const channelLabel = channel === 'calls' ? 'Calls' : channel === 'chats' ? 'Chats' : 'Emails';
-  const filterLabel = filter === 'accurate' ? 'AI Accurate' : 'AI Hallucinated';
+  const filterLabel = filter === 'accurate' ? 'AI Accurate' : 'AI Needs Correction';
 
   return (
     <div className="space-y-4">
@@ -161,7 +161,7 @@ export default function AiAccuracyTable({ channel, filter, qa, onQAsLoaded }: Pr
                               : 'bg-gray-100 text-gray-800 border border-gray-200'
                           }`}
                         >
-                          {isHallucinated ? 'AI Hallucinated' : 'AI Accurate'}
+                          {isHallucinated ? 'AI Needs Correction' : 'AI Accurate'}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-gray-600 max-w-xs truncate" title={reason}>

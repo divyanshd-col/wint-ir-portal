@@ -470,7 +470,7 @@ export default function SimplifiedQADashboard({
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider flex items-center gap-2">
-                        <span>AI Accuracy vs. Hallucination Breakdown</span>
+                        <span>AI Accuracy vs. Correction Breakdown</span>
                         {analyticsData?.aiAccuracy.total.accuracyRate != null && (analyticsData?.aiAccuracy.total.evaluated ?? 0) > 0 && (
                           <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
                             {analyticsData.aiAccuracy.total.accuracyRate}% Accurate
@@ -542,7 +542,7 @@ export default function SimplifiedQADashboard({
                         <tr className="bg-gray-50/90 border-b border-gray-200 text-gray-600 font-semibold uppercase tracking-wider text-[11px]">
                           <th className="py-3 px-5">Channel</th>
                           <th className="py-3 px-4 text-center">Marked AI Accurate</th>
-                          <th className="py-3 px-4 text-center">Marked AI Hallucinated</th>
+                          <th className="py-3 px-4 text-center">Marked AI Needs Correction</th>
                           <th className="py-3 px-5 text-right">AI Accuracy Rate</th>
                         </tr>
                       </thead>
@@ -848,7 +848,7 @@ export default function SimplifiedQADashboard({
                           : 'text-gray-500 hover:text-gray-900'
                       }`}
                     >
-                      AI Hallucinated
+                      AI Needs Correction
                     </button>
                   </div>
                 </div>

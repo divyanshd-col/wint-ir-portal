@@ -451,6 +451,7 @@ export default function EmailEvaluationPage({
   const isTL = (session?.user as any)?.role === 'tl' && !isAdmin;
   const isQA = ((session?.user as any)?.role || '').toLowerCase() === 'quality';
   const [emailAuditSelection, setEmailAuditSelection] = useState<Record<string, AiAuditSelection>>({});
+  const [emailAuditValid, setEmailAuditValid] = useState<Record<string, boolean>>({});
   const [emailAuditOpen, setEmailAuditOpen] = useState<Record<string, boolean>>({});
   const [emailComplianceOpen, setEmailComplianceOpen] = useState<Record<string, boolean>>({});
   const [emailParametersOpen, setEmailParametersOpen] = useState<Record<string, boolean>>({});
@@ -1514,13 +1515,14 @@ export default function EmailEvaluationPage({
                                 </div>
 
                                 <div className="eval-scroll-r" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                                {isQA && (
+                                {isQA && item.review_status !== 'reviewed' && (
                                   <AiEvaluationAuditBox
                                     type="email"
                                     id={item.message_id || String(item.id)}
                                     open={Boolean(emailAuditOpen[item.message_id])}
                                     onOpenChange={(next) => setEmailAuditOpen((prev) => ({ ...prev, [item.message_id]: next }))}
                                     onSelectionChange={(sel) => setEmailAuditSelection((prev) => ({ ...prev, [item.message_id]: sel }))}
+                                    onValidChange={(valid) => setEmailAuditValid((prev) => ({ ...prev, [item.message_id]: valid }))}
                                     style={{ margin: '12px 16px 0' }}
                                   />
                                 )}
@@ -1728,17 +1730,17 @@ export default function EmailEvaluationPage({
                                         type="button"
                                         className={`eval-submit${!isCompliant ? ' danger' : ''}`}
                                         onClick={() => {
-                                          if (isQA && !emailAuditSelection[item.message_id]) {
+                                          if (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) {
                                             setEmailAuditOpen((prev) => ({ ...prev, [item.message_id]: true }));
                                             return;
                                           }
                                           handleSubmitReview(item);
                                         }}
-                                        disabled={submittingAction || (isTL && tab !== 'disputes') || (isQA && !emailAuditSelection[item.message_id])}
+                                        disabled={submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id])}
                                         style={{
                                           width: '100%',
-                                          opacity: submittingAction || (isTL && tab !== 'disputes') || (isQA && !emailAuditSelection[item.message_id]) ? 0.45 : 1,
-                                          cursor: submittingAction || (isTL && tab !== 'disputes') || (isQA && !emailAuditSelection[item.message_id]) ? 'not-allowed' : 'pointer',
+                                          opacity: submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) ? 0.45 : 1,
+                                          cursor: submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) ? 'not-allowed' : 'pointer',
                                         }}
                                         title={isTL && tab !== 'disputes' ? 'TLs change scores only to resolve an open dispute' : undefined}
                                       >
