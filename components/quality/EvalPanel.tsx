@@ -272,6 +272,7 @@ export default function EvalPanel({
 
   const isQA = (userRole || reviewerRole || '').toLowerCase() === 'quality';
   const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
+  const [auditValid, setAuditValid] = useState(false);
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
   const [isComplianceOpen, setIsComplianceOpen] = useState(false);
   const [isParametersOpen, setIsParametersOpen] = useState(false);
@@ -638,9 +639,9 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
 
   // Submit evaluation
   async function submit() {
-    if (isQA && !isReadOnly && !auditSelection) {
+    if (isQA && !isReadOnly && !auditValid) {
       setIsAiAuditOpen(true);
-      setSubmitErr('Please select AI Accurate or AI Hallucinated in AI Evaluation Audit before submitting.');
+      setSubmitErr('Please select AI Accurate, or AI Needs Correction with at least one reason, before submitting.');
       return;
     }
     let noteToUse = noteText.trim();
@@ -1161,6 +1162,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   open={isAiAuditOpen}
                   onOpenChange={setIsAiAuditOpen}
                   onSelectionChange={setAuditSelection}
+                  onValidChange={setAuditValid}
                   style={{ margin: '12px 16px 0' }}
                 />
               )}
@@ -1455,11 +1457,11 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                     type="button"
                     className="eval-submit"
                     onClick={submit}
-                    disabled={submitting || (isQA && !isReadOnly && !auditSelection)}
+                    disabled={submitting || (isQA && !isReadOnly && !auditValid)}
                     style={{
                       width: '100%',
-                      opacity: submitting || (isQA && !isReadOnly && !auditSelection) ? 0.45 : 1,
-                      cursor: submitting || (isQA && !isReadOnly && !auditSelection) ? 'not-allowed' : 'pointer',
+                      opacity: submitting || (isQA && !isReadOnly && !auditValid) ? 0.45 : 1,
+                      cursor: submitting || (isQA && !isReadOnly && !auditValid) ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {submitting ? 'Saving…' : gateFail && mode === 'submit' ? 'Submit Evaluation Override' : primaryLabel}
