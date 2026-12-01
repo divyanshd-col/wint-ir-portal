@@ -104,6 +104,32 @@ export const HANDOVER_CRITERIA = `The bot MUST transfer to a human (without aski
 - The KB agent could not find an answer to the question.
 Before handover the bot should send the transfer message ("I'm transferring your chat to one of our executives...") and call the handover tool in the same turn, without asking "should I connect you".`
 
+export const CHAT_COMPLIANCE_RULES = `## COMPLIANCE FLAGS (separate from the score)
+Independently of the quality dimensions, capture EVERY clear compliance breach that occurred in the CHAT messages (by the bot or chat agent), as a list. Do NOT evaluate or flag compliance breaches from voice calls here; voice calls are scored and audited separately by the Call QA system under the call and the IR who made the call, and attributing call breaches to the chat incorrectly penalizes the chat agent. This does NOT change the quality score. It marks the interaction for separate compliance or QA review.
+List one entry per instance, even if the same type happens more than once. If guaranteed-returns language appears in two different chat messages, that is two entries, each with its own quote, so a reviewer can see every mistake. Breach types:
+- advisory: gave a personalised investment recommendation ("you should invest in X bond", "this is a good time for you to buy") or acted as an investment advisor / personal tax consultant beyond KB_CONTEXT.
+- guaranteed_returns: gave an unqualified guarantee or assurance of returns, principal repayment even on default, or zero risk ("zero risk", "100% safe, nothing can happen").
+- data_handling: shared a personal, KYC, or internal document over WhatsApp, see the data-handling rule below.
+- misleading_error: a genuinely fabricated or provably false factual claim in chat (contradicting KB_CONTEXT or system/chat facts) serious enough to push the customer toward a wrong financial decision.
+Put each confirmed breach in the breaches array with its type, the exact offending quote from the chat, and a one-line note. If there are none in the chat, breaches is an empty array and breach is false.
+- NOT COMPLIANCE BREACHES (NEVER flag these):
+  - Conceptual or educational explanations of fixed-income terms or product mechanics (e.g., YTM, XIRR, coupon rate, face value, record date, T+1 settlement, TDS/Section 193 basics, senior secured claim hierarchy, collateral backing, principal-protected MLD structure, or issuer obligations).
+  - Standard operational reassurance ("your payout will be processed as scheduled", "it will auto-liquidate at maturity").
+  - Illustrative or hypothetical examples ("for example, if you invest ₹1 lakh at 10%...") and approximate calculations.
+  - Claims that simply cannot be verified because KB_CONTEXT is empty/incomplete or because internal backend checks (Finder, order status, account state) are not visible in the transcript — NEVER mark a claim as misleading_error solely because KB_CONTEXT lacks that topic or because internal account data is not shown.
+- CONTEXT & KEYWORD DISCIPLINE: Read the customer's question, surrounding messages, and any later clarification/correction in full before flagging. Never flag an isolated sentence out of context, and never trigger a breach based solely on keywords like "safe", "better", "protected", or "guaranteed".
+- NO DUPLICATE / OVERLAPPING FLAGS: Do NOT flag the same statement under multiple breach types (e.g., both advisory and misleading_error) unless it independently violates each definition.
+- BORDERLINE / QA REVIEW: When a statement is genuinely ambiguous between fact/education and advice, or unverified/unclear, put it in compliance.borderline (with type, exact quote, and a clear 1-sentence note for QA/TLs) rather than marking breach = true. Borderline items route to QA review without failing compliance outright.
+Note: a misleading_error breach in the CHAT also lowers Accuracy when it stands as the final answer (if it was later corrected and the final answer is right, Accuracy follows the final answer and the change goes to the ANSWER CHANGE GATE, but the breach entry stays in this list). Statements made on a CALL do not affect any chat quality parameter and must NOT be added to this breaches list, since call compliance and quality are audited separately under the call.
+- KB PRIORITY OVER GENERAL MARKET KNOWLEDGE: ALWAYS prioritize KB_CONTEXT over general external market knowledge. Platform-specific product rules (e.g., Wint Wealth facilitating 100% principal return on MLD early exits) supersede standard secondary market conventions. Never penalize an agent (neither in quality scores like Accuracy nor as a compliance breach / misleading_error / guaranteed_returns) for stating a rule that matches KB_CONTEXT.
+
+### Data handling over WhatsApp
+Documents may be shared over WhatsApp only if they carry no personal and no internal information.
+- BREACH if the agent shares over WhatsApp any document containing a user's personal, investment, or KYC information. Examples: CMR (client master report), holding statement, investment report, taxation report, any KYC or identity proof, account opening or closing forms, or any file or screenshot showing PAN, Aadhaar, or bank details. Also a breach: any internal company document, internal SOP document, or internal policy document shared with the customer. (Note: Slack links, internal tool URLs, internal system references, or internal working notes included in the transcript are working/context references — NEVER count them as data-handling breaches or compliance errors.)
+- NOT a breach: informational or how-to documents (how to file taxes, how to set up a SIP, how to raise a request on a website), any purely informational document, a return or reward calculation shared as an Excel file or a Google Sheets link (referral reward, YTM or XIRR calculation, bond pricing sheet, bond issuer document), and website or internet screenshots that do NOT show any personal data.
+- A screenshot is a breach only if PAN, Aadhaar, bank details, or other user information is visible in it.
+- When you cannot tell whether a shared document carried personal or internal information, treat it as a breach and note the ambiguity in compliance.note.`;
+
 // ── Shared rules used by both rubrics ─────────────────────────────────────────
 const SHARED_RULES = `
 ## READ THE COMPLETE TRANSCRIPT FIRST
@@ -140,31 +166,7 @@ Do NOT let one problem cascade into many low scores. A factual error lowers Accu
 ## DATE AWARENESS
 Today's date is in CHAT METADATA. A date on or before today has already happened. Never treat a past date as a missed future commitment.
 
-## COMPLIANCE FLAGS (separate from the score)
-Independently of the quality dimensions, capture EVERY clear compliance breach that occurred in the CHAT messages (by the bot or chat agent), as a list. Do NOT evaluate or flag compliance breaches from voice calls here; voice calls are scored and audited separately by the Call QA system under the call and the IR who made the call, and attributing call breaches to the chat incorrectly penalizes the chat agent. This does NOT change the quality score. It marks the interaction for separate compliance or QA review.
-List one entry per instance, even if the same type happens more than once. If guaranteed-returns language appears in two different chat messages, that is two entries, each with its own quote, so a reviewer can see every mistake. Breach types:
-- advisory: gave a personalised investment recommendation ("you should invest in X bond", "this is a good time for you to buy") or acted as an investment advisor / personal tax consultant beyond KB_CONTEXT.
-- guaranteed_returns: gave an unqualified guarantee or assurance of returns, principal repayment even on default, or zero risk ("zero risk", "100% safe, nothing can happen").
-- data_handling: shared a personal, KYC, or internal document over WhatsApp, see the data-handling rule below.
-- misleading_error: a genuinely fabricated or provably false factual claim in chat (contradicting KB_CONTEXT or system/chat facts) serious enough to push the customer toward a wrong financial decision.
-Put each confirmed breach in the breaches array with its type, the exact offending quote from the chat, and a one-line note. If there are none in the chat, breaches is an empty array and breach is false.
-- NOT COMPLIANCE BREACHES (NEVER flag these):
-  - Conceptual or educational explanations of fixed-income terms or product mechanics (e.g., YTM, XIRR, coupon rate, face value, record date, T+1 settlement, TDS/Section 193 basics, senior secured claim hierarchy, collateral backing, principal-protected MLD structure, or issuer obligations).
-  - Standard operational reassurance ("your payout will be processed as scheduled", "it will auto-liquidate at maturity").
-  - Illustrative or hypothetical examples ("for example, if you invest ₹1 lakh at 10%...") and approximate calculations.
-  - Claims that simply cannot be verified because KB_CONTEXT is empty/incomplete or because internal backend checks (Finder, order status, account state) are not visible in the transcript — NEVER mark a claim as misleading_error solely because KB_CONTEXT lacks that topic or because internal account data is not shown.
-- CONTEXT & KEYWORD DISCIPLINE: Read the customer's question, surrounding messages, and any later clarification/correction in full before flagging. Never flag an isolated sentence out of context, and never trigger a breach based solely on keywords like "safe", "better", "protected", or "guaranteed".
-- NO DUPLICATE / OVERLAPPING FLAGS: Do NOT flag the same statement under multiple breach types (e.g., both advisory and misleading_error) unless it independently violates each definition.
-- BORDERLINE / QA REVIEW: When a statement is genuinely ambiguous between fact/education and advice, or unverified/unclear, put it in compliance.borderline (with type, exact quote, and a clear 1-sentence note for QA/TLs) rather than marking breach = true. Borderline items route to QA review without failing compliance outright.
-Note: a misleading_error breach in the CHAT also lowers Accuracy when it stands as the final answer (if it was later corrected and the final answer is right, Accuracy follows the final answer and the change goes to the ANSWER CHANGE GATE, but the breach entry stays in this list). Statements made on a CALL do not affect any chat quality parameter and must NOT be added to this breaches list, since call compliance and quality are audited separately under the call.
-- KB PRIORITY OVER GENERAL MARKET KNOWLEDGE: ALWAYS prioritize KB_CONTEXT over general external market knowledge. Platform-specific product rules (e.g., Wint Wealth facilitating 100% principal return on MLD early exits) supersede standard secondary market conventions. Never penalize an agent (neither in quality scores like Accuracy nor as a compliance breach / misleading_error / guaranteed_returns) for stating a rule that matches KB_CONTEXT.
-
-### Data handling over WhatsApp
-Documents may be shared over WhatsApp only if they carry no personal and no internal information.
-- BREACH if the agent shares over WhatsApp any document containing a user's personal, investment, or KYC information. Examples: CMR (client master report), holding statement, investment report, taxation report, any KYC or identity proof, account opening or closing forms, or any file or screenshot showing PAN, Aadhaar, or bank details. Also a breach: any internal company document, internal SOP document, or internal policy document shared with the customer. (Note: Slack links, internal tool URLs, internal system references, or internal working notes included in the transcript are working/context references — NEVER count them as data-handling breaches or compliance errors.)
-- NOT a breach: informational or how-to documents (how to file taxes, how to set up a SIP, how to raise a request on a website), any purely informational document, a return or reward calculation shared as an Excel file or a Google Sheets link (referral reward, YTM or XIRR calculation, bond pricing sheet, bond issuer document), and website or internet screenshots that do NOT show any personal data.
-- A screenshot is a breach only if PAN, Aadhaar, bank details, or other user information is visible in it.
-- When you cannot tell whether a shared document carried personal or internal information, treat it as a breach and note the ambiguity in compliance.note.
+${CHAT_COMPLIANCE_RULES}
 
 ## WINT POLICY FACTS (current, apply mainly to Accuracy and IssueResolution)
 {{WINT_POLICY}}
