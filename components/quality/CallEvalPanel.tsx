@@ -7,6 +7,7 @@ import { DisputeThread } from './DisputeThread';
 import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
 import AutoTextarea from './AutoTextarea';
+import AiEvaluationAuditBox from './AiEvaluationAuditBox';
 
 // Parameter weights for call IQS (v3.1 Spec)
 const CALL_IQS_WEIGHTS: Record<string, number> = {
@@ -470,14 +471,12 @@ export default function CallEvalPanel({
     userName.includes('sindhu') ||
     userEmail.includes('yashvi') ||
     userName.includes('yashvi');
+  const showAiAudit = userRole === 'quality' && !isPcg && mode !== 'view';
 
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
   const [isComplianceOpen, setIsComplianceOpen] = useState(false);
   const [isParametersOpen, setIsParametersOpen] = useState(false);
-  const [auditSelection, setAuditSelection] = useState<'accurate' | 'hallucinated' | null>(null);
-  const [aiHallucinationReason, setAiHallucinationReason] = useState('');
-  const [isSavingAiAudit, setIsSavingAiAudit] = useState(false);
-  const [aiAuditSaved, setAiAuditSaved] = useState(false);
+  const [callAuditValid, setCallAuditValid] = useState(false);
 
   const isIssueScore = (score: any): boolean => {
     if (!score) return false;
@@ -515,56 +514,6 @@ export default function CallEvalPanel({
         [paramKey]: !currentlyOpen,
       };
     });
-  };
-
-  useEffect(() => {
-    if (!isQA || !callId) return;
-    let live = true;
-    fetch(`/api/cx/qa/mark-ai-audit?type=call&id=${encodeURIComponent(callId)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (!live || !d) return;
-        if (d.ai_hallucinated === true) {
-          setAuditSelection('hallucinated');
-        } else if (d.ai_hallucinated === false) {
-          setAuditSelection('accurate');
-        } else {
-          setAuditSelection(null);
-        }
-        if (d.ai_hallucination_reason) {
-          setAiHallucinationReason(d.ai_hallucination_reason);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [callId, isQA]);
-
-  const handleSaveAiAudit = async (hallucinated: boolean | null, reasonText?: string) => {
-    if (!isQA || !callId) return;
-    setIsSavingAiAudit(true);
-    setAiAuditSaved(false);
-    try {
-      const res = await fetch('/api/cx/qa/mark-ai-audit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          type: 'call',
-          id: callId,
-          ai_hallucinated: hallucinated,
-          ai_hallucination_reason: reasonText !== undefined ? reasonText : aiHallucinationReason,
-        }),
-      });
-      if (res.ok) {
-        setAiAuditSaved(true);
-        setTimeout(() => setAiAuditSaved(false), 2500);
-      }
-    } catch (err) {
-      console.error('Failed to save AI audit:', err);
-    } finally {
-      setIsSavingAiAudit(false);
-    }
   };
 
   const isJunkCall = Boolean(
@@ -978,7 +927,7 @@ export default function CallEvalPanel({
   };
 
   const handleSubmitOverride = async () => {
-    if (isQA && !auditSelection) {
+    if (showAiAudit && !callAuditValid) {
       setIsAiAuditOpen(true);
       return;
     }
@@ -1567,216 +1516,15 @@ export default function CallEvalPanel({
           </div>
 
           <div className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
-            {/* QA-only AI Evaluation Audit Dropdown */}
-            {isQA && (
-              <div
-                style={{
-                  marginBottom: 12,
-                  borderRadius: 8,
-                  border: '1px solid #e5e7eb',
-                  background: '#ffffff',
-                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
-                  overflow: 'hidden',
-                }}
-              >
-                {/* Dropdown Toggle Header (default hidden/collapsed) */}
-                <button
-                  type="button"
-                  onClick={() => setIsAiAuditOpen((prev) => !prev)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    background: isAiAuditOpen ? '#f9fafb' : '#ffffff',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#4b5563"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{
-                        transform: isAiAuditOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.2s ease',
-                      }}
-                    >
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: '#111827' }}>
-                      AI Evaluation Audit <span style={{ color: '#dc2626' }}>*</span>
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    {auditSelection ? (
-                      <span
-                        style={{
-                          fontSize: 10,
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.04em',
-                          padding: '2px 8px',
-                          borderRadius: 4,
-                          background: auditSelection === 'hallucinated' ? '#111827' : '#f3f4f6',
-                          color: auditSelection === 'hallucinated' ? '#ffffff' : '#374151',
-                          border: auditSelection === 'hallucinated' ? '1px solid #111827' : '1px solid #e5e7eb',
-                        }}
-                      >
-                        {auditSelection === 'hallucinated' ? 'AI Hallucinated' : 'AI Accurate'}
-                      </span>
-                    ) : (
-                      <span style={{ fontSize: 11, fontWeight: 500, color: '#6b7280' }}>
-                        Required · Select AI accuracy
-                      </span>
-                    )}
-                    {aiAuditSaved && (
-                      <span style={{ fontSize: 11, fontWeight: 600, color: '#111827' }}>
-                        ✓ Saved
-                      </span>
-                    )}
-                  </div>
-                </button>
-
-                {/* Collapsible Content */}
-                {isAiAuditOpen && (
-                  <div
-                    style={{
-                      padding: '12px 14px',
-                      borderTop: '1px solid #e5e7eb',
-                      background: '#fafafa',
-                    }}
-                  >
-                    {/* Checkboxes: AI Accurate & AI Hallucinated */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-                      <label
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={auditSelection === 'accurate'}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setAuditSelection('accurate');
-                              handleSaveAiAudit(false, '');
-                            } else {
-                              setAuditSelection(null);
-                              handleSaveAiAudit(null, '');
-                            }
-                          }}
-                          style={{ width: 15, height: 15, accentColor: '#111827', cursor: 'pointer' }}
-                        />
-                        <span
-                          style={{
-                            fontSize: 13,
-                            fontWeight: auditSelection === 'accurate' ? 600 : 500,
-                            color: '#111827',
-                          }}
-                        >
-                          AI Accurate
-                        </span>
-                      </label>
-
-                      <label
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 8,
-                          cursor: 'pointer',
-                          userSelect: 'none',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={auditSelection === 'hallucinated'}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setAuditSelection('hallucinated');
-                              handleSaveAiAudit(true, aiHallucinationReason);
-                            } else {
-                              setAuditSelection(null);
-                              handleSaveAiAudit(null, '');
-                            }
-                          }}
-                          style={{ width: 15, height: 15, accentColor: '#111827', cursor: 'pointer' }}
-                        />
-                        <span
-                          style={{
-                            fontSize: 13,
-                            fontWeight: auditSelection === 'hallucinated' ? 600 : 500,
-                            color: '#111827',
-                          }}
-                        >
-                          AI Hallucinated
-                        </span>
-                      </label>
-                    </div>
-
-                    {/* Reason box: ONLY visible when AI Hallucinated is selected */}
-                    {auditSelection === 'hallucinated' && (
-                      <div style={{ marginTop: 12 }}>
-                        <textarea
-                          value={aiHallucinationReason}
-                          onChange={(e) => setAiHallucinationReason(e.target.value)}
-                          onBlur={() => handleSaveAiAudit(true, aiHallucinationReason)}
-                          placeholder="State reason why this evaluation was marked as AI hallucinated..."
-                          rows={2}
-                          style={{
-                            width: '100%',
-                            padding: '7px 10px',
-                            fontSize: 12,
-                            borderRadius: 6,
-                            border: '1px solid #d1d5db',
-                            background: '#ffffff',
-                            color: '#111827',
-                            fontFamily: 'inherit',
-                            resize: 'vertical',
-                            outline: 'none',
-                            boxSizing: 'border-box',
-                          }}
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
-                          <button
-                            type="button"
-                            disabled={isSavingAiAudit}
-                            onClick={() => handleSaveAiAudit(true, aiHallucinationReason)}
-                            style={{
-                              padding: '4px 12px',
-                              fontSize: 11,
-                              fontWeight: 600,
-                              borderRadius: 6,
-                              background: '#111827',
-                              color: '#ffffff',
-                              border: 'none',
-                              cursor: isSavingAiAudit ? 'not-allowed' : 'pointer',
-                              opacity: isSavingAiAudit ? 0.6 : 1,
-                              transition: 'background 0.15s ease',
-                            }}
-                          >
-                            {isSavingAiAudit ? 'Saving…' : 'Save Reason'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+            {/* QA-only AI Evaluation Audit Dropdown (CX pending evaluations only; hidden for PCG & completed) */}
+            {showAiAudit && (
+              <AiEvaluationAuditBox
+                type="call"
+                id={callId}
+                open={isAiAuditOpen}
+                onOpenChange={setIsAiAuditOpen}
+                onValidChange={setCallAuditValid}
+              />
             )}
             {/* SOP Communication Alert Card */}
             {sopTriggers && sopTriggers.length > 0 && (
@@ -2321,13 +2069,13 @@ export default function CallEvalPanel({
               <div style={{ marginTop: 0 }}>
                 <button
                   type="button"
-                  disabled={saving || (isQA && !auditSelection)}
+                  disabled={saving || (showAiAudit && !callAuditValid)}
                   onClick={handleSubmitOverride}
                   className="eval-submit"
                   style={{
                     width: '100%',
-                    opacity: saving || (isQA && !auditSelection) ? 0.45 : 1,
-                    cursor: saving || (isQA && !auditSelection) ? 'not-allowed' : 'pointer',
+                    opacity: saving || (showAiAudit && !callAuditValid) ? 0.45 : 1,
+                    cursor: saving || (showAiAudit && !callAuditValid) ? 'not-allowed' : 'pointer',
                   }}
                 >
                   {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}

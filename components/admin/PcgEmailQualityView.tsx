@@ -14,6 +14,8 @@ interface Props {
   selectedTl?: string;
   loggedInUserName?: string;
   teamRms?: string[];
+  disputesOnly?: boolean;
+  qualityOnly?: boolean;
 }
 
 export default function PcgEmailQualityView({
@@ -22,6 +24,8 @@ export default function PcgEmailQualityView({
   selectedTl,
   loggedInUserName,
   teamRms,
+  disputesOnly = false,
+  qualityOnly = false,
 }: Props) {
   const [emails, setEmails] = useState<PcgEmailEvaluation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,7 +48,15 @@ export default function PcgEmailQualityView({
   const [availableTls, setAvailableTls] = useState<Array<{ name: string; count: number }>>([]);
 
   // Section tabs
-  const [activeSection, setActiveSection] = useState<'evaluated' | 'disputes_pending' | 'disputes_reviewed' | 'all'>('evaluated');
+  const [activeSection, setActiveSection] = useState<'evaluated' | 'disputes_pending' | 'disputes_reviewed' | 'all'>(disputesOnly ? 'disputes_pending' : 'evaluated');
+
+  useEffect(() => {
+    if (disputesOnly) {
+      setActiveSection((prev) => (prev === 'disputes_pending' || prev === 'disputes_reviewed' ? prev : 'disputes_pending'));
+    } else if (qualityOnly) {
+      setActiveSection('evaluated');
+    }
+  }, [disputesOnly, qualityOnly]);
   const [disputeSourceFilter, setDisputeSourceFilter] = useState<'all' | 'rm' | 'am' | 'tl'>('all');
   const [tlAdminMap, setTlAdminMap] = useState<Record<string, string>>({});
 
@@ -208,19 +220,17 @@ export default function PcgEmailQualityView({
       const rm = selectedRm || loggedInUserName;
       if (rm) setSelectedRmName(rm);
       setSelectedAmName('all');
-      setActiveSection('evaluated');
     } else if (activePersona === 'tl') {
       if (selectedTl) setSelectedTlName(selectedTl);
       setSelectedRmName('all');
       setSelectedAmName('all');
-      setActiveSection('evaluated');
     } else {
       setSelectedRmName('all');
       setSelectedAmName('all');
       setSelectedTlName('all');
-      setActiveSection('evaluated');
     }
-  }, [activePersona, selectedRm, selectedTl, loggedInUserName]);
+    setActiveSection(disputesOnly ? 'disputes_pending' : 'evaluated');
+  }, [activePersona, selectedRm, selectedTl, loggedInUserName, disputesOnly]);
 
   // Fetch PCG Email Evaluations
   const fetchEmails = useCallback(async () => {
@@ -338,8 +348,9 @@ export default function PcgEmailQualityView({
   return (
     <div className="space-y-6">
       {/* ── TOP SECTION TABS ── */}
-      {(activePersona === 'tl' || activePersona === 'admin') && (
+      {(activePersona === 'tl' || activePersona === 'admin') && !qualityOnly && (
         <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+          {!disputesOnly && (
           <button
             onClick={() => { setActiveSection('evaluated'); setPage(1); setExpandedEmailId(null); }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
@@ -359,6 +370,7 @@ export default function PcgEmailQualityView({
               {sectionCounts.evaluated}
             </span>
           </button>
+          )}
 
           <button
             onClick={() => { setActiveSection('disputes_pending'); setPage(1); setExpandedEmailId(null); }}
@@ -423,8 +435,9 @@ export default function PcgEmailQualityView({
         </div>
       )}
 
-      {activePersona === 'agent' && (
+      {activePersona === 'agent' && !qualityOnly && (
         <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+          {!disputesOnly && (
           <button
             onClick={() => { setActiveSection('evaluated'); setExpandedEmailId(null); }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
@@ -444,6 +457,7 @@ export default function PcgEmailQualityView({
               {sectionCounts.evaluated}
             </span>
           </button>
+          )}
 
           <button
             onClick={() => { setActiveSection('disputes_pending'); setExpandedEmailId(null); }}
@@ -488,6 +502,7 @@ export default function PcgEmailQualityView({
       )}
 
       {/* ── SUMMARY METRIC CARDS ── */}
+      {!disputesOnly && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Evaluated */}
         <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
@@ -528,6 +543,7 @@ export default function PcgEmailQualityView({
           </div>
         </div>
       </div>
+      )}
 
       {/* ── FILTER TOOLBAR ── */}
       <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs flex items-center gap-2.5 flex-wrap">
@@ -796,7 +812,9 @@ export default function PcgEmailQualityView({
                   );
                   const canOverride = activePersona === 'tl'
                     ? !isTlEmail
-                    : (isTlEmail ? isMappedAdmin : true);
+                    : activePersona === 'admin'
+                      ? (isTlEmail && isMappedAdmin && email.disputeStatus === 'pending')
+                      : false;
 
                   return (
                     <React.Fragment key={email.id}>

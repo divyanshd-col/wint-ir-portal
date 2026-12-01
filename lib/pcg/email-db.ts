@@ -154,8 +154,10 @@ export async function ensurePcgEmailTables(): Promise<void> {
       updated_at TIMESTAMPTZ DEFAULT NOW()
     );
 
-    -- Ensure chat_id column exists
+    -- Ensure chat_id and disposition columns exist
     ALTER TABLE pcg_email_evaluations ADD COLUMN IF NOT EXISTS chat_id VARCHAR(255);
+    ALTER TABLE pcg_email_evaluations ADD COLUMN IF NOT EXISTS intent_l1 VARCHAR(255);
+    ALTER TABLE pcg_email_evaluations ADD COLUMN IF NOT EXISTS intent_l2 VARCHAR(255);
 
     CREATE INDEX IF NOT EXISTS idx_pcg_email_eval_conv_id ON pcg_email_evaluations(conversation_id);
     CREATE INDEX IF NOT EXISTS idx_pcg_email_eval_ticket_id ON pcg_email_evaluations(ticket_id);
@@ -282,12 +284,16 @@ function extractAssignedAgent(payload: any): { agentId: string | null; agentName
  */
 function cleanContentText(content: string): string {
   return content
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
     .replace(/<[^>]*>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/\s+/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
@@ -384,16 +390,23 @@ export async function ingestPcgEmailEvent(
     const fromEmail = String(rawMsg.from_email || rawMsg.sender_email || '');
     const msgSentAt = rawMsg.created_at || createdAt;
 
+    const isInternalNote =
+      eventType === 'INTERNAL_NOTE_ADDED' ||
+      String(rawMsg.message_type || '').toLowerCase() === 'note' ||
+      payload?.data?.private === true;
+
     const isWintEmail = fromEmail.toLowerCase().includes('@wintwealth.com');
     const isCustomer =
+      !isInternalNote &&
       !isWintEmail &&
       (authorType === 'customer' ||
         rawMsg.sender_type === 'customer' ||
         (eventType === 'NEW_MESSAGE' && !isWintEmail));
 
     isOutboundAgentReply =
-      isWintEmail ||
-      (!isCustomer && (eventType === 'REPLY_SENT' || authorType === 'human_agent' || authorType === 'agent'));
+      !isInternalNote &&
+      (isWintEmail ||
+        (!isCustomer && (eventType === 'REPLY_SENT' || authorType === 'human_agent' || authorType === 'agent')));
     replyAuthorName = isOutboundAgentReply ? sender : '';
     if (isOutboundAgentReply) {
       evaluatedMessageId = msgId;
@@ -429,12 +442,12 @@ export async function ingestPcgEmailEvent(
       authorName: sender,
       authorEmail: fromEmail || (isCustomer ? customerEmail : ''),
       authorRole,
-      direction: isCustomer ? 'inbound' : 'outbound',
+      direction: isInternalNote ? 'internal' : isCustomer ? 'inbound' : 'outbound',
       sentAt: msgSentAt,
       subject: rawMsg.subject || subjectLine,
       snippet: cleanSnippet,
       content: rawContent,
-      messageType: rawMsg.message_type || (isCustomer ? 'incoming' : 'outgoing'),
+      messageType: isInternalNote ? 'note' : rawMsg.message_type || (isCustomer ? 'incoming' : 'outgoing'),
     };
   }
 
@@ -641,19 +654,20 @@ export async function ingestPcgEmailEvent(
         conversation_id, ticket_id, chat_id, message_id, inbox, subject_line,
         customer_name, customer_email, customer_phone, client_tier,
         rm_name, tl_name, is_tl, is_am, sent_at,
-        customer_message, agent_reply_text, thread_replies,
+        customer_message, agent_reply_text, thread_replies, intent_l1,
         evaluation_status, raw_payload, created_at, updated_at
       ) VALUES (
         $1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10,
         $11, $12, $13, $14, $15,
-        $16, $17, $18::jsonb,
-        'Pending', $19::jsonb, NOW(), NOW()
+        $16, $17, $18::jsonb, $19,
+        'Pending', $20::jsonb, NOW(), NOW()
       )
       ON CONFLICT (message_id) DO UPDATE SET
         chat_id = COALESCE(NULLIF(EXCLUDED.chat_id, ''), pcg_email_evaluations.chat_id),
         agent_reply_text = EXCLUDED.agent_reply_text,
         thread_replies = EXCLUDED.thread_replies,
+        intent_l1 = COALESCE(EXCLUDED.intent_l1, pcg_email_evaluations.intent_l1),
         updated_at = NOW()
       WHERE pcg_email_evaluations.evaluation_status != 'Completed'`,
       [
@@ -675,6 +689,7 @@ export async function ingestPcgEmailEvent(
         priorCustomerMsg,
         agentReplyContent,
         JSON.stringify(transcript),
+        finalIntent,
         JSON.stringify(payload),
       ]
     );

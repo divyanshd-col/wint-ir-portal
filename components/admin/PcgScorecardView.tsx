@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { isSamePcgAgent } from '@/lib/pcg/canonical-names';
+import { isSamePcgAgent, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
 
 const StarIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -284,6 +284,13 @@ export default function PcgScorecardView({
   const [customStartDate, setCustomStartDate] = useState(initialStartDate);
   const [customEndDate, setCustomEndDate] = useState(initialEndDate);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [discussionOpen, setDiscussionOpen] = useState(false);
+  const [highlightsOpen, setHighlightsOpen] = useState(false);
+  const [evidencePages, setEvidencePages] = useState<Record<string, number>>({});
+  React.useEffect(() => {
+    setEvidencePages({});
+  }, [activeReportId]);
 
   // Fetch unified scorecards and live call/chat volume stats from backend
   const fetchScorecards = async () => {
@@ -393,18 +400,56 @@ export default function PcgScorecardView({
     return tlAllowed && agentMatch && weekFilterMatch;
   });
 
-  const activeReport = filteredReports.find((r) => r.id === activeReportId) || filteredReports[0] || reports.find((r) => r.id === activeReportId) || reports[0];
+  const latestGeneratedWeekStart = React.useMemo(() => {
+    let maxTime = 0;
+    let maxWeek = '';
+    for (const r of reports) {
+      if (!r.weekStart || r.id.includes(':all') || r.id.includes(':period')) continue;
+      const t = new Date(r.weekStart).getTime();
+      if (t > maxTime) {
+        maxTime = t;
+        maxWeek = r.weekStart;
+      }
+    }
+    return maxWeek;
+  }, [reports]);
+
+  const latestFilteredReports = React.useMemo(() => {
+    const sorted = [...filteredReports].sort((a, b) => {
+      const endA = new Date(a.weekEnd || a.weekStart || 0).getTime();
+      const endB = new Date(b.weekEnd || b.weekStart || 0).getTime();
+      if (endB !== endA) return endB - endA;
+      const genA = new Date(a.generatedAt || 0).getTime();
+      const genB = new Date(b.generatedAt || 0).getTime();
+      return genB - genA;
+    });
+
+    const latestOnly =
+      dateRange === 'all' && selectedWeekFilter === 'all' && latestGeneratedWeekStart
+        ? sorted.filter((r) => r.weekStart === latestGeneratedWeekStart)
+        : sorted;
+
+    const seen = new Set<string>();
+    return latestOnly.filter((r) => {
+      const key = canonicalizePcgRmName(r.rmName).toLowerCase().trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [filteredReports, dateRange, selectedWeekFilter, latestGeneratedWeekStart]);
+
+  const activeReport = latestFilteredReports.find((r) => r.id === activeReportId) || latestFilteredReports[0] || reports.find((r) => r.id === activeReportId) || reports[0];
 
   // Synchronize selection with active report
   React.useEffect(() => {
-    if (selectedRm && reports.length > 0) {
-      const match = reports.find((r) => isSamePcgAgent(r.rmName, selectedRm));
+    if (selectedRm && latestFilteredReports.length > 0) {
+      const match = latestFilteredReports.find((r) => isSamePcgAgent(r.rmName, selectedRm));
       if (match) {
         setActiveReportId(match.id);
         setSelectedAgentFilter(match.rmName);
       }
     }
-  }, [activePersona, selectedRm, reports]);
+  }, [activePersona, selectedRm, latestFilteredReports]);
 
   // Mark as read when report is viewed by agent
   React.useEffect(() => {
@@ -577,7 +622,7 @@ export default function PcgScorecardView({
 
         {/* History List */}
         <nav className="flex-1 p-2 space-y-1">
-          {filteredReports.length === 0 ? (
+          {latestFilteredReports.length === 0 ? (
             <div className="text-center py-8 text-xs text-gray-400 font-medium px-3 leading-relaxed">
               {activePersona === 'admin' && agentSearchQuery.trim()
                 ? `No scorecards found for "${agentSearchQuery}"`
@@ -587,7 +632,7 @@ export default function PcgScorecardView({
               }
             </div>
           ) : (
-            filteredReports.map((r) => {
+            latestFilteredReports.map((r) => {
               const isSelected = r.id === activeReportId;
               const isConsolidated = r.id.includes(':all') || r.id.includes(':period');
               const weekRange = `${formatDate(r.weekStart)} - ${formatDate(r.weekEnd)}`;
@@ -728,17 +773,28 @@ export default function PcgScorecardView({
                   </div>
 
                   {/* Total Interactions */}
+                  {(() => {
+                    const rawCallsHandled = numbers?.calls?.handled ?? numbers?.callsHandled ?? 0;
+                    const pickupRaw = numbers?.calls?.pickupRateText || numbers?.pickupRateText || '';
+                    const answeredMatch = pickupRaw.match(/\((\d+)\s+of\s+\d+\s+(?:client\s+)?calls\s+(?:answered|connected)\)/i);
+                    const validCallsHandled = answeredMatch ? Number(answeredMatch[1]) : rawCallsHandled;
+                    const chatsHandled = numbers?.chats?.handled ?? 0;
+                    const emailsHandled = numbers?.emails?.handled ?? 0;
+                    const totalInteractionsCount = validCallsHandled + chatsHandled + emailsHandled;
+                    return (
                   <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
                     <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
                       Total Interactions
                     </span>
                     <span className="text-3xl font-extrabold text-gray-900 font-mono mt-2">
-                      {numbers?.totalInteractions ?? ((numbers?.calls?.handled ?? numbers?.callsHandled ?? 0) + (numbers?.chats?.handled ?? 0))}
+                      {totalInteractionsCount}
                     </span>
                     <span className="text-[11px] text-gray-500 font-medium mt-1">
-                      {numbers?.calls?.handled ?? numbers?.callsHandled ?? 0} {(numbers?.calls?.handled ?? numbers?.callsHandled ?? 0) === 1 ? 'Call' : 'Calls'} · {numbers?.chats?.handled ?? 0} {(numbers?.chats?.handled ?? 0) === 1 ? 'Chat' : 'Chats'} · 0 Emails
+                      {validCallsHandled} {validCallsHandled === 1 ? 'Call' : 'Calls'} · {chatsHandled} {chatsHandled === 1 ? 'Chat' : 'Chats'} · {emailsHandled} {emailsHandled === 1 ? 'Email' : 'Emails'}
                     </span>
                   </div>
+                    );
+                  })()}
 
                   {/* Below 85 Score */}
                   <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
@@ -796,7 +852,12 @@ export default function PcgScorecardView({
                       <div>
                         <span className="text-gray-400 font-bold block uppercase text-[10px]">Calls Handled</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
-                          {numbers?.calls?.handled ?? numbers?.callsHandled ?? 0}
+                          {(() => {
+                            const rawCallsHandled = numbers?.calls?.handled ?? numbers?.callsHandled ?? 0;
+                            const pickupRaw = numbers?.calls?.pickupRateText || numbers?.pickupRateText || '';
+                            const answeredMatch = pickupRaw.match(/\((\d+)\s+of\s+\d+\s+(?:client\s+)?calls\s+(?:answered|connected)\)/i);
+                            return answeredMatch ? Number(answeredMatch[1]) : rawCallsHandled;
+                          })()}
                         </span>
                       </div>
                       <div>
@@ -859,7 +920,7 @@ export default function PcgScorecardView({
                   </div>
 
                   {/* Chats Performance Card */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
+                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
@@ -911,17 +972,10 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                     </div>
-
-                    <div className="pt-2 border-t border-gray-100">
-                      <span className="text-gray-400 font-bold block uppercase text-[10px]">First Response Time</span>
-                      <p className="text-xs font-semibold text-gray-800 mt-1 leading-snug break-words">
-                        {numbers?.chats?.firstResponseText || '< 2m avg first response'}
-                      </p>
-                    </div>
                   </div>
 
                   {/* Emails Performance Card */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
+                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600">
@@ -936,35 +990,28 @@ export default function PcgScorecardView({
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
                         <span className="text-gray-400 font-bold block uppercase text-[10px]">Emails Handled</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-400 mt-0.5 block">
-                          —
+                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          {numbers?.emails?.handled ?? 0}
                         </span>
                       </div>
                       <div>
                         <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-400 mt-0.5 block">
-                          —
+                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          {numbers?.emails?.avgScore != null ? `${numbers.emails.avgScore}%` : '—'}
                         </span>
                       </div>
                       <div>
                         <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-400 mt-0.5 block">
-                          —
+                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          {numbers?.emails?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
                         <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-400 mt-0.5 block">
-                          0
+                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          {numbers?.emails?.breachesCount ?? 0}
                         </span>
                       </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-gray-100">
-                      <span className="text-gray-400 font-bold block uppercase text-[10px]">Resolution Rate</span>
-                      <p className="text-xs font-semibold text-gray-400 mt-1">
-                        Email quality tracking queued for implementation
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -989,59 +1036,100 @@ export default function PcgScorecardView({
                 );
 
                 return (
-                  <div>
-                    <div className="flex items-center justify-between mb-4">
+                  <div className="space-y-4">
+                    <button
+                      type="button"
+                      onClick={() => setHighlightsOpen((o) => !o)}
+                      aria-expanded={highlightsOpen}
+                      className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-[#E4E4E7] shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                    >
                       <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                        <span className="bg-green-100 text-green-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
+                        <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                           1
                         </span>
                         What Went Well (Channel Highlights)
                       </h2>
-                    </div>
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`text-gray-500 transition-transform duration-200 ${highlightsOpen ? 'rotate-180' : 'rotate-0'}`}
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
 
+                    {highlightsOpen && (
                     <div className="grid md:grid-cols-2 gap-4">
                       {/* Calls Quality - What Went Well */}
-                      <div className="bg-gradient-to-br from-blue-50/60 to-white border border-blue-200/80 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
+                      <div className="bg-gray-50/80 border border-gray-200 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
                         <div className="flex items-center justify-between mb-3">
-                          <h3 className="text-xs font-extrabold text-blue-900 uppercase tracking-wider flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-blue-600 inline-block"></span>
+                          <h3 className="text-xs font-extrabold text-gray-800 uppercase tracking-wider flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-gray-600 inline-block"></span>
                             Calls Quality — What Went Well
                           </h3>
                         </div>
-                        <p className="text-blue-950 font-semibold text-sm leading-relaxed">
+                        <p className="text-gray-900 font-semibold text-sm leading-relaxed">
                           {callsWellText}
                         </p>
                       </div>
 
                       {/* WhatsApp Chats Quality - What Went Well */}
-                      <div className="bg-gradient-to-br from-emerald-50/60 to-white border border-emerald-200/80 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
+                      <div className="bg-gray-50/80 border border-gray-200 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
                         <div className="flex items-center justify-between mb-3">
-                          <h3 className="text-xs font-extrabold text-emerald-900 uppercase tracking-wider flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-emerald-600 inline-block"></span>
+                          <h3 className="text-xs font-extrabold text-gray-800 uppercase tracking-wider flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-gray-600 inline-block"></span>
                             WhatsApp Chats Quality — What Went Well
                           </h3>
                         </div>
-                        <p className="text-emerald-950 font-semibold text-sm leading-relaxed">
+                        <p className="text-gray-900 font-semibold text-sm leading-relaxed">
                           {chatsWellText}
                         </p>
                       </div>
                     </div>
+                    )}
                   </div>
                 );
               })()}
 
               {/* ── 2. 1-ON-1 DISCUSSION POINTS ─────────────────────────────────── */}
-              <div>
-                <div className="flex items-center justify-between mb-4">
+              <div className="space-y-4">
+                <button
+                  type="button"
+                  onClick={() => setDiscussionOpen((o) => !o)}
+                  aria-expanded={discussionOpen}
+                  className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-[#E4E4E7] shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                >
                   <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                    <span className="bg-indigo-100 text-indigo-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
+                    <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                       2
                     </span>
                     1-on-1 Discussion Points (Areas for Improvement)
+                    <span className="ml-1 text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-full">
+                      {activeReport.themes?.length || 0}
+                    </span>
                   </h2>
-                </div>
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={`text-gray-500 transition-transform duration-200 ${discussionOpen ? 'rotate-180' : 'rotate-0'}`}
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                </button>
 
-                {activeReport.themes && activeReport.themes.length > 0 ? (
+                {discussionOpen && (activeReport.themes && activeReport.themes.length > 0 ? (
                   <div className="space-y-4">
                     {activeReport.themes.map((theme, index) => (
                       <div
@@ -1155,36 +1243,112 @@ export default function PcgScorecardView({
                   <div className="bg-white rounded-2xl border border-gray-200 p-6 text-center text-gray-500 font-medium">
                     No low-scoring call or chat themes were identified. Excellent performance this week!
                   </div>
-                )}
+                ))}
               </div>
 
               {/* ── 3. DETAILED EVIDENCE BREAKDOWN ─────────────────────────────── */}
               {(() => {
-                const lowScoringCalls = (activeReport.evidence || []).filter(
-                  (e) => e.channel !== 'chat' && !e.callId.startsWith('chat-') && e.score <= 75
+                const PAGE_SIZE = 10;
+                const getPage = (key: string) => evidencePages[key] ?? 1;
+                const setPageFor = (key: string, p: number) =>
+                  setEvidencePages((prev) => ({ ...prev, [key]: p }));
+                const paginate = <T,>(items: T[], key: string) => {
+                  const p = getPage(key);
+                  const start = (p - 1) * PAGE_SIZE;
+                  return items.slice(start, start + PAGE_SIZE);
+                };
+                const renderPager = (itemsLen: number, key: string) => {
+                  if (itemsLen <= PAGE_SIZE) return null;
+                  const p = getPage(key);
+                  const totalPages = Math.ceil(itemsLen / PAGE_SIZE);
+                  const startIdx = (p - 1) * PAGE_SIZE + 1;
+                  const endIdx = Math.min(p * PAGE_SIZE, itemsLen);
+                  return (
+                    <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t border-[#E4E4E7] text-xs text-gray-600">
+                      <span>
+                        Showing {startIdx}–{endIdx} of {itemsLen}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={p <= 1}
+                          onClick={() => setPageFor(key, p - 1)}
+                          className="px-3 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-semibold disabled:opacity-40 cursor-pointer hover:bg-gray-100"
+                        >
+                          ← Previous
+                        </button>
+                        <span className="font-mono text-[11px] text-gray-500">
+                          Page {p} of {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={p >= totalPages}
+                          onClick={() => setPageFor(key, p + 1)}
+                          className="px-3 py-1 rounded-lg border border-gray-200 bg-white text-gray-700 font-semibold disabled:opacity-40 cursor-pointer hover:bg-gray-100"
+                        >
+                          Next →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                };
+
+                const allEv = activeReport.evidence || [];
+                const lowScoringCalls = allEv.filter(
+                  (e) => e.channel !== 'chat' && e.channel !== 'email' && !e.callId.startsWith('chat-') && e.score <= 75
                 );
-                const lowScoringChats = (activeReport.evidence || []).filter(
+                const lowScoringChats = allEv.filter(
                   (e) => (e.channel === 'chat' || e.callId.startsWith('chat-')) && e.score <= 75
                 );
-
-                const highScoringCalls = (activeReport.evidence || []).filter(
-                  (e) => e.channel !== 'chat' && !e.callId.startsWith('chat-') && e.score > 75
+                const lowScoringEmails = allEv.filter(
+                  (e) => e.channel === 'email' && e.score <= 75
                 );
-                const highScoringChats = (activeReport.evidence || []).filter(
+
+                const highScoringCalls = allEv.filter(
+                  (e) => e.channel !== 'chat' && e.channel !== 'email' && !e.callId.startsWith('chat-') && e.score > 75
+                );
+                const highScoringChats = allEv.filter(
                   (e) => (e.channel === 'chat' || e.callId.startsWith('chat-')) && e.score > 75
+                );
+                const highScoringEmails = allEv.filter(
+                  (e) => e.channel === 'email' && e.score > 75
                 );
 
                 return (
-                  <div className="space-y-8">
-                    {/* Header */}
-                    <div className="flex items-center justify-between">
+                  <div className="space-y-6">
+                    {/* Collapsible Header Toggle */}
+                    <button
+                      type="button"
+                      onClick={() => setEvidenceOpen((o) => !o)}
+                      aria-expanded={evidenceOpen}
+                      className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-[#E4E4E7] shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                    >
                       <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                        <span className="bg-indigo-100 text-indigo-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
+                        <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                           3
                         </span>
                         Interactions Evidence Breakdown
+                        <span className="ml-1 text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-full">
+                          {allEv.length}
+                        </span>
                       </h2>
-                    </div>
+                      <svg
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`text-gray-500 transition-transform duration-200 ${evidenceOpen ? 'rotate-180' : 'rotate-0'}`}
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+
+                    {evidenceOpen && (
+                    <div className="space-y-8">
 
                     {/* ── SUBSECTION 3A: LOW-SCORING INTERACTIONS (<= 75%) ── */}
                     <div className="space-y-5">
@@ -1227,7 +1391,7 @@ export default function PcgScorecardView({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
-                                {lowScoringCalls.map((ev, idx) => (
+                                {paginate(lowScoringCalls, 'lowCalls').map((ev, idx) => (
                                   <tr key={`low-call-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
@@ -1289,6 +1453,7 @@ export default function PcgScorecardView({
                                 ))}
                               </tbody>
                             </table>
+                            {renderPager(lowScoringCalls.length, 'lowCalls')}
                           </div>
                         ) : (
                           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
@@ -1321,7 +1486,7 @@ export default function PcgScorecardView({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
-                                {lowScoringChats.map((ev) => (
+                                {paginate(lowScoringChats, 'lowChats').map((ev) => (
                                   <tr key={`low-chat-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -1386,10 +1551,64 @@ export default function PcgScorecardView({
                                 ))}
                               </tbody>
                             </table>
+                            {renderPager(lowScoringChats.length, 'lowChats')}
                           </div>
                         ) : (
                           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
                             No low-scoring WhatsApp chats recorded this period (all evaluated chats scored above 75%).
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Low-Scoring Emails */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>Emails (&le; 75%)</span>
+                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
+                              {lowScoringEmails.length}
+                            </span>
+                          </h4>
+                        </div>
+                        {lowScoringEmails.length > 0 ? (
+                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                            <table className="w-full border-collapse">
+                              <thead>
+                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                  <th className="p-4 w-24">Channel</th>
+                                  <th className="p-4">Interaction ID</th>
+                                  <th className="p-4 text-center">Score</th>
+                                  <th className="p-4">Subject / Client</th>
+                                  <th className="p-4">Primary Coaching Point / Issue</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                                {paginate(lowScoringEmails, 'lowEmails').map((ev) => (
+                                  <tr key={`low-email-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
+                                    <td className="p-4 whitespace-nowrap">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                                        Email
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-mono font-bold text-gray-800 whitespace-nowrap">
+                                      Email #{ev.callId}
+                                    </td>
+                                    <td className="p-4 text-center whitespace-nowrap">
+                                      <span className="text-xs font-extrabold font-mono px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200">
+                                        {ev.score}%
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-semibold text-gray-800">{ev.topic}</td>
+                                    <td className="p-4 text-gray-700 font-medium">{ev.summary}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {renderPager(lowScoringEmails.length, 'lowEmails')}
+                          </div>
+                        ) : (
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
+                            No low-scoring emails recorded this period.
                           </div>
                         )}
                       </div>
@@ -1436,7 +1655,7 @@ export default function PcgScorecardView({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
-                                {highScoringCalls.map((ev, idx) => (
+                                {paginate(highScoringCalls, 'highCalls').map((ev, idx) => (
                                   <tr key={`high-call-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
@@ -1492,6 +1711,7 @@ export default function PcgScorecardView({
                                 ))}
                               </tbody>
                             </table>
+                            {renderPager(highScoringCalls.length, 'highCalls')}
                           </div>
                         ) : (
                           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
@@ -1524,7 +1744,7 @@ export default function PcgScorecardView({
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
-                                {highScoringChats.map((ev) => (
+                                {paginate(highScoringChats, 'highChats').map((ev) => (
                                   <tr key={`high-chat-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
                                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -1583,6 +1803,7 @@ export default function PcgScorecardView({
                                 ))}
                               </tbody>
                             </table>
+                            {renderPager(highScoringChats.length, 'highChats')}
                           </div>
                         ) : (
                           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
@@ -1590,7 +1811,62 @@ export default function PcgScorecardView({
                           </div>
                         )}
                       </div>
+
+                      {/* High-Scoring Emails */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>Emails (&gt; 75%)</span>
+                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200">
+                              {highScoringEmails.length}
+                            </span>
+                          </h4>
+                        </div>
+                        {highScoringEmails.length > 0 ? (
+                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                            <table className="w-full border-collapse">
+                              <thead>
+                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                  <th className="p-4 w-24">Channel</th>
+                                  <th className="p-4">Interaction ID</th>
+                                  <th className="p-4 text-center">Score</th>
+                                  <th className="p-4">Subject / Client</th>
+                                  <th className="p-4">Demonstrated Strengths / Best Practice</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                                {paginate(highScoringEmails, 'highEmails').map((ev) => (
+                                  <tr key={`high-email-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
+                                    <td className="p-4 whitespace-nowrap">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                                        Email
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-mono font-bold text-gray-800 whitespace-nowrap">
+                                      Email #{ev.callId}
+                                    </td>
+                                    <td className="p-4 text-center whitespace-nowrap">
+                                      <span className="text-xs font-extrabold font-mono px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200">
+                                        {ev.score}%
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-semibold text-gray-800">{ev.topic}</td>
+                                    <td className="p-4 text-gray-700 font-medium">{ev.summary}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {renderPager(highScoringEmails.length, 'highEmails')}
+                          </div>
+                        ) : (
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
+                            No high-scoring emails recorded for this period.
+                          </div>
+                        )}
+                      </div>
                     </div>
+                    </div>
+                    )}
                   </div>
                 );
               })()}

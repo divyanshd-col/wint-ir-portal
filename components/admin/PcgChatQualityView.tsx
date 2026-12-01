@@ -27,6 +27,8 @@ interface Props {
   loggedInUserName?: string;
   teamRms?: string[];
   callerRole?: 'tl' | 'rm';
+  disputesOnly?: boolean;
+  qualityOnly?: boolean;
 }
 
 export default function PcgChatQualityView({
@@ -36,6 +38,8 @@ export default function PcgChatQualityView({
   loggedInUserName,
   teamRms,
   callerRole = 'rm',
+  disputesOnly = false,
+  qualityOnly = false,
 }: Props) {
   const [chats, setChats] = useState<PcgChatEvaluation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,7 +69,15 @@ export default function PcgChatQualityView({
   ]);
 
   // Filters
-  const [activeSection, setActiveSection] = useState<'pending_evaluation' | 'evaluated' | 'disputes_pending' | 'disputes_reviewed' | 'all'>('evaluated');
+  const [activeSection, setActiveSection] = useState<'pending_evaluation' | 'evaluated' | 'disputes_pending' | 'disputes_reviewed' | 'all'>(disputesOnly ? 'disputes_pending' : 'evaluated');
+
+  useEffect(() => {
+    if (disputesOnly) {
+      setActiveSection((prev) => (prev === 'disputes_pending' || prev === 'disputes_reviewed' ? prev : 'disputes_pending'));
+    } else if (qualityOnly) {
+      setActiveSection('evaluated');
+    }
+  }, [disputesOnly, qualityOnly]);
   const [sectionCounts, setSectionCounts] = useState({
     pendingEvaluation: 0,
     evaluated: 0,
@@ -183,8 +195,8 @@ export default function PcgChatQualityView({
       const rm = selectedRm || loggedInUserName;
       if (rm) setSelectedRmName(rm);
     }
-    setActiveSection('evaluated');
-  }, [activePersona, selectedRm, loggedInUserName]);
+    setActiveSection(disputesOnly ? 'disputes_pending' : 'evaluated');
+  }, [activePersona, selectedRm, loggedInUserName, disputesOnly]);
 
   // Canonical AMs mapped to Swetha Jayakumar
   const SWETHA_AMS = useMemo(
@@ -433,9 +445,10 @@ export default function PcgChatQualityView({
     <div className="space-y-6">
 
       {/* Top Sections for TLs and Admins */}
-      {(activePersona === 'tl' || activePersona === 'admin') && (
+      {(activePersona === 'tl' || activePersona === 'admin') && !qualityOnly && (
         <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
           {/* 1. Evaluated Chats */}
+          {!disputesOnly && (
           <button
             onClick={() => { setActiveSection('evaluated'); setPage(1); setExpandedChatId(null); }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${activeSection === 'evaluated' || activeSection === 'pending_evaluation'
@@ -453,6 +466,7 @@ export default function PcgChatQualityView({
               {sectionCounts.evaluated}
             </span>
           </button>
+          )}
 
           {/* 3. Disputes Pending */}
           <button
@@ -522,9 +536,10 @@ export default function PcgChatQualityView({
       )}
 
       {/* Top Sections for Agents */}
-      {activePersona === 'agent' && (
+      {activePersona === 'agent' && !qualityOnly && (
         <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
           {/* 1. Evaluated Chats */}
+          {!disputesOnly && (
           <button
             onClick={() => { setActiveSection('evaluated'); setPage(1); setExpandedChatId(null); }}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${activeSection === 'evaluated'
@@ -542,6 +557,7 @@ export default function PcgChatQualityView({
               {sectionCounts.evaluated}
             </span>
           </button>
+          )}
 
           {/* 2. Disputes Raised */}
           <button
@@ -590,6 +606,7 @@ export default function PcgChatQualityView({
       )}
 
       {/* KPI Summary Cards & Period Filter */}
+      {!disputesOnly && (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -677,6 +694,7 @@ export default function PcgChatQualityView({
           </div>
         </div>
       </div>
+      )}
 
       {/* Filter & Search Bar - Single Clean Line */}
       <div className="p-2.5 sm:p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm flex items-center gap-2.5 flex-wrap">
@@ -1015,7 +1033,14 @@ export default function PcgChatQualityView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
-                {displayedChats.map((chat) => {
+                {displayedChats.length === 0 ? (
+                  <tr>
+                    <td colSpan={10} className="py-12 text-center text-slate-400 text-xs">
+                      No results available for the selected filters.
+                    </td>
+                  </tr>
+                ) : (
+                displayedChats.map((chat) => {
                   const categories = (Array.isArray(chat.categories) && chat.categories.length > 0)
                     ? (chat.categories as PcgProductCategory[])
                     : detectPcgChatCategories(chat);
@@ -1035,7 +1060,9 @@ export default function PcgChatQualityView({
                   );
                   const canOverride = activePersona === 'tl'
                     ? !isTlChat
-                    : (isTlChat ? isMappedAdmin : true);
+                    : activePersona === 'admin'
+                      ? (isTlChat && isMappedAdmin && chat.disputeStatus === 'pending')
+                      : false;
 
                   const breachedGates = (chat.complianceFlags || []).filter((f: any) => f.status === 'FAIL');
                   const breachedBy = chat.precedingRmName && chat.complianceTripwire ? 'Both' : null;
@@ -1306,14 +1333,15 @@ export default function PcgChatQualityView({
                       )}
                     </React.Fragment>
                   );
-                })}
+                })
+                )}
               </tbody>
             </table>
           </div>
         )}
 
         {/* Pagination Controls (10 entries per page, matching Calls) */}
-        {totalPages > 1 && (
+        {totalPages > 1 && (displayedChats.length > 0 || page > 1) && (
           <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 flex items-center justify-between">
             <button
               disabled={page <= 1}

@@ -1165,6 +1165,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
         COUNT(*) FILTER (WHERE ${isValidClientCallSql})::int AS client_total,
         COUNT(*) FILTER (WHERE ${isValidClientCallSql} AND r.duration_seconds > 0 AND (r.tag IS NULL OR r.tag != 'unanswered') AND (r.call_type IS NULL OR r.call_type != 'missed'))::int AS client_answered,
         COUNT(*) FILTER (WHERE ${isValidClientCallSql} AND (r.duration_seconds = 0 OR r.tag = 'unanswered' OR r.call_type = 'missed'))::int AS client_unanswered,
+        COUNT(*) FILTER (WHERE ${isValidClientCallSql} AND (r.duration_seconds = 0 OR r.tag = 'unanswered' OR r.call_type = 'missed') AND (r.call_type = 'missed' OR r.tag ILIKE '%drop%' OR r.tag ILIKE '%miss%'))::int AS client_unanswered_by_rm,
         COUNT(*) FILTER (WHERE ${isExcludedCallSql} AND (r.duration_seconds = 0 OR r.tag = 'unanswered' OR r.call_type = 'missed'))::int AS other_unanswered,
         ROUND(
           (
@@ -1748,14 +1749,17 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     const deptAnswered = dRow.answered_calls || 0;
     const deptClientTotal = dRow.client_total || 0;
     const deptClientAnswered = dRow.client_answered || 0;
+    const deptClientUnansweredByRm = dRow.client_unanswered_by_rm || 0;
     const departmentStats: {
       totalCalls: number;
       answeredCalls: number;
       clientTotal: number;
       clientAnswered: number;
       clientUnanswered: number;
+      clientUnansweredByRm: number;
       otherUnanswered: number;
       pickupRate: number;
+      rmPickupRate: number;
       avgIqs: number | null;
       parameterScores: Record<string, number>;
     } = {
@@ -1764,8 +1768,12 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       clientTotal: deptClientTotal,
       clientAnswered: deptClientAnswered,
       clientUnanswered: dRow.client_unanswered || 0,
+      clientUnansweredByRm: deptClientUnansweredByRm,
       otherUnanswered: dRow.other_unanswered || 0,
       pickupRate: dRow.client_pickup_rate != null ? Math.round(dRow.client_pickup_rate) : (deptClientTotal > 0 ? Math.round((deptClientAnswered / deptClientTotal) * 100) : 0),
+      rmPickupRate: (deptClientAnswered + deptClientUnansweredByRm) > 0
+        ? Math.round((deptClientAnswered / (deptClientAnswered + deptClientUnansweredByRm)) * 100)
+        : 100,
       avgIqs: dRow.avg_iqs != null ? dRow.avg_iqs : 0,
       parameterScores: {},
     };
