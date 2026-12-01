@@ -1299,8 +1299,12 @@ export async function getCallRecordingsByContactWindow(
   `, params);
 }
 
+const FORWARD_CALL_LINK_CUTOFF = '2026-12-01T19:00:00Z';
+
 /** Find call recordings for a contact that have not yet been linked to a chat.
- *  Requires call to be initiated strictly between startedAt and closedAt. */
+ *  Requires call to be initiated within ±10 minutes of startedAt..closedAt.
+ *  For calls >= FORWARD_CALL_LINK_CUTOFF, also matches calls whose own agent_id is already known
+ *  so cross-agent / AI-bot chats provide context while preserving the call's agent_id. */
 export async function getUnlinkedCallsForContact(
   contactId: number,
   startedAt: string,
@@ -1310,8 +1314,8 @@ export async function getUnlinkedCallsForContact(
   const params: any[] = [contactId, startedAt, closedAt];
   let agentClause = '';
   if (agentId) {
-    params.push(agentId);
-    agentClause = ` AND (agent_id IS NULL OR agent_id = $4)`;
+    params.push(agentId, FORWARD_CALL_LINK_CUTOFF);
+    agentClause = ` AND (agent_id IS NULL OR agent_id = $4 OR (agent_id IS NOT NULL AND called_at >= $5::timestamptz))`;
   }
   return query<CallRecordingRow>(`
     SELECT * FROM call_recordings
@@ -1325,7 +1329,9 @@ export async function getUnlinkedCallsForContact(
 }
 
 /** Find the closed conversation that a call belongs to, for self-linking after late transcription.
- *  Matches a conversation whose window (with ±10 min grace buffer) contains the call. */
+ *  Matches a conversation whose window (with ±10 min grace buffer) contains the call.
+ *  For calls >= FORWARD_CALL_LINK_CUTOFF with a known agentId, prefers same-agent/unassigned
+ *  first and falls back to any closed chat for that contact (context only; preserves call.agent_id). */
 export async function findClosedConversationForCall(
   contactId: number,
   calledAt: string,
@@ -1347,22 +1353,41 @@ export async function findClosedConversationForCall(
     ORDER BY ABS(EXTRACT(EPOCH FROM (closed_at - $2::timestamptz))) ASC
     LIMIT 1
   `, params);
-  return rows[0] ?? null;
+  if (rows[0]) return rows[0];
+
+  if (agentId && new Date(calledAt).getTime() >= new Date(FORWARD_CALL_LINK_CUTOFF).getTime()) {
+    const fallbackRows = await query<{ id: string }>(`
+      SELECT id FROM conversations
+      WHERE contact_id = $1
+        AND started_at <= ($2::timestamptz + INTERVAL '10 minutes')
+        AND closed_at >= ($2::timestamptz - INTERVAL '10 minutes')
+        AND closed_at IS NOT NULL
+      ORDER BY CASE WHEN agent_id = 447 THEN 0 ELSE 1 END ASC,
+               ABS(EXTRACT(EPOCH FROM (closed_at - $2::timestamptz))) ASC
+      LIMIT 1
+    `, [contactId, calledAt]);
+    return fallbackRows[0] ?? null;
+  }
+
+  return null;
 }
 
 /** Backfill chat_id and advance status to 'linked' on a call recording. */
 export async function linkCallToChat(callId: string, chatId: string): Promise<void> {
-  // Prevent linking across different agents: if call and conversation both have an agent assigned and they differ, abort.
-  const check = await query<{ call_agent: number | null; chat_agent: number | null }>(`
-    SELECT cr.agent_id as call_agent, conv.agent_id as chat_agent
+  // For historical calls (< FORWARD_CALL_LINK_CUTOFF), prevent linking across different agents.
+  // For calls >= FORWARD_CALL_LINK_CUTOFF where call_agent is known, allow linking for chat context
+  // while strictly preserving cr.agent_id (the agent who answered/made the call).
+  const check = await query<{ call_agent: number | null; chat_agent: number | null; called_at: string | null }>(`
+    SELECT cr.agent_id as call_agent, conv.agent_id as chat_agent, cr.called_at
     FROM call_recordings cr, conversations conv
     WHERE cr.id = $1 AND conv.id::text = $2
   `, [callId, chatId]);
 
   if (check.length > 0) {
-    const { call_agent, chat_agent } = check[0];
-    if (call_agent && chat_agent && call_agent !== chat_agent) {
-      console.warn(`[linkCallToChat] Refusing to link call ${callId} (agent ${call_agent}) to chat ${chatId} (agent ${chat_agent}) due to agent mismatch.`);
+    const { call_agent, chat_agent, called_at } = check[0];
+    const isForwardCall = called_at && new Date(called_at).getTime() >= new Date(FORWARD_CALL_LINK_CUTOFF).getTime();
+    if (!isForwardCall && call_agent && chat_agent && call_agent !== chat_agent) {
+      console.warn(`[linkCallToChat] Refusing to link historical call ${callId} (agent ${call_agent}) to chat ${chatId} (agent ${chat_agent}) due to agent mismatch.`);
       return;
     }
   }

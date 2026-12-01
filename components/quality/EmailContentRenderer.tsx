@@ -51,7 +51,12 @@ export function splitQuotedReply(text: string): { main: string; quoted: string }
 export function formatQuoted(q: string): string {
   return q
     .replace(/<([^<>\s@]+@[^<>\s]+)>/g, '\u27E8$1\u27E9') // keep "<name@mail.com>" intact
+    .replace(/<https?:\/\/[^>\s]+>/gi, '') // strip raw <https://...> logo/link URLs
+    .replace(/\[image:\s*(?!https?:\/\/)[^\]]+\]/gi, '') // strip "[image: Wint]" placeholders (keep "[Image: https://...]")
     .replace(/\s*(?:>\s*)+/g, '\n')
+    .replace(/(\d+\.)\s*\n\s*/g, '$1 ') // keep "1. KYC Form" on one line
+    .replace(/The information in this email is provided for informational purposes only[\s\S]*?investment decision\./gi, '')
+    .replace(/\*([^*]+)\*/g, '$1')
     .replace(/\u27E8([^\u27E9]+)\u27E9/g, '<$1>')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -165,7 +170,7 @@ export default function EmailMessageView({
               •••
             </button>
           </div>
-          {showQuoted && <div className="email-quoted">{formatQuoted(parts.quoted)}</div>}
+          {showQuoted && <div className="email-quoted">{renderWithAttachments(formatQuoted(parts.quoted))}</div>}
         </>
       )}
     </div>
@@ -705,6 +710,7 @@ export function EmailHistoryPanel({
         borderRadius: 8,
         overflow: 'hidden',
         marginBottom: 14,
+        flexShrink: 0,
         boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
       }}
     >

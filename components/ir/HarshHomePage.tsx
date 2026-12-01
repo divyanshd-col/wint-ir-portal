@@ -125,26 +125,7 @@ const NOTE_CATEGORIES: {
   },
 ];
 
-const DEFAULT_NOTES: NoteItem[] = [
-  {
-    id: 'n_tl_1',
-    text: 'Review weekly disputes arbitration pipeline with QA team by 3 PM.',
-    category: 'Follow-up',
-    timestamp: 'Today, 10:15 AM',
-  },
-  {
-    id: 'n_tl_2',
-    text: 'Audit week-on-week CSAT and IQS trends for Bhavika and Vikrant.',
-    category: 'General',
-    timestamp: 'Today, 11:30 AM',
-  },
-  {
-    id: 'n_tl_3',
-    text: 'Check shift roster allocations and holiday coverage for next week.',
-    category: 'Follow-up',
-    timestamp: 'Yesterday, 05:00 PM',
-  },
-];
+const DEFAULT_NOTES: NoteItem[] = [];
 
 interface HolidayItem {
   id: string;
@@ -385,7 +366,14 @@ export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
       const savedNotes = localStorage.getItem('wint_harsh_notes');
       if (savedNotes) {
         const parsed = JSON.parse(savedNotes);
-        if (Array.isArray(parsed) && parsed.length > 0) setNotes(parsed);
+        if (Array.isArray(parsed)) {
+          const sampleIds = new Set(['n_tl_1', 'n_tl_2', 'n_tl_3']);
+          const cleaned = parsed.filter((n: any) => !sampleIds.has(n?.id));
+          setNotes(cleaned);
+          if (cleaned.length !== parsed.length) {
+            localStorage.setItem('wint_harsh_notes', JSON.stringify(cleaned));
+          }
+        }
       }
     } catch {
       // ignore

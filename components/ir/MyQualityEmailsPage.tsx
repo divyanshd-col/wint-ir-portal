@@ -50,6 +50,21 @@ interface EvaluationItem {
   reviewed_at?: string;
   subject_line?: string;
   thread_summary?: any;
+  ticket_summary?: string | null;
+  total_replies_in_thread?: number;
+  latest_three_replies?: Array<{
+    id: string;
+    replyNumber: number;
+    sentAt: string;
+    authorName: string;
+    authorRole: 'customer' | 'agent' | 'ai';
+    direction: 'inbound' | 'outbound';
+    snippet: string;
+    content: string;
+    cleanContent?: string;
+    attachments?: Array<{ filename: string; contentType: string; url?: string; inline?: boolean }>;
+    isEvaluatedReply?: boolean;
+  }>;
   internal_notes?: InternalNote[];
 }
 
@@ -113,6 +128,12 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
+  const [journeyOpen, setJourneyOpen] = useState(true);
+  const [selectedJourneyReplyId, setSelectedJourneyReplyId] = useState<string | null>(null);
+  const [expandedParams, setExpandedParams] = useState<Record<string, boolean>>({});
+  const toggleParam = (k: string, defaultExpanded = false) =>
+    setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
 
   // Tabs
   const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
@@ -285,10 +306,11 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
       if (search) {
         const s = search.toLowerCase();
         const matchTicket = item.ticket_id?.toLowerCase().includes(s);
+        const matchChat = item.chat_id?.toLowerCase().includes(s);
         const matchSub = item.subject_line?.toLowerCase().includes(s);
         const matchReply = item.agent_reply_text?.toLowerCase().includes(s);
         const matchEmail = item.customer_email?.toLowerCase().includes(s);
-        if (!matchTicket && !matchSub && !matchReply && !matchEmail) return false;
+        if (!matchTicket && !matchChat && !matchSub && !matchReply && !matchEmail) return false;
       }
       if (complianceFilter === 'compliant' && item.compliance_passed === false) return false;
       if (complianceFilter === 'breach' && item.compliance_passed !== false) return false;
@@ -532,51 +554,27 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                         </td>
                       </tr>
 
-                      {/* ── Expanded Detail Drawer (Exact match with IRScorePanel) ── */}
+                      {/* ── Expanded Detail Drawer (PCG-matched clean layout) ── */}
                       {isOpen && (
                         <tr style={{ background: 'var(--qa-gray-50)' }}>
                           <td colSpan={activeTab === 'evaluated' ? 6 : 7} style={{ padding: '0 16px 16px' }}>
                             <div
                               style={{
                                 display: 'flex',
-                                border: '1px solid var(--qa-border)',
-                                borderRadius: 8,
+                                flexDirection: 'column',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: 12,
                                 background: '#FFFFFF',
                                 overflow: 'hidden',
-                                minHeight: 460,
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                               }}
                             >
-                              {/* ── Right Pane: Customer Email, Agent Reply & Dispute Box ── */}
+                              {/* ── 2-COLUMN SPLIT: EMAILS (LEFT) + SCORECARD (RIGHT) ── */}
+                              <div style={{ display: 'flex', minHeight: 460 }}>
+                              {/* ── Left Pane: Customer Email, Internal Notes, Agent Reply & Dispute Box ── */}
                               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                                {/* Header */}
-                                <div
-                                  style={{
-                                    padding: '12px 16px',
-                                    borderBottom: '1px solid var(--qa-border)',
-                                    background: 'var(--qa-gray-50)',
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.08em',
-                                    color: 'var(--qa-text-2, var(--qa-text-2))',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'space-between',
-                                    flexWrap: 'wrap',
-                                    gap: 8,
-                                  }}
-                                >
-                                  <span>Email Conversation Details</span>
-                                  {item.customer_email && (
-                                    <span style={{ fontSize: 11, fontWeight: 500, textTransform: 'none', letterSpacing: 'normal', color: 'var(--qa-text-2, var(--qa-text-2))', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                      <span style={{ color: 'var(--qa-text-3, var(--qa-text-2))' }}>User:</span>
-                                      <strong style={{ color: 'var(--qa-text, #111111)', fontFamily: MONO }}>{item.customer_email}</strong>
-                                    </span>
-                                  )}
-                                </div>
-
                                 {/* Scrollable message content */}
-                                <div style={{ flex: 1, padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                <div style={{ flex: 1, padding: 18, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
                                   {/* Compliance Breaches banner if any */}
                                   {item.compliance_issues && item.compliance_issues.length > 0 && (
                                     <div
@@ -598,69 +596,89 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                     </div>
                                   )}
 
-                                  {/* Customer Context / Query Summary & History */}
-                                  {/* 1. Customer Core Query (Separate & prominent) */}
-                                  <CustomerCoreQueryCard
-                                    threadSummary={item.thread_summary}
-                                    customerMessage={item.customer_message}
-                                    subjectLine={item.subject_line}
-                                    customerEmail={item.customer_email}
-                                    parameterScores={item.parameter_scores}
-                                  />
-
-                                  {/* 2. Customer Inbound Email Thread */}
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                        <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2)' }}>
-                                          Customer Inbound Email Thread
-                                        </div>
-                                        {item.customer_email && (
-                                          <span
-                                            style={{
-                                              fontSize: 11,
-                                              color: '#1d4ed8',
-                                              background: '#eff6ff',
-                                              border: '1px solid #bfdbfe',
-                                              padding: '1px 7px',
-                                              borderRadius: 4,
-                                              fontWeight: 500,
-                                              fontFamily: MONO,
-                                            }}
-                                            title={`User Email: ${item.customer_email}`}
-                                          >
-                                            {item.customer_email}
-                                          </span>
-                                        )}
+                                  {/* Customer Core Query (Collapsed/hidden by default, toggle to open) */}
+                                  <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 10, padding: coreQueryOpen[item.message_id] ? '10px 14px 14px' : '9px 14px' }}>
+                                    <div
+                                      onClick={() => setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }))}
+                                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', marginBottom: coreQueryOpen[item.message_id] ? 10 : 0 }}
+                                    >
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                        <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
+                                          Customer Core Query
+                                        </span>
+                                        <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 4, background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' }}>
+                                          AI Synthesized
+                                        </span>
                                       </div>
                                       <button
                                         type="button"
-                                        onClick={() => setHistoryOpen(v => !v)}
-                                        style={{
-                                          height: 24,
-                                          padding: '0 8px',
-                                          borderRadius: 5,
-                                          fontSize: 11,
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                          border: '1px solid var(--qa-border)',
-                                          background: historyOpen ? '#2D2D31' : '#FFFFFF',
-                                          color: historyOpen ? '#FFFFFF' : 'var(--qa-text-2)',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: 4,
-                                          transition: 'all 0.15s',
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }));
                                         }}
+                                        style={{ fontSize: 11, fontWeight: 600, color: '#334155', padding: '2px 8px', borderRadius: 5, border: '1px solid #e2e8f0', background: '#FFFFFF', cursor: 'pointer' }}
                                       >
-                                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                          <circle cx="12" cy="12" r="10" />
-                                          <polyline points="12 6 12 12 16 14" />
-                                        </svg>
-                                        {historyOpen ? 'Hide History' : 'History'}
+                                        {coreQueryOpen[item.message_id] ? 'Hide ▲' : 'View ▼'}
                                       </button>
                                     </div>
+                                    {coreQueryOpen[item.message_id] && (
+                                      <CustomerCoreQueryCard
+                                        threadSummary={item.thread_summary}
+                                        customerMessage={item.customer_message}
+                                        subjectLine={item.subject_line}
+                                        customerEmail={item.customer_email}
+                                        parameterScores={item.parameter_scores}
+                                        showHeader={false}
+                                      />
+                                    )}
+                                  </div>
 
-                                    {/* History Panel */}
+                                  {/* 1. Inbound Customer Query Card (PCG style) */}
+                                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                        <div style={{ width: 28, height: 28, borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
+                                          {(item.customer_email || 'C').charAt(0).toUpperCase()}
+                                        </div>
+                                        <div>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                            <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                                              {item.customer_email ? item.customer_email.split('@')[0] : 'Customer'}
+                                            </span>
+                                            <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: '#dbeafe', color: '#1e40af', border: '1px solid #bfdbfe', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                              Customer
+                                            </span>
+                                          </div>
+                                          {item.customer_email && (
+                                            <div style={{ fontSize: 11, color: '#64748b' }}>{item.customer_email}</div>
+                                          )}
+                                        </div>
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                        <span style={{ fontSize: 10, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                                          Inbound Query
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => setHistoryOpen(v => !v)}
+                                          style={{
+                                            height: 24, padding: '0 8px', borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: 'pointer',
+                                            border: '1px solid #cbd5e1', background: historyOpen ? '#0f172a' : '#FFFFFF', color: historyOpen ? '#FFFFFF' : '#475569',
+                                            display: 'inline-flex', alignItems: 'center', gap: 4,
+                                          }}
+                                        >
+                                          {historyOpen ? 'Hide History' : 'History'}
+                                        </button>
+                                      </div>
+                                    </div>
+
+                                    {item.subject_line && (
+                                      <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', background: '#FFFFFF', padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                                        <span style={{ color: '#94a3b8', fontWeight: 400 }}>Subject: </span>
+                                        {item.subject_line}
+                                      </div>
+                                    )}
+
                                     {historyOpen && (
                                       <EmailHistoryPanel
                                         customerEmail={item.customer_email}
@@ -671,11 +689,12 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                       />
                                     )}
 
-                                    <CustomerEmailThreadCard
-                                      customerMessage={item.customer_message}
-                                      subjectLine={item.subject_line}
-                                      customerEmail={item.customer_email}
-                                    />
+                                    <div style={{ background: '#FFFFFF', padding: '12px 14px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                      <EmailMessageView
+                                        content={item.customer_message}
+                                        fallback="No inbound customer email text recorded."
+                                      />
+                                    </div>
                                   </div>
 
                                   {/* Internal Working Notes (highlighted amber, matching chat style) */}
@@ -683,31 +702,98 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                     <InternalNotesBlock notes={item.internal_notes} />
                                   )}
 
-                                  {/* Agent Reply */}
-                                  <div>
-                                    <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2)', marginBottom: 6 }}>
-                                      My Outbound Reply
-                                    </div>
-                                    <div
-                                      style={{
-                                        background: '#FFFFFF',
-                                        border: '1px solid var(--qa-border)',
-                                        borderRadius: 8,
-                                        padding: '14px 16px',
-                                        maxHeight: 420,
-                                        overflowY: 'auto',
-                                      }}
-                                    >
-                                      <EmailMessageView
-                                        content={item.agent_reply_text}
-                                        fallback="No text reply content recorded."
-                                      />
-                                    </div>
-                                  </div>
+                                  {/* Active Reply / My Outbound Reply (neatly formatted matching PCG) */}
+                                  {(() => {
+                                    const activeJourney = item.latest_three_replies?.find(
+                                      (r) => r.id === (selectedJourneyReplyId || item.message_id)
+                                    );
+                                    const isViewingEvaluated = !activeJourney || activeJourney.id === item.message_id || activeJourney.isEvaluatedReply;
+                                    const replyAuthor = activeJourney?.authorName || item.agent_name || agentName;
+                                    const replyRole = activeJourney?.authorRole || 'agent';
+                                    const replyTime = activeJourney?.sentAt || item.sent_at;
+                                    const replyContent = activeJourney?.content || item.agent_reply_text;
+                                    const replyAtts = activeJourney?.attachments || [];
+                                    return (
+                                      <div
+                                        style={{
+                                          background: '#FFFFFF',
+                                          border: isViewingEvaluated ? '1px solid #86efac' : '1px solid var(--qa-border)',
+                                          borderRadius: 12,
+                                          padding: '14px 16px',
+                                        }}
+                                      >
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #f1f5f9', paddingBottom: 10, marginBottom: 12 }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                            <div style={{
+                                              width: 28, height: 28, borderRadius: 999,
+                                              background: replyRole === 'customer' ? '#f1f5f9' : '#d1fae5',
+                                              color: replyRole === 'customer' ? '#334155' : '#065f46',
+                                              border: replyRole === 'customer' ? '1px solid #cbd5e1' : '1px solid #a7f3d0',
+                                              display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                              fontSize: 12, fontWeight: 700,
+                                            }}>
+                                              {replyAuthor.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div>
+                                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                                <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{replyAuthor}</span>
+                                                <span style={{
+                                                  fontSize: 10, fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: 4,
+                                                  background: replyRole === 'customer' ? '#f1f5f9' : replyRole === 'ai' ? '#ede9fe' : '#d1fae5',
+                                                  color: replyRole === 'customer' ? '#475569' : replyRole === 'ai' ? '#5b21b6' : '#065f46',
+                                                  border: replyRole === 'customer' ? '1px solid #e2e8f0' : replyRole === 'ai' ? '1px solid #ddd6fe' : '1px solid #a7f3d0',
+                                                }}>
+                                                  {replyRole === 'customer' ? 'Customer' : replyRole === 'ai' ? 'AI' : 'IR'}
+                                                </span>
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                                            {new Date(replyTime).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                          </span>
+                                        </div>
+
+                                        <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+                                          <EmailMessageView
+                                            content={replyContent}
+                                            fallback="No text reply content recorded."
+                                          />
+                                        </div>
+
+                                        {replyAtts.length > 0 && (
+                                          <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                            {replyAtts.map((att, aIdx) => (
+                                              <a
+                                                key={aIdx}
+                                                href={att.url || '#'}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                style={{
+                                                  fontSize: 11, fontWeight: 500, padding: '3px 8px', borderRadius: 5,
+                                                  background: '#f8fafc', border: '1px solid #e2e8f0', color: '#334155', textDecoration: 'none',
+                                                }}
+                                              >
+                                                📎 {att.filename}
+                                              </a>
+                                            ))}
+                                          </div>
+                                        )}
+
+                                        {isViewingEvaluated && score !== null && (
+                                          <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: '#166534' }}>
+                                            <span style={{ fontWeight: 500 }}>
+                                              ✓ Quality evaluation applied to this reply with full preceding thread context.
+                                            </span>
+                                            <span style={{ fontWeight: 700 }}>IQS Score: {Math.round(Number(score))}%</span>
+                                          </div>
+                                        )}
+                                      </div>
+                                    );
+                                  })()}
                                 </div>
 
-                                {/* Dispute Section at bottom */}
-                                {(!isDisputed || activeTab !== 'evaluated' || disputeSuccessMsg || disputeError) && (
+                                {/* Dispute Section at bottom (shown when composing or viewing a dispute) */}
+                                {(isDisputed || disputingId === item.message_id || disputeSuccessMsg || disputeError) && (
                                   <div
                                     style={{
                                       padding: '14px 16px',
@@ -954,144 +1040,155 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                           </button>
                                         </div>
                                       </div>
-                                    ) : (
-                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                                        <div>
-                                          <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
-                                            Dispute this Score
-                                          </div>
-                                          <div style={{ fontSize: 12, color: 'var(--qa-text-2)' }}>
-                                            Challenge specific parameter grades and submit to Team Lead for review.
-                                          </div>
-                                        </div>
-                                        <button
-                                          type="button"
-                                          onClick={() => startDispute(item)}
-                                          style={{
-                                            height: 34,
-                                            padding: '0 16px',
-                                            border: '1px solid var(--qa-border)',
-                                            borderRadius: 6,
-                                            background: '#FFFFFF',
-                                            color: 'var(--qa-text)',
-                                            fontSize: 12,
-                                            fontWeight: 600,
-                                            cursor: 'pointer',
-                                            fontFamily: SANS,
-                                          }}
-                                        >
-                                          Raise Dispute
-                                        </button>
-                                      </div>
-                                    )}
+                                    ) : null}
                                   </div>
                                 )}
                               </div>
-                              {/* ── Left Pane: Score Ring, Parameters, & QA Notes ── */}
+                              {/* ── Right Pane: PCG-Style Card Stack (Overall Summary, Score Ring, Collapsible Parameters) ── */}
                               <div
                                 style={{
                                   width: '42.6%',
                                   minWidth: 360,
                                   flexShrink: 0,
-                                  borderLeft: '1px solid var(--qa-border)',
+                                  borderLeft: '1px solid #e2e8f0',
+                                  background: '#f8fafc',
+                                  padding: 16,
                                   display: 'flex',
                                   flexDirection: 'column',
+                                  gap: 14,
+                                  overflowY: 'auto',
                                 }}
                               >
-                                {/* Header */}
-                                <div style={{ padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                                {/* QUALITY SCORE CARD */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                                     <ScoreRing score={score} />
                                     <div>
-                                      <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>
-                                        {item.agent_name || agentName}
-                                      </div>
-                                      <div style={{ fontSize: 12, color: 'var(--qa-text-3)', marginTop: 4 }}>
-                                        <span style={{ fontFamily: MONO }}>{item.ticket_id}</span>
-                                        {' · '}
-                                        {new Date(item.sent_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                                      <div style={{ fontSize: 11.5, color: '#64748b' }}>Quality Score</div>
+                                      <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
+                                        {score !== null ? `${Math.round(Number(score))}%` : '—'}
                                       </div>
                                       {isOverridden && (
-                                        <div style={{ fontSize: 11, color: '#6b21a8', fontWeight: 600, marginTop: 4 }}>
+                                        <div style={{ fontSize: 11, color: '#6b21a8', fontWeight: 600 }}>
                                           Adjusted from {Math.round(Number(item.quality_score))}%
                                         </div>
                                       )}
                                     </div>
                                   </div>
-                                </div>
-
-                                {/* Section Header */}
-                                <div
-                                  style={{
-                                    padding: '10px 16px',
-                                    borderBottom: '1px solid var(--qa-border)',
-                                    background: 'var(--qa-gray-50)',
-                                    fontSize: 12,
-                                    fontWeight: 600,
-                                    textTransform: 'uppercase',
-                                    letterSpacing: '0.08em',
-                                    color: 'var(--qa-text-2, var(--qa-text-2))',
-                                    display: 'flex',
-                                    justifyContent: 'space-between',
-                                    alignItems: 'center',
-                                  }}
-                                >
-                                  <span>Parameter Scores ({emailParams.length})</span>
-                                  <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--qa-text-3)' }}>IQS Breakdown</span>
-                                </div>
-
-                                {/* Parameters List */}
-                                <div style={{ flex: 1, overflowY: 'auto' }}>
-                                  {emailParams.map((def, pIdx) => {
-                                    const val = [def.key, ...(def.aliases ?? [])].map(k => item.parameter_scores?.[k]).find(v => v !== undefined);
-                                    const isChallenged = item.challenged_params?.some(cp => cp.param === def.key);
-                                    const isPicked = disputingId === item.message_id && selectedParams.has(def.key);
-
-                                    return (
-                                      <div
-                                        key={def.key}
-                                        onClick={disputingId === item.message_id ? () => toggleParamPick(def.key) : undefined}
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                    {!isDisputed && activeTab === 'evaluated' && disputingId !== item.message_id && (
+                                      <button
+                                        type="button"
+                                        onClick={() => startDispute(item)}
                                         style={{
-                                          cursor: disputingId === item.message_id ? 'pointer' : 'default',
-                                          background: isPicked ? 'var(--qa-fill-light, var(--qa-gray-50))' : 'transparent',
-                                          boxShadow: isPicked ? 'inset 3px 0 0 var(--qa-gray-700, #111111)' : 'none',
-                                          transition: 'background 0.1s',
+                                          height: 32,
+                                          padding: '0 12px',
+                                          border: '1px solid #cbd5e1',
+                                          borderRadius: 6,
+                                          background: '#FFFFFF',
+                                          color: '#0f172a',
+                                          fontSize: 12,
+                                          fontWeight: 600,
+                                          cursor: 'pointer',
+                                          fontFamily: SANS,
                                         }}
                                       >
-                                        <div style={{ display: 'flex', alignItems: 'center', padding: '6px 16px 0', gap: 6 }}>
-                                          {disputingId === item.message_id && (
-                                            <input
-                                              type="checkbox"
-                                              checked={isPicked}
-                                              onChange={() => toggleParamPick(def.key)}
-                                              onClick={e => e.stopPropagation()}
-                                              style={{ cursor: 'pointer', width: 15, height: 15, accentColor: '#111111' }}
-                                            />
-                                          )}
-                                          {isChallenged && (
-                                            <span style={{
-                                              height: 18, padding: '0 7px', borderRadius: 999,
-                                              background: 'var(--qa-gray-700, #2D2D31)', color: '#fff',
-                                              fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em',
-                                              display: 'inline-flex', alignItems: 'center',
-                                            }}>
-                                              Disputed
-                                            </span>
+                                        Raise Dispute
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* 3. COLLAPSIBLE EMAIL QUALITY PARAMETERS (PCG ACCORDION) */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
+                                      Email Quality Parameters ({emailParams.length})
+                                    </span>
+                                    <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>100% Total Weight</span>
+                                  </div>
+
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {emailParams.map((def) => {
+                                      const val = [def.key, ...(def.aliases ?? [])].map(k => item.parameter_scores?.[k]).find(v => v !== undefined);
+                                      const reason = (item.parameter_scores as any)?.__reasoning?.[def.key];
+                                      const isChallenged = item.challenged_params?.some(cp => cp.param === def.key);
+                                      const isPicked = disputingId === item.message_id && selectedParams.has(def.key);
+                                      const norm = String(val ?? '').toLowerCase();
+                                      const defaultExpanded = norm === 'no' || norm === 'half' || norm === 'partial';
+                                      const isExpanded = expandedParams[def.key] ?? defaultExpanded;
+                                      const w = def.defaultWeight;
+                                      const badge = norm === 'yes'
+                                        ? { label: `YES (${w}/${w})`, bg: '#dcfce7', color: '#166534', border: '#bbf7d0' }
+                                        : norm === 'half' || norm === 'partial'
+                                          ? { label: `HALF (${w / 2}/${w})`, bg: '#fef3c7', color: '#92400e', border: '#fde68a' }
+                                          : norm === 'no'
+                                            ? { label: `NO (0/${w})`, bg: '#ffe4e6', color: '#9f1239', border: '#fecdd3' }
+                                            : { label: 'NA', bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' };
+
+                                      return (
+                                        <div
+                                          key={def.key}
+                                          style={{
+                                            border: isPicked ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                                            borderRadius: 8,
+                                            overflow: 'hidden',
+                                            background: '#FFFFFF',
+                                          }}
+                                        >
+                                          <div
+                                            onClick={() => toggleParam(def.key, defaultExpanded)}
+                                            style={{
+                                              padding: '8px 12px',
+                                              background: '#f8fafc',
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'space-between',
+                                              gap: 8,
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                              {disputingId === item.message_id && (
+                                                <input
+                                                  type="checkbox"
+                                                  checked={isPicked}
+                                                  onChange={() => toggleParamPick(def.key)}
+                                                  onClick={e => e.stopPropagation()}
+                                                  style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#111111' }}
+                                                />
+                                              )}
+                                              <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {def.name}
+                                              </span>
+                                              <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>({w}%)</span>
+                                              {isChallenged && (
+                                                <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 999, background: '#2D2D31', color: '#fff', textTransform: 'uppercase' }}>
+                                                  Disputed
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                              <span style={{
+                                                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 5,
+                                                background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`,
+                                              }}>
+                                                {badge.label}
+                                              </span>
+                                              <span style={{ fontSize: 10, color: '#64748b' }}>{isExpanded ? '▲' : '▼'}</span>
+                                            </div>
+                                          </div>
+                                          {isExpanded && reason && (
+                                            <div style={{ padding: '10px 12px', fontSize: 12, lineHeight: 1.5, color: '#334155', borderTop: '1px solid #e2e8f0', background: '#FFFFFF' }}>
+                                              <strong style={{ color: '#0f172a' }}>Reasoning: </strong>{reason}
+                                            </div>
                                           )}
                                         </div>
-                                        <ParamScoreRow
-                                          name={def.name}
-                                          description={def.description}
-                                          value={val}
-                                          allowNA={def.allowNA}
-                                          weight={def.defaultWeight}
-                                          reason={(item.parameter_scores as any)?.__reasoning?.[def.key]}
-                                          last={pIdx === emailParams.length - 1}
-                                        />
-                                      </div>
-                                    );
-                                  })}
+                                      );
+                                    })}
+                                  </div>
                                 </div>
+                              </div>
                               </div>
 
                             </div>

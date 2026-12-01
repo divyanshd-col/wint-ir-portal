@@ -55,6 +55,14 @@ export async function GET(req: NextRequest) {
             continue;
           }
         }
+        // Forward-only 48h fallback for true standalone calls (with a known agent_id)
+        const calledMs = call.called_at ? new Date(call.called_at).getTime() : 0;
+        const forwardCutoffMs = new Date('2026-12-01T19:00:00Z').getTime();
+        if (call.agent_id && calledMs >= forwardCutoffMs && Date.now() - calledMs >= 48 * 60 * 60 * 1000) {
+          await runCallPipeline(call.id);
+          strandedResults.push({ callId: call.id, action: 'standalone_scored_48h' });
+          continue;
+        }
         strandedResults.push({ callId: call.id, action: 'still_pending_link' });
       } else {
         await runCallPipeline(call.id);

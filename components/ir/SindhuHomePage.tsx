@@ -135,26 +135,7 @@ const NOTE_CATEGORIES: NoteCategoryDef[] = [
   },
 ];
 
-const DEFAULT_NOTES: NoteItem[] = [
-  {
-    id: 'n_qa_1',
-    text: 'Complete pending chat evaluations for Taxation and Bond Purchase queues.',
-    category: 'Evaluation Follow-up',
-    timestamp: 'Today, 10:00 AM',
-  },
-  {
-    id: 'n_qa_2',
-    text: 'Review escalated call disputes forwarded by TL team.',
-    category: 'Dispute Audit',
-    timestamp: 'Today, 11:30 AM',
-  },
-  {
-    id: 'n_qa_3',
-    text: 'Audit AI hallucination markers for weekly calibration sync.',
-    category: 'General',
-    timestamp: 'Yesterday, 04:30 PM',
-  },
-];
+const DEFAULT_NOTES: NoteItem[] = [];
 
 interface HolidayItem {
   id: string;
@@ -395,7 +376,14 @@ export default function SindhuHomePage({ qaName = 'Sindhu' }: Props) {
       const savedNotes = localStorage.getItem('wint_sindhu_notes');
       if (savedNotes) {
         const parsed = JSON.parse(savedNotes);
-        if (Array.isArray(parsed) && parsed.length > 0) setNotes(parsed);
+        if (Array.isArray(parsed)) {
+          const sampleIds = new Set(['n_qa_1', 'n_qa_2', 'n_qa_3']);
+          const cleaned = parsed.filter((n: any) => !sampleIds.has(n?.id));
+          setNotes(cleaned);
+          if (cleaned.length !== parsed.length) {
+            localStorage.setItem('wint_sindhu_notes', JSON.stringify(cleaned));
+          }
+        }
       }
     } catch {
       // ignore

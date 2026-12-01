@@ -511,6 +511,7 @@ export default function EmailEvaluationPage({
   const [overrideGates, setOverrideGates] = useState<Record<string, Record<string, GateParamState>>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
   const [submittingAction, setSubmittingAction] = useState(false);
 
   const normalizeToggleValue = (val: any): ParameterScoreValue => {
@@ -1391,48 +1392,108 @@ export default function EmailEvaluationPage({
                                 )}
 
 
-                                {/* 1. Customer Core Query (Separate, prominent, well-spaced) */}
-                                <CustomerCoreQueryCard
-                                  threadSummary={item.thread_summary}
-                                  customerMessage={item.customer_message}
-                                  subjectLine={item.subject_line}
-                                  customerEmail={item.customer_email}
-                                  parameterScores={item.parameter_scores}
-                                />
-
-
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                                      Customer Inbound Email Thread
+                                {/* 1. Customer Core Query (Collapsed/hidden by default, toggle to open) */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 10, padding: coreQueryOpen[item.message_id] ? '10px 14px 14px' : '9px 14px' }}>
+                                  <div
+                                    onClick={() => setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }))}
+                                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', marginBottom: coreQueryOpen[item.message_id] ? 10 : 0 }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
+                                        Customer Core Query
+                                      </span>
+                                      <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 4, background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' }}>
+                                        AI Synthesized
+                                      </span>
                                     </div>
-                                  <CustomerEmailThreadCard
-                                    customerMessage={item.customer_message}
-                                    subjectLine={item.subject_line}
-                                    customerEmail={item.customer_email}
-                                  />
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }));
+                                      }}
+                                      style={{ fontSize: 11, fontWeight: 600, color: '#334155', padding: '2px 8px', borderRadius: 5, border: '1px solid #e2e8f0', background: '#FFFFFF', cursor: 'pointer' }}
+                                    >
+                                      {coreQueryOpen[item.message_id] ? 'Hide ▲' : 'View ▼'}
+                                    </button>
+                                  </div>
+                                  {coreQueryOpen[item.message_id] && (
+                                    <CustomerCoreQueryCard
+                                      threadSummary={item.thread_summary}
+                                      customerMessage={item.customer_message}
+                                      subjectLine={item.subject_line}
+                                      customerEmail={item.customer_email}
+                                      parameterScores={item.parameter_scores}
+                                      showHeader={false}
+                                    />
+                                  )}
+                                </div>
 
+                                {/* 2. Inbound Customer Query Card (PCG style) */}
+                                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
+                                        {(item.customer_email || 'C').charAt(0).toUpperCase()}
+                                      </div>
+                                      <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                          <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                                            {item.customer_email ? item.customer_email.split('@')[0] : 'Customer'}
+                                          </span>
+                                          <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: '#dbeafe', color: '#1e40af', border: '1px solid #bfdbfe', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                            Customer
+                                          </span>
+                                        </div>
+                                        {item.customer_email && (
+                                          <div style={{ fontSize: 11, color: '#64748b' }}>{item.customer_email}</div>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <span style={{ fontSize: 10, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                                      Inbound Query
+                                    </span>
                                   </div>
 
-                                {/* Internal Working Notes (highlighted amber, matching chat style) */}
+                                  {item.subject_line && (
+                                    <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', background: '#FFFFFF', padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                                      <span style={{ color: '#94a3b8', fontWeight: 400 }}>Subject: </span>
+                                      {item.subject_line}
+                                    </div>
+                                  )}
+
+                                  <div style={{ background: '#FFFFFF', padding: '12px 14px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                    <EmailMessageView
+                                      content={item.customer_message}
+                                      fallback="No inbound customer email text recorded."
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* Internal Working Notes (kept in CX format) */}
                                 {item.internal_notes && item.internal_notes.length > 0 && (
                                   <InternalNotesBlock notes={item.internal_notes} />
                                 )}
 
-                                <div>
-                                  <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
-                                    Agent Outbound Reply ({item.agent_name || 'Agent'})
+                                {/* 3. Agent Outbound Reply Card (PCG style) */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #86efac', borderRadius: 12, padding: '14px 16px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #f1f5f9', paddingBottom: 10, marginBottom: 12 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
+                                        {(item.agent_name || 'A').charAt(0).toUpperCase()}
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{item.agent_name || 'Agent'}</span>
+                                        <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: 4, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0' }}>
+                                          IR
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                                      {new Date(item.sent_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                    </span>
                                   </div>
-                                  <div style={{
-                                    background: 'var(--qa-card)',
-                                    border: '1px solid var(--qa-border)',
-                                    borderRadius: 8,
-                                    padding: '14px 16px',
-                                    fontSize: 13,
-                                    lineHeight: '1.6',
-                                    color: 'var(--qa-text)',
-                                    maxHeight: 420,
-                                    overflowY: 'auto',
-                                  }}>
+                                  <div style={{ fontSize: 13, lineHeight: '1.6', color: 'var(--qa-text)', maxHeight: 420, overflowY: 'auto' }}>
                                     <EmailMessageView
                                       content={item.agent_reply_text}
                                       fallback="No message content available."
