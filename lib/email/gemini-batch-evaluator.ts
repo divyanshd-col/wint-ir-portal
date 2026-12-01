@@ -15,10 +15,176 @@ import { GoogleGenAI } from '@google/genai';
 import { query } from '@/lib/cx/db';
 import { readConfig } from '@/lib/config';
 import { getKbContextForScoring } from '../scoring/engine';
-import { buildEmailEvaluationPrompt, calculateEmailIQS, emailWeightMap, resolveEmailParameters, ThreadSummary } from './context-builder';
+import { buildEmailEvaluationPrompt, calculateEmailIQS, emailWeightMap, resolveEmailParameters, stripQuotedEmailChain, ThreadSummary } from './context-builder';
 import { sendEmailComplianceSlackAlert } from './compliance-alert';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
+
+interface CxAttachment {
+  filename: string;
+  contentType: string;
+  url?: string;
+  inline?: boolean;
+  source: 'customer' | 'agent';
+}
+
+/**
+ * Builds the full ordered preceding thread (customer emails, agent replies,
+ * AI replies, internal notes) and extracts attachments + latest customer message.
+ */
+async function buildCxThreadContext(opts: {
+  ticketId: string;
+  chatId?: string | null;
+  messageId: string;
+  sentAt: Date | string;
+  subjectLine?: string | null;
+  existingCustomerMessage?: string | null;
+}): Promise<{
+  historyCount: number;
+  rawHistory: string;
+  latestCustomerMessage: string;
+  attachments: CxAttachment[];
+}> {
+  const ids = Array.from(new Set([opts.chatId, opts.ticketId].filter(Boolean).map(String)));
+  const sentIso = new Date(opts.sentAt).toISOString();
+
+  const events = ids.length > 0
+    ? await query<any>(
+        `SELECT event_type, received_at, payload
+         FROM robylon_webhook_payloads
+         WHERE source = 'email'
+           AND chat_id = ANY($1::text[])
+           AND event_type IN ('TICKET_CREATED', 'NEW_MESSAGE', 'REPLY_SENT', 'INTERNAL_NOTE_ADDED')
+           AND COALESCE((payload->'data'->'message'->>'created_at')::timestamptz, received_at) <= ($2::timestamptz + INTERVAL '5 seconds')
+         ORDER BY COALESCE((payload->'data'->'message'->>'created_at')::timestamptz, received_at) ASC`,
+        [ids, sentIso]
+      ).catch(() => [])
+    : [];
+
+  const turns: string[] = [];
+  const attachments: CxAttachment[] = [];
+  const seenAttUrls = new Set<string>();
+  let latestCustFromEvents = '';
+
+  for (const ev of events) {
+    const p = ev.payload || {};
+    const msg = p.data?.message || {};
+    const evMsgId = String(msg.message_id || p.data?.message_id || p.message_id || p.event_id || '');
+    const isCurrentReply = ev.event_type === 'REPLY_SENT' && evMsgId && evMsgId === String(opts.messageId);
+
+    const rawBody = String(msg.content || p.data?.content || p.content || '');
+    const cleanBody = stripQuotedEmailChain(rawBody);
+    const ts = msg.created_at || p.created_at || ev.received_at;
+    const tsStr = ts ? new Date(ts).toISOString() : '';
+
+    let roleLabel = 'AGENT';
+    let sourceRole: 'customer' | 'agent' = 'agent';
+    if (ev.event_type === 'INTERNAL_NOTE_ADDED') {
+      roleLabel = 'INTERNAL NOTE (context only)';
+    } else if (ev.event_type === 'NEW_MESSAGE' || ev.event_type === 'TICKET_CREATED') {
+      roleLabel = 'CUSTOMER';
+      sourceRole = 'customer';
+      if (cleanBody) latestCustFromEvents = cleanBody;
+    } else if (ev.event_type === 'REPLY_SENT') {
+      const handledBy = String(p.handled_by || msg.author_type || '').toUpperCase();
+      roleLabel = handledBy === 'AI' ? 'AI BOT' : 'AGENT';
+    }
+
+    const rawAtts = Array.isArray(msg.attachments)
+      ? msg.attachments
+      : (Array.isArray(p.data?.attachments) ? p.data.attachments : []);
+    for (const a of rawAtts) {
+      if (!a || !a.filename) continue;
+      const key = String(a.url || `${a.filename}:${sourceRole}`);
+      if (seenAttUrls.has(key)) continue;
+      seenAttUrls.add(key);
+      attachments.push({
+        filename: String(a.filename),
+        contentType: String(a.content_type || a.contentType || 'application/octet-stream'),
+        url: a.url ? String(a.url) : undefined,
+        inline: Boolean(a.inline),
+        source: sourceRole,
+      });
+    }
+
+    if (isCurrentReply || !cleanBody) continue;
+    const sender = String(msg.sender || msg.sender_name || p.human_agent_info?.name || (sourceRole === 'customer' ? 'Customer' : 'Agent')).trim();
+    turns.push(`[Turn ${turns.length + 1} - ${roleLabel} (${sender}) at ${tsStr}]:\n${cleanBody}`);
+  }
+
+  // Cap rawHistory at 18,000 chars keeping the most recent turns if a thread is very long
+  let rawHistory = turns.join('\n\n---\n\n');
+  if (rawHistory.length > 18000) {
+    rawHistory = `[...earlier turns truncated for length...]\n\n` + rawHistory.slice(-18000);
+  }
+
+  const existing = String(opts.existingCustomerMessage || '').trim();
+  const subj = String(opts.subjectLine || '').trim();
+  const latestCustomerMessage =
+    (existing && existing !== subj ? existing : '') ||
+    latestCustFromEvents ||
+    subj ||
+    'Customer inquiry';
+
+  return {
+    historyCount: turns.length,
+    rawHistory,
+    latestCustomerMessage,
+    attachments,
+  };
+}
+
+/** Downloads up to 4 PDF/image attachments (<= 4MB each) as Gemini inlineData parts. */
+async function fetchMultimodalAttachments(attachments: CxAttachment[]): Promise<any[]> {
+  const candidates = attachments
+    .filter((a) => a.url && /^(image\/(png|jpeg|jpg|webp|gif)|application\/pdf)$/i.test(a.contentType))
+    .slice(-4);
+
+  const parts: any[] = [];
+  for (const att of candidates) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch(att.url!, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength === 0 || buf.byteLength > 4 * 1024 * 1024) continue;
+      parts.push({ text: `[Attachment: ${att.filename} (${att.contentType}) from ${att.source}]` });
+      parts.push({ inlineData: { mimeType: att.contentType, data: buf.toString('base64') } });
+    } catch {
+      // Best-effort attachment fetch
+    }
+  }
+  return parts;
+}
+
+/** Persists the 4-part thread_summary and ticket_summary onto email_conversations. */
+async function persistCxThreadSummary(ticketId: string, parsed: any): Promise<void> {
+  if (!ticketId) return;
+  const ts = parsed?.thread_summary && typeof parsed.thread_summary === 'object' ? parsed.thread_summary : {};
+  const coreQuery = String(ts.core_query || parsed?.core_query || parsed?.customer_query_summary || '').trim();
+  const actionsTaken = String(ts.actions_taken || '').trim();
+  const pendingAction = String(ts.pending_action || '').trim();
+  const commitmentsSet = String(ts.commitments_set || '').trim();
+  const ticketSummary = String(parsed?.ticket_summary || parsed?.summary || '').trim();
+
+  if (!coreQuery && !ticketSummary) return;
+
+  await query(
+    `UPDATE email_conversations
+     SET thread_summary = jsonb_build_object(
+       'core_query', COALESCE(NULLIF($1::text, ''), thread_summary->>'core_query', ''),
+       'actions_taken', COALESCE(NULLIF($2::text, ''), thread_summary->>'actions_taken', ''),
+       'pending_action', COALESCE(NULLIF($3::text, ''), thread_summary->>'pending_action', ''),
+       'commitments_set', COALESCE(NULLIF($4::text, ''), thread_summary->>'commitments_set', ''),
+       'ticket_summary', COALESCE(NULLIF($5::text, ''), thread_summary->>'ticket_summary', '')
+     ),
+     updated_at = NOW()
+     WHERE id = $6`,
+    [coreQuery, actionsTaken, pendingAction, commitmentsSet, ticketSummary, ticketId]
+  ).catch(err => console.warn(`[gemini-batch] Failed to update thread_summary for ticket ${ticketId}:`, err.message));
+}
 
 /** What an admin edited in Settings (Scoring Rubric + Prompts): the seven parameters and the two instruction blocks. */
 async function loadEmailParameters() {
@@ -77,7 +243,7 @@ export async function submitPendingEmailBatchJob(options?: {
   let sql = `
     SELECT e.id, e.ticket_id, e.message_id, e.agent_id, e.agent_name, e.sent_at,
            e.customer_message, e.agent_reply_text,
-           c.subject_line, c.thread_summary, c.merged_into_ticket_id, c.status as ticket_status
+           c.chat_id, c.subject_line, c.thread_summary, c.merged_into_ticket_id, c.status as ticket_status
     FROM email_reply_evaluations e
     JOIN email_conversations c ON e.ticket_id = c.id
     WHERE e.evaluation_status = 'Pending'
@@ -127,20 +293,15 @@ export async function submitPendingEmailBatchJob(options?: {
   }
 
   for (const row of pendingRows) {
-    // 1. Fetch prior replies count & text for this ticket to satisfy <= 3 vs > 3 rule
-    const ticketHistory = priorRepliesByTicket.get(row.ticket_id) || [];
-    const priorReplies = ticketHistory.filter((p: any) => new Date(p.sent_at) < new Date(row.sent_at));
-
-    const historyCount = priorReplies ? priorReplies.length : 0;
-    let rawHistory = '';
-    if (historyCount <= 3 && priorReplies?.length) {
-      rawHistory = priorReplies
-        .map(
-          (p: any, idx: number) =>
-            `[Message #${idx + 1} by ${p.agent_name || 'Agent'} at ${p.sent_at}]:\n${p.agent_reply_text || ''}`
-        )
-        .join('\n\n');
-    }
+    // 1. Build full ordered thread history, attachments, and latest customer message
+    const ctx = await buildCxThreadContext({
+      ticketId: row.ticket_id,
+      chatId: row.chat_id,
+      messageId: row.message_id,
+      sentAt: row.sent_at,
+      subjectLine: row.subject_line,
+      existingCustomerMessage: row.customer_message,
+    });
 
     // 2. Fetch merged ticket context if any
     let mergedContext: string | null = null;
@@ -151,17 +312,18 @@ export async function submitPendingEmailBatchJob(options?: {
     const promptText = buildEmailEvaluationPrompt({
       parameters: email.parameters,
       promptText: email.promptText,
-      knowledgeBase: await emailKnowledgeBase(email.config, row.subject_line, row.customer_message),
+      knowledgeBase: await emailKnowledgeBase(email.config, row.subject_line, ctx.latestCustomerMessage),
       ticketId: row.ticket_id,
       messageId: row.message_id,
       agentName: row.agent_name || 'Agent',
       sentAt: new Date(row.sent_at).toISOString(),
-      customerMessage: row.customer_message || row.subject_line || 'Customer inquiry',
+      customerMessage: ctx.latestCustomerMessage,
       agentReplyText: row.agent_reply_text || '',
-      historyCount,
-      rawHistory,
+      historyCount: ctx.historyCount,
+      rawHistory: ctx.rawHistory,
       threadSummary: row.thread_summary as ThreadSummary | null,
       mergedTicketSummary: mergedContext,
+      attachments: ctx.attachments,
     });
 
     inlinedRequests.push({
@@ -351,21 +513,8 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
               ]
             );
 
-            // Persist synthesized core_query to email_conversations.thread_summary
-            if (coreQuery && ticketId) {
-              await query(
-                `UPDATE email_conversations
-                 SET thread_summary = jsonb_build_object(
-                   'core_query', $1::text,
-                   'actions_taken', COALESCE(thread_summary->>'actions_taken', ''),
-                   'pending_action', COALESCE(thread_summary->>'pending_action', ''),
-                   'commitments_set', COALESCE(thread_summary->>'commitments_set', '')
-                 ),
-                 updated_at = NOW()
-                 WHERE id = $2 AND (thread_summary IS NULL OR thread_summary->>'core_query' IS NULL OR thread_summary->>'core_query' = '')`,
-                [coreQuery, ticketId]
-              ).catch(err => console.warn(`[gemini-batch] Failed to update thread_summary for ticket ${ticketId}:`, err.message));
-            }
+            // Persist 4-part thread_summary and ticket_summary to email_conversations
+            await persistCxThreadSummary(ticketId, parsedResult);
 
             evaluatedRepliesCount++;
 
@@ -439,7 +588,7 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
   const email = await loadEmailParameters();
 
   const rows = await query(
-    `SELECT e.*, c.subject_line, c.thread_summary, c.merged_into_ticket_id, c.intent_l1
+    `SELECT e.*, c.chat_id, c.subject_line, c.thread_summary, c.merged_into_ticket_id, c.intent_l1
      FROM email_reply_evaluations e
      JOIN email_conversations c ON e.ticket_id = c.id
      WHERE e.message_id = $1`,
@@ -451,44 +600,38 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
   }
 
   const row = rows[0];
-  const priorReplies = await query(
-    `SELECT agent_name, agent_reply_text, sent_at
-     FROM email_reply_evaluations
-     WHERE ticket_id = $1 AND sent_at < $2
-     ORDER BY sent_at ASC`,
-    [row.ticket_id, row.sent_at]
-  );
-
-  const historyCount = priorReplies ? priorReplies.length : 0;
-  let rawHistory = '';
-  if (historyCount <= 3 && priorReplies?.length) {
-    rawHistory = priorReplies
-      .map(
-        (p: any, idx: number) =>
-          `[Message #${idx + 1} by ${p.agent_name || 'Agent'} at ${p.sent_at}]:\n${p.agent_reply_text || ''}`
-      )
-      .join('\n\n');
-  }
+  const ctx = await buildCxThreadContext({
+    ticketId: row.ticket_id,
+    chatId: row.chat_id,
+    messageId: row.message_id,
+    sentAt: row.sent_at,
+    subjectLine: row.subject_line,
+    existingCustomerMessage: row.customer_message,
+  });
 
   const promptText = buildEmailEvaluationPrompt({
     parameters: email.parameters,
     promptText: email.promptText,
-    knowledgeBase: await emailKnowledgeBase(email.config, row.subject_line, row.customer_message),
+    knowledgeBase: await emailKnowledgeBase(email.config, row.subject_line, ctx.latestCustomerMessage),
     ticketId: row.ticket_id,
     messageId: row.message_id,
     agentName: row.agent_name || 'Agent',
     sentAt: new Date(row.sent_at).toISOString(),
-    customerMessage: row.customer_message || row.subject_line || 'Customer inquiry',
+    customerMessage: ctx.latestCustomerMessage,
     agentReplyText: row.agent_reply_text || '',
-    historyCount,
-    rawHistory,
+    historyCount: ctx.historyCount,
+    rawHistory: ctx.rawHistory,
     threadSummary: row.thread_summary as ThreadSummary | null,
     mergedTicketSummary: row.merged_into_ticket_id ? `Merged into ${row.merged_into_ticket_id}` : null,
+    attachments: ctx.attachments,
   });
+
+  const attachmentParts = await fetchMultimodalAttachments(ctx.attachments);
+  const parts: any[] = [{ text: promptText }, ...attachmentParts];
 
   const response = await ai.models.generateContent({
     model,
-    contents: [{ role: 'user', parts: [{ text: promptText }] }],
+    contents: [{ role: 'user', parts }],
     config: EVAL_GENERATION,
   });
 
@@ -545,21 +688,8 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
     ]
   );
 
-  // Persist synthesized core_query to email_conversations.thread_summary
-  if (coreQuery && row.ticket_id) {
-    await query(
-      `UPDATE email_conversations
-       SET thread_summary = jsonb_build_object(
-         'core_query', $1::text,
-         'actions_taken', COALESCE(thread_summary->>'actions_taken', ''),
-         'pending_action', COALESCE(thread_summary->>'pending_action', ''),
-         'commitments_set', COALESCE(thread_summary->>'commitments_set', '')
-       ),
-       updated_at = NOW()
-       WHERE id = $2 AND (thread_summary IS NULL OR thread_summary->>'core_query' IS NULL OR thread_summary->>'core_query' = '')`,
-      [coreQuery, row.ticket_id]
-    ).catch(err => console.warn(`[gemini-batch] Failed to update thread_summary for ticket ${row.ticket_id}:`, err.message));
-  }
+  // Persist 4-part thread_summary and ticket_summary to email_conversations
+  await persistCxThreadSummary(row.ticket_id, parsed);
 
   if (!compliancePassed || complianceIssues.length > 0) {
     await sendEmailComplianceSlackAlert({

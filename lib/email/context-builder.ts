@@ -40,6 +40,8 @@ export interface ReplyEvaluationContextInput {
   promptText?: { intro?: string; compliance?: string };
   /** Knowledge-base excerpts relevant to this email (same retrieval as chat and call scoring). Empty or missing = none found. */
   knowledgeBase?: string;
+  /** Non-empty attachment metadata from customer inbound emails and the agent's outbound reply. */
+  attachments?: Array<{ filename: string; contentType?: string; inline?: boolean; source?: 'customer' | 'agent' }>;
 }
 
 export type ParameterScoreValue = 'yes' | 'half' | 'partial' | 'no' | 'na';
@@ -428,6 +430,43 @@ export function cleanEmailText(text: string): string {
     .trim();
 }
 
+/**
+ * Cleans HTML and strips quoted old email reply chains / boilerplate so the
+ * evaluator sees only the new content of each turn without duplicated history.
+ */
+export function stripQuotedEmailChain(text: string): string {
+  const cleaned = cleanEmailText(text);
+  if (!cleaned) return '';
+
+  const splitPatterns: RegExp[] = [
+    /\n\s*On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{1,2})[^\n]{0,160}wrote:\s*[\r\n]/i,
+    /\n\s*-{2,}\s*Original Message\s*-{2,}/i,
+    /\n\s*-{2,}\s*Forwarded message\s*-{2,}/i,
+    /\n\s*From:\s*[^\n]+\n\s*(?:Sent|Date):\s*[^\n]+/i,
+  ];
+
+  let cut = cleaned;
+  for (const re of splitPatterns) {
+    const match = cut.match(re);
+    if (match && match.index !== undefined && match.index > 0) {
+      cut = cut.slice(0, match.index);
+    }
+  }
+
+  // Drop trailing lines starting with '>' (inline quoted lines) and mobile signatures
+  const lines = cut.split('\n');
+  const kept: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('>')) continue;
+    if (/^Sent from my (iPhone|iPad|Android|Galaxy|Pixel)/i.test(trimmed)) continue;
+    kept.push(line);
+  }
+
+  const result = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return result || cleaned;
+}
+
 /** Built-in instruction text for the email evaluator; Settings → Prompts can replace either block. */
 export const DEFAULT_EMAIL_PROMPT_INTRO = `You are an expert Quality Assurance & Compliance Auditor at Wint Wealth, evaluating an outbound email reply sent by an agent to an investor.
 
@@ -500,38 +539,42 @@ export function buildEmailEvaluationPrompt(input: ReplyEvaluationContextInput): 
     mergedNote = `\n[NOTE: This ticket contains merged context from a prior merged ticket]:\n${summaryStr}\n`;
   }
 
-  // Conversation history: <= 3 previous emails vs > 3 previous emails
-  if (input.historyCount <= 3) {
-    contextBlock = `PREVIOUS CONVERSATION HISTORY (Full Transcript):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
-  } else {
-    const s = input.threadSummary;
-    const summaryHeader = (s?.core_query || s?.actions_taken || s?.pending_action || s?.commitments_set)
-      ? `PREVIOUS CONVERSATION SUMMARY (Longer Thread Context):
+  // Conversation history: always include full ordered thread when available, plus 4-part summary for > 3 turns
+  const s = input.threadSummary;
+  const summaryHeader = (input.historyCount > 3 && (s?.core_query || s?.actions_taken || s?.pending_action || s?.commitments_set))
+    ? `PREVIOUS CONVERSATION SUMMARY (Longer Thread Context):
 - Core Customer Query: ${s?.core_query || 'Customer query details on file'}
 - Actions Taken So Far: ${s?.actions_taken || 'Prior updates provided to customer'}
 - Current Pending Task & Owner: ${s?.pending_action || 'None specified'}
 - Commitments / Expectations Set: ${s?.commitments_set || 'Standard SLA'}\n\n`
-      : '';
-    contextBlock = `${summaryHeader}PREVIOUS CONVERSATION HISTORY (Full Transcript):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
-  }
+    : '';
+  contextBlock = `${summaryHeader}PREVIOUS CONVERSATION HISTORY (Full Ordered Thread):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
 
-  // What the evaluator may check facts against. Client account data and attachment contents are not supplied, and it is told so,
-  // so it notes those claims as unverified instead of guessing from its own knowledge.
+  const attachmentLines = (input.attachments || []).map((att, idx) => {
+    const owner = att.source === 'agent' ? 'Agent reply attachment' : 'Customer email attachment';
+    const inlineTag = att.inline ? ' (inline image)' : '';
+    return `${idx + 1}. [${owner}] ${att.filename} (${att.contentType || 'unknown type'})${inlineTag}`;
+  });
+  const attachmentsBlock = attachmentLines.length > 0
+    ? `\nATTACHMENTS IN THIS THREAD:\n${attachmentLines.join('\n')}\n(If PDF/image attachments are provided alongside this prompt, inspect them directly to verify what documents the customer sent or what the agent attached.)\n`
+    : '';
+
+  // What the evaluator may check facts against. Client account data is not supplied, and it is told to treat unverified account facts leniently.
   const kb = input.knowledgeBase?.trim();
   const referenceBlock = `${kb
     ? `KNOWLEDGE BASE (verify general rules, charges, timelines and steps stated in the reply against this; it may not cover every topic):\n${kb}`
     : 'KNOWLEDGE BASE: no relevant excerpt was found for this email.'}
 
-NOT PROVIDED: the client's account data and the contents of any attachment. Check client-specific facts only against the thread above. If a claim cannot be checked against the thread or the knowledge base, do not mark it wrong from your own knowledge; say in the reasoning that it is unverified.`;
+NOT PROVIDED: the client's live backend account/investment/order data. Check client-specific facts against the thread and any provided attachments. If a client-specific account number, holding, or date cannot be verified from the thread or attachments, treat it LENIENTLY — do NOT penalise or mark it wrong from your own knowledge; note in reasoning that it was treated leniently as unverified account data.`;
 
-  const cleanCustomerMsg = cleanEmailText(input.customerMessage || 'See context above.');
-  const cleanAgentReply = cleanEmailText(input.agentReplyText || '');
+  const cleanCustomerMsg = stripQuotedEmailChain(input.customerMessage || 'See context above.');
+  const cleanAgentReply = stripQuotedEmailChain(input.agentReplyText || '');
 
   return `${intro}
 
 ${mergedNote}
 ${contextBlock}
-
+${attachmentsBlock}
 ---
 CUSTOMER'S LATEST EMAIL:
 ${cleanCustomerMsg}

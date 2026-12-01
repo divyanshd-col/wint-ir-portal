@@ -136,32 +136,7 @@ const NOTE_CATEGORIES: NoteCategoryDef[] = [
   },
 ];
 
-const DEFAULT_NOTES: NoteItem[] = [
-  {
-    id: 'n_1',
-    text: 'Ticket #208196 - Investor callback requested regarding TDS certificate Form 16A download path.',
-    category: 'Follow-up',
-    timestamp: 'Today, 11:30 AM',
-  },
-  {
-    id: 'n_2',
-    text: 'Check PAN-Aadhaar mismatch manual verification status with operations for Rajesh Sharma.',
-    category: 'Customer Query',
-    timestamp: 'Today, 09:15 AM',
-  },
-  {
-    id: 'n_3',
-    text: 'Review disputed call #208862 feedback with Pooja TL.',
-    category: 'Follow-up',
-    timestamp: 'Yesterday, 04:45 PM',
-  },
-  {
-    id: 'n_4',
-    text: 'Review updated RBI guidelines on corporate bond settlements by end of day.',
-    category: 'General',
-    timestamp: 'Today, 08:30 AM',
-  },
-];
+const DEFAULT_NOTES: NoteItem[] = [];
 
 interface HolidayItem {
   id: string;
@@ -403,7 +378,14 @@ export default function DhanushHomePage({ agentName = 'Dhanush' }: Props) {
       const savedNotes = localStorage.getItem('wint_dhanush_notes');
       if (savedNotes) {
         const parsed = JSON.parse(savedNotes);
-        if (Array.isArray(parsed) && parsed.length > 0) setNotes(parsed);
+        if (Array.isArray(parsed)) {
+          const sampleIds = new Set(['n_1', 'n_2', 'n_3', 'n_4']);
+          const cleaned = parsed.filter((n: any) => !sampleIds.has(n?.id));
+          setNotes(cleaned);
+          if (cleaned.length !== parsed.length) {
+            localStorage.setItem('wint_dhanush_notes', JSON.stringify(cleaned));
+          }
+        }
       }
     } catch {
       // ignore
