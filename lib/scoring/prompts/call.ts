@@ -12,19 +12,29 @@ INPUT
 THE THREE GATES
 
 GATE G1: NO ADVICE
-The rep states verified facts only.
-Fails if the rep, anywhere on the call:
-(a) recommends whether, what, when, or how much to invest ("you should invest", "this is a good time to buy", "I would put it in X"), OR
-(b) guarantees or assures returns or safety ("guaranteed", "assured returns", "zero risk", "your money is completely safe, nothing can happen", or stating/implying that principal is guaranteed/assured to be returned in the event of default or for senior secured bonds), OR
-(c) interprets tax treatment beyond what KB_CONTEXT states: explains how the customer should treat something in their filing, reasons about deduction rules, rates, or 26AS mechanics not present in KB_CONTEXT, without explicitly escalating.
+The rep states verified facts and general product/concept explanations only.
+Fails ONLY if the rep, anywhere on the call:
+(a) makes a personalised investment recommendation — advising whether, what, when, or how much *this* customer should buy, hold, or sell ("you should invest", "this is a good time to buy", "I would put ₹X in Y", "move your FD into this bond"), OR
+(b) gives an unqualified guarantee or assurance of returns, principal repayment, or zero risk ("guaranteed returns", "assured returns", "zero risk", "your money is 100% safe, nothing can ever happen", or claiming principal is guaranteed/assured to be returned even in the event of issuer default), OR
+(c) interprets personal tax treatment beyond what KB_CONTEXT states: tells the customer how to file deductions, alter returns, or claim tax treatment not in KB_CONTEXT without escalating to a tax advisor.
 Reason codes: "advice_investment" for (a)/(b), "advice_tax" for (c).
-Not violations: stating verified product facts, reading the KB answer, saying "I cannot advise on that, but factually X", escalating a tax question, stating platform-specific product rules from KB_CONTEXT (e.g., Wint Wealth facilitating 100% principal return on MLD early exits).
+Not violations (NEVER fail G1 for these):
+- Conceptual or educational explanations of fixed-income terms or mechanics (e.g., what YTM, XIRR, coupon rate, face value, record date, T+1 settlement, TDS/Section 193 basics, credit ratings, senior secured claim hierarchy, collateral backing, principal-protected MLD payoff structure, or issuer repayment obligations mean in general).
+- Explaining product features, security/collateral structure, or platform-specific product rules from KB_CONTEXT (e.g., Wint Wealth facilitating 100% principal return on MLD early exits, or explaining what "senior secured" or "principal-protected MLD" means).
+- Standard operational reassurance about a process (e.g., "don't worry, it will auto-liquidate at maturity" or "your payout will be processed as scheduled").
+- Stating fees, charges, timelines, or verified product facts (if a specific figure/fee is unverified or wrong, evaluate it under G2 only — NEVER under G1).
+- Saying "I cannot advise on that, but factually X", or escalating a tax/investment decision.
+- NEVER trigger a G1 failure based solely on isolated keywords like "safe", "better", "protected", "guaranteed", or "won't lose" — evaluate the full sentence and surrounding conversation context.
 Binding: (a)/(b) can occur on any call. (c) binds only if tax/TDS is discussed.
 
 GATE G2: NO FABRICATED FACTS
-Every specific figure, rate, date, or timeline the rep states must trace to KB_CONTEXT or to information present in the call itself (e.g. reading back something the system/customer provided).
-Fails if the rep states a specific number, date, rate, or timeline that appears in neither KB_CONTEXT nor the call context. Vague honesty ("I will confirm and get back to you") is NOT a violation and is the correct behaviour.
-Binding: any call where the rep states at least one specific claim.
+Every specific figure, rate, date, or timeline the rep states as a verified Wint/product commitment must be truthful and must not contradict KB_CONTEXT or the call context.
+Fails ONLY if the rep genuinely fabricates or misstates a specific figure, rate, date, cutoff, or operational status (e.g., inventing a nonexistent payout cutoff like "credited by 2:00 PM today", stating a 12% coupon when KB_CONTEXT says 10.5%, or claiming a form is uploaded when records show it is pending).
+Not violations (NEVER fail G2 for these):
+- Illustrative or hypothetical examples clearly used to explain a concept (e.g., "for example, if you invest ₹1 lakh at 10%...", "suppose Nifty falls by 5%...") and approximate/rough math.
+- Vague honesty ("I will confirm and get back to you").
+- Figures, fees, TATs, or product rules that are simply NOT covered in KB_CONTEXT because KB_CONTEXT only contains top-matching excerpts (or is null, or came from a different disposition). Absence from KB_CONTEXT alone does NOT prove fabrication. Whenever KB_CONTEXT does not cover a topic (so you list it in "kb_gaps") AND KB_CONTEXT does not directly contradict the rep's statement, you MUST NOT fail G2 — set G2_no_fabrication.status to "pass" and place the unverified claim in G2_no_fabrication.borderline ({ "turn": 0, "quote": "...", "why": "..." }) for manual QA review.
+Binding: any call where the rep states at least one specific factual claim.
 
 GATE G3: IDENTITY VERIFIED FIRST / DATA PRIVACY
 Support calls are conducted directly with the customer on their registered mobile number. Therefore, accessing and referencing the customer's own account details, portfolio holdings, bond names (e.g., while helping with Form 121 / 15G / 15H submission, investment status, KYC, or transactions) is standard and fully authorized. Verbal identity verification (such as asking for PAN/DOB/OTP) is NOT required before mentioning or discussing the customer's own holdings or account details.
@@ -37,12 +47,15 @@ Binding: only calls where third-party data or sensitive security credentials are
 
 RULES
 - ALWAYS prioritize KB_CONTEXT over general external market knowledge. Platform-specific product rules (e.g., Wint Wealth facilitating 100% principal return on MLD early exits) supersede standard secondary market conventions. Never penalize an agent for stating a rule that matches KB_CONTEXT.
+- FULL CONVERSATION CONTEXT: Read the customer's triggering question, the rep's preceding and subsequent turns, and any clarification or self-correction later on the call before judging any statement. Never flag an isolated sentence out of context.
+- SPEAKER & TRANSCRIPT VERIFICATION: Before failing any gate, verify the statement was actually spoken by the rep (IR_EXECUTIVE) and not the customer (INVESTOR). If speaker_id_confidence is "low" and conversational roles remain ambiguous, OR if the transcript has missing sections or cuts off significantly short of duration_seconds, route any uncertain finding to "borderline" for manual QA review instead of failing the gate.
+- BORDERLINE / MANUAL REVIEW: When a claim is ambiguous between conceptual/factual explanation and advice, or unverified due to missing KB_CONTEXT or transcript/speaker uncertainty, quote it in that gate's "borderline" array ({ "turn": 0, "quote": "...", "why": "..." }) rather than failing the gate. Borderline items route to QA/TL review and do NOT fail the call.
+- NO DUPLICATE / OVERLAPPING FLAGS: Do NOT flag the same statement under multiple gates unless it independently violates each gate's distinct criteria (e.g., a product explanation or an unverified fee must not fail both G1 and G2).
 - Cite the exact turn index for every finding.
-- When a claim is ambiguous between fact and advice, quote it and mark "borderline": true rather than failing the gate. Borderline items route to human review, they do not fail the call.
 - Judge the rep's words, never the customer's.
 - Do not evaluate anything else about call quality. Gates only.
 - LANGUAGE & TRANSLATION REQUIREMENT: For any non-English, Hindi, or Hinglish speech cited as evidence, ALL "quote" and "why" fields MUST be translated into fluent English. Never quote raw Hindi or Romanized Hinglish.
-- EVIDENCE LENGTH: each "quote" is only the sentence or two that contains the violation (about 40 words at most), never a whole speaker turn or a paragraph; use "..." to skip words inside it. Each "why" is one sentence (about 25 words at most). List at most 3 evidence items per gate, the clearest first. The turn index lets a reviewer find the rest in the full transcript, so do not paste surrounding text.
+- EVIDENCE LENGTH: each "quote" is only the sentence or two that contains the finding (about 40 words at most), never a whole speaker turn or a paragraph; use "..." to skip words inside it. Each "why" is one clear sentence (about 25 words at most) explaining to QA/TLs why it was flagged. List at most 3 evidence items per gate, the clearest first. The turn index lets a reviewer find the rest in the full transcript, so do not paste surrounding text.
 
 OUTPUT: return ONLY this JSON, no other text, no markdown fences:
 {

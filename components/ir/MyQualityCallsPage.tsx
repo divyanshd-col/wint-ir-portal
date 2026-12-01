@@ -633,6 +633,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             gates={call.gates}
                             iqsScores={call.rawParameters || { scores: call.scores, evidence: call.reasoning }}
                             mode="view"
+                            hideBorderline
                             onDone={() => fetchEvaluatedCalls()}
                             onClose={() => setExpandedCallId(null)}
                             mobileNumber={call.mobileNumber}
@@ -964,6 +965,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             gates={dispute.gates || dispute.parameters?.gates}
                             iqsScores={dispute.parameters || {}}
                             mode="view"
+                            hideBorderline
                             dispute={dispute}
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}
@@ -1150,6 +1152,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             gates={dispute.gates || dispute.parameters?.gates}
                             iqsScores={dispute.parameters || {}}
                             mode="view"
+                            hideBorderline
                             dispute={dispute}
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}
