@@ -355,6 +355,7 @@ const COMPLIANCE_GATES_LIST = [
 interface GateParamState {
   status: 'pass' | 'fail' | 'not_applicable';
   reasoning: string;
+  hasBorderline?: boolean;
 }
 
 function extractGateReasoning(item: any): string {
@@ -420,19 +421,8 @@ function extractGateReasoning(item: any): string {
   return parts.filter(Boolean).join('\n');
 }
 
-function findChatBreachesForGate(params: any, gateKey: string): string {
-  if (!params || typeof params !== 'object') return '';
-  const rawBreaches: any[] = [
-    ...(Array.isArray(params.__breaches) ? params.__breaches : []),
-    ...(Array.isArray(params.breaches) ? params.breaches : []),
-    ...(Array.isArray(params.compliance?.breaches) ? params.compliance.breaches : []),
-    ...(Array.isArray(params.__compliance?.breaches) ? params.__compliance.breaches : []),
-    ...(Array.isArray(params.breach_mentions) ? params.breach_mentions : []),
-  ];
-
-  if (!rawBreaches.length) return '';
-
-  const matched = rawBreaches.filter(b => {
+function matchBreachListForGate(rawList: any[], gateKey: string): any[] {
+  return rawList.filter(b => {
     const t = typeof b === 'string'
       ? b.toLowerCase()
       : ((b.type || '') + ' ' + (b.breach_type || '') + ' ' + (b.category || '') + ' ' + (b.note || '') + ' ' + (b.why || '')).toLowerCase();
@@ -448,6 +438,38 @@ function findChatBreachesForGate(params: any, gateKey: string): string {
     }
     return false;
   });
+}
+
+function findChatBorderlineForGate(params: any, gateKey: string): string {
+  if (!params || typeof params !== 'object') return '';
+  const rawBorderline: any[] = [
+    ...(Array.isArray(params.__borderline_breaches) ? params.__borderline_breaches : []),
+    ...(Array.isArray(params.compliance?.borderline) ? params.compliance.borderline : []),
+  ];
+  if (!rawBorderline.length) return '';
+  const matched = matchBreachListForGate(rawBorderline, gateKey);
+  if (!matched.length) return '';
+  return matched.map(b => {
+    if (typeof b === 'string') return `Borderline: ${b}`;
+    const q = b.quote ? `"${b.quote}"` : '';
+    const n = b.note || b.why || '';
+    return `Borderline: ${q}${n ? ` (${n})` : ''}`.trim();
+  }).filter(Boolean).join('\n');
+}
+
+function findChatBreachesForGate(params: any, gateKey: string): string {
+  if (!params || typeof params !== 'object') return '';
+  const rawBreaches: any[] = [
+    ...(Array.isArray(params.__breaches) ? params.__breaches : []),
+    ...(Array.isArray(params.breaches) ? params.breaches : []),
+    ...(Array.isArray(params.compliance?.breaches) ? params.compliance.breaches : []),
+    ...(Array.isArray(params.__compliance?.breaches) ? params.__compliance.breaches : []),
+    ...(Array.isArray(params.breach_mentions) ? params.breach_mentions : []),
+  ];
+
+  if (!rawBreaches.length) return '';
+
+  const matched = matchBreachListForGate(rawBreaches, gateKey);
 
   if (!matched.length) return '';
 
@@ -470,12 +492,16 @@ function findChatBreachesForGate(params: any, gateKey: string): string {
 function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params?: any): GateParamState {
   if (!rawGates || typeof rawGates !== 'object') {
     const breachReason = params ? findChatBreachesForGate(params, gateKey) : '';
-    return { status: breachReason ? 'fail' : 'pass', reasoning: breachReason };
+    if (breachReason) return { status: 'fail', reasoning: breachReason };
+    const borderlineReason = params ? findChatBorderlineForGate(params, gateKey) : '';
+    return { status: 'pass', reasoning: borderlineReason, hasBorderline: Boolean(borderlineReason) };
   }
   const item = rawGates[gateKey] || (altKey ? rawGates[altKey] : undefined) || rawGates[gateKey.toLowerCase()] || rawGates[gateKey.split('_')[0]];
   if (!item) {
     const breachReason = params ? findChatBreachesForGate(params, gateKey) : '';
-    return { status: breachReason ? 'fail' : 'pass', reasoning: breachReason };
+    if (breachReason) return { status: 'fail', reasoning: breachReason };
+    const borderlineReason = params ? findChatBorderlineForGate(params, gateKey) : '';
+    return { status: 'pass', reasoning: borderlineReason, hasBorderline: Boolean(borderlineReason) };
   }
 
   let status: 'pass' | 'fail' | 'not_applicable' = 'pass';
@@ -502,7 +528,11 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
   if (!reasoning && params && status === 'fail') {
     reasoning = findChatBreachesForGate(params, gateKey);
   }
-  return { status, reasoning };
+  if (!reasoning && params && status === 'pass') {
+    reasoning = findChatBorderlineForGate(params, gateKey);
+  }
+  const hasBorderline = (Array.isArray(item?.borderline) && item.borderline.length > 0) || Boolean(reasoning && reasoning.includes('Borderline:'));
+  return { status, reasoning, hasBorderline };
 }
 
   const gatesData = gates || (parameters as any)?.__gates || (parameters as any)?.gates;
@@ -1212,6 +1242,22 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                     <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
                       Compliance Gates
                     </h4>
+                    {!gateFail && Object.values(gateState).some(g => g.status !== 'fail' && (g.hasBorderline || g.reasoning?.includes('Borderline:'))) && (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: '#fef3c7',
+                          color: '#92400e',
+                          border: '1px solid #f59e0b',
+                        }}
+                      >
+                        Needs Manual Check (Borderline)
+                      </span>
+                    )}
                   </div>
                   <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>
                     {gateFail ? 'BREACHED' : 'PASS'}
@@ -1227,6 +1273,23 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                           <div style={{ minWidth: 0 }}>
                             <b>{g.shortLabel}</b>
                             <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
+                            {(gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && gItem.status !== 'fail' && (
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  marginLeft: 8,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  background: '#fef3c7',
+                                  color: '#92400e',
+                                  border: '1px solid #f59e0b',
+                                }}
+                              >
+                                Needs Manual Check (Borderline)
+                              </span>
+                            )}
                           </div>
                           <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
                             {([
@@ -1245,17 +1308,19 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                             ))}
                           </div>
 
-                          {/* Reason for compliance gate (shown only in case of breach) */}
-                          {gItem.status === 'fail' && (
+                          {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
+                          {(gItem.status === 'fail' || gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && (
                             isReadOnly ? (
                               gItem.reasoning ? (
-                                <div className="eval-gate-extra eval-reason">
-                                  <strong>Reason: </strong>{gItem.reasoning}
+                                <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
+                                  <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
                                 </div>
                               ) : null
                             ) : (
                               <div className="eval-gate-extra">
-                                <div className="eval-reason-label">Reason for Breach:</div>
+                                <div className="eval-reason-label" style={gItem.status !== 'fail' ? { color: '#92400e' } : undefined}>
+                                  {gItem.status === 'fail' ? 'Reason for Breach:' : 'Borderline — Needs Manual QA Check:'}
+                                </div>
                                 <AutoTextarea
                                   className="eval-reason-input"
                                   value={gItem.reasoning}

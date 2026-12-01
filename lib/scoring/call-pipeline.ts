@@ -678,6 +678,43 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
     `, [call.chat_id]);
   }
 
+  const formatSec = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+  const turnStartByIndex = new Map<number, string>();
+  speechSegments.forEach((s: any, idx: number) => {
+    const ts = s?.ts ?? s?.timestamp;
+    if (typeof ts === 'string' && ts.trim()) {
+      turnStartByIndex.set(idx + 1, ts.trim());
+    } else if (typeof s?.start === 'number' && !isNaN(s.start)) {
+      turnStartByIndex.set(idx + 1, formatSec(s.start));
+    }
+  });
+  const enrichTurnTimestamp = (entry: any) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    if (entry.timestamp) return entry;
+    const ts = entry.turn != null ? turnStartByIndex.get(Number(entry.turn)) : undefined;
+    return ts ? { ...entry, timestamp: ts } : entry;
+  };
+
+  const collectedBorderline: Array<{ gate: string; turn?: number; timestamp?: string; quote?: string; why?: string }> = [];
+  if (Array.isArray(gatesResult.borderline)) {
+    for (const b of gatesResult.borderline) collectedBorderline.push({ gate: 'general', ...(typeof b === 'object' ? enrichTurnTimestamp(b) : { why: String(b) }) });
+  }
+  for (const [gKey, gObj] of Object.entries<any>(gatesResult.gates || {})) {
+    if (Array.isArray(gObj?.evidence)) {
+      gObj.evidence = gObj.evidence.map(enrichTurnTimestamp);
+    }
+    if (Array.isArray(gObj?.borderline)) {
+      gObj.borderline = gObj.borderline.map(enrichTurnTimestamp);
+      for (const b of gObj.borderline) {
+        collectedBorderline.push({ gate: gKey, ...(typeof b === 'object' ? b : { why: String(b) }) });
+      }
+    }
+  }
+
   // Write evaluation record
   await query(`
     INSERT INTO call_evaluations (
@@ -685,7 +722,7 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
       gates_prompt_version, iqs_prompt_version, source, speaker_id_confidence, context_truncated,
       call_gate_result, gates, iqs_scores, iqs_percent, applicable_weight, verdict,
       kb_gaps, breach_mentions, borderline_items, status
-    ) VALUES ($1, $2, $3, $4, NOW(), 'v3.1', 'v3.1', 'audio', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')
+    ) VALUES ($1, $2, $3, $4, NOW(), 'v3.2', 'v3.1', 'audio', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')
     ON CONFLICT (call_id) DO UPDATE SET
       chat_id = EXCLUDED.chat_id,
       agent_id = EXCLUDED.agent_id,
@@ -719,7 +756,7 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
     finalVer,
     JSON.stringify(gatesResult.kb_gaps || scoresResult.kb_gaps || []),
     JSON.stringify(scoresResult.breach_mentions || []),
-    JSON.stringify(gatesResult.borderline || [])
+    JSON.stringify(collectedBorderline)
   ]);
 
   const effectiveCallAgentId = call.agent_id ?? call.conv_agent_id ?? null;

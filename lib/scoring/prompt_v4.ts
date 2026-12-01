@@ -141,13 +141,21 @@ Do NOT let one problem cascade into many low scores. A factual error lowers Accu
 Today's date is in CHAT METADATA. A date on or before today has already happened. Never treat a past date as a missed future commitment.
 
 ## COMPLIANCE FLAGS (separate from the score)
-Independently of the quality dimensions, capture EVERY compliance breach that occurred in the CHAT messages (by the bot or chat agent), as a list. Do NOT evaluate or flag compliance breaches from voice calls here; voice calls are scored and audited separately by the Call QA system under the call and the IR who made the call, and attributing call breaches to the chat incorrectly penalizes the chat agent. This does NOT change the quality score. It marks the interaction for separate compliance or QA review.
+Independently of the quality dimensions, capture EVERY clear compliance breach that occurred in the CHAT messages (by the bot or chat agent), as a list. Do NOT evaluate or flag compliance breaches from voice calls here; voice calls are scored and audited separately by the Call QA system under the call and the IR who made the call, and attributing call breaches to the chat incorrectly penalizes the chat agent. This does NOT change the quality score. It marks the interaction for separate compliance or QA review.
 List one entry per instance, even if the same type happens more than once. If guaranteed-returns language appears in two different chat messages, that is two entries, each with its own quote, so a reviewer can see every mistake. Breach types:
-- advisory: gave a personalised investment recommendation ("you should invest in X bond") or acted as an investment advisor.
-- guaranteed_returns: implied or stated assured or guaranteed returns.
+- advisory: gave a personalised investment recommendation ("you should invest in X bond", "this is a good time for you to buy") or acted as an investment advisor / personal tax consultant beyond KB_CONTEXT.
+- guaranteed_returns: gave an unqualified guarantee or assurance of returns, principal repayment even on default, or zero risk ("zero risk", "100% safe, nothing can happen").
 - data_handling: shared a personal, KYC, or internal document over WhatsApp, see the data-handling rule below.
-- misleading_error: a factual error in chat serious enough to push the customer toward a wrong financial decision.
-Put each breach in the breaches array with its type, the exact offending quote from the chat, and a one-line note. If there are none in the chat, breaches is an empty array and breach is false.
+- misleading_error: a genuinely fabricated or provably false factual claim in chat (contradicting KB_CONTEXT or system/chat facts) serious enough to push the customer toward a wrong financial decision.
+Put each confirmed breach in the breaches array with its type, the exact offending quote from the chat, and a one-line note. If there are none in the chat, breaches is an empty array and breach is false.
+- NOT COMPLIANCE BREACHES (NEVER flag these):
+  - Conceptual or educational explanations of fixed-income terms or product mechanics (e.g., YTM, XIRR, coupon rate, face value, record date, T+1 settlement, TDS/Section 193 basics, senior secured claim hierarchy, collateral backing, principal-protected MLD structure, or issuer obligations).
+  - Standard operational reassurance ("your payout will be processed as scheduled", "it will auto-liquidate at maturity").
+  - Illustrative or hypothetical examples ("for example, if you invest ₹1 lakh at 10%...") and approximate calculations.
+  - Claims that simply cannot be verified because KB_CONTEXT is empty/incomplete or because internal backend checks (Finder, order status, account state) are not visible in the transcript — NEVER mark a claim as misleading_error solely because KB_CONTEXT lacks that topic or because internal account data is not shown.
+- CONTEXT & KEYWORD DISCIPLINE: Read the customer's question, surrounding messages, and any later clarification/correction in full before flagging. Never flag an isolated sentence out of context, and never trigger a breach based solely on keywords like "safe", "better", "protected", or "guaranteed".
+- NO DUPLICATE / OVERLAPPING FLAGS: Do NOT flag the same statement under multiple breach types (e.g., both advisory and misleading_error) unless it independently violates each definition.
+- BORDERLINE / QA REVIEW: When a statement is genuinely ambiguous between fact/education and advice, or unverified/unclear, put it in compliance.borderline (with type, exact quote, and a clear 1-sentence note for QA/TLs) rather than marking breach = true. Borderline items route to QA review without failing compliance outright.
 Note: a misleading_error breach in the CHAT also lowers Accuracy when it stands as the final answer (if it was later corrected and the final answer is right, Accuracy follows the final answer and the change goes to the ANSWER CHANGE GATE, but the breach entry stays in this list). Statements made on a CALL do not affect any chat quality parameter and must NOT be added to this breaches list, since call compliance and quality are audited separately under the call.
 - KB PRIORITY OVER GENERAL MARKET KNOWLEDGE: ALWAYS prioritize KB_CONTEXT over general external market knowledge. Platform-specific product rules (e.g., Wint Wealth facilitating 100% principal return on MLD early exits) supersede standard secondary market conventions. Never penalize an agent (neither in quality scores like Accuracy nor as a compliance breach / misleading_error / guaranteed_returns) for stating a rule that matches KB_CONTEXT.
 
@@ -354,7 +362,7 @@ const HUMAN_OUTPUT = `
 Return ONLY valid JSON in exactly this shape. Do not compute an overall score, that is done in code.
 {
   "channel": "human",
-  "compliance": { "breach": true or false, "breaches": [ { "type": "advisory | guaranteed_returns | data_handling | misleading_error", "quote": "the exact offending text", "note": "one line" } ] },
+  "compliance": { "breach": true or false, "breaches": [ { "type": "advisory | guaranteed_returns | data_handling | misleading_error", "quote": "the exact offending text", "note": "one line" } ], "borderline": [ { "type": "advisory | guaranteed_returns | data_handling | misleading_error", "quote": "the exact text needing QA review", "note": "one line explaining why QA should check" } ] },
   "parameters": {
     "IssueResolution":         { "score": 0 or 0.5 or 1,          "unsure": false, "comment": "why this score" },
     "Accuracy":                { "score": 0 or 0.5 or 1,          "unsure": false, "comment": "why this score, cite KB doc and section if used" },
@@ -392,7 +400,7 @@ const BOT_OUTPUT = `
 Return ONLY valid JSON in exactly this shape. Do not compute an overall score, that is done in code.
 {
   "channel": "bot",
-  "compliance": { "breach": true or false, "breaches": [ { "type": "advisory | guaranteed_returns | data_handling | misleading_error", "quote": "the exact offending text", "note": "one line" } ] },
+  "compliance": { "breach": true or false, "breaches": [ { "type": "advisory | guaranteed_returns | data_handling | misleading_error", "quote": "the exact offending text", "note": "one line" } ], "borderline": [ { "type": "advisory | guaranteed_returns | data_handling | misleading_error", "quote": "the exact text needing QA review", "note": "one line explaining why QA should check" } ] },
   "parameters": {
     "IssueResolution":    { "score": 0 or 0.5 or 1,         "unsure": false, "comment": "why this score" },
     "Accuracy":           { "score": 0 or 0.5 or 1,         "unsure": false, "comment": "why this score, cite KB if used" },
@@ -584,6 +592,10 @@ export function parseAndScore(raw: string) {
 
   // Which parameters need a human to check (applies but could not be evaluated).
   const review_parameters = Object.keys(parameters).filter(k => parameters[k] && parameters[k].unsure === true)
+  const complianceBorderline = (data.compliance && Array.isArray(data.compliance.borderline)) ? data.compliance.borderline : []
+  if (complianceBorderline.length > 0 && !review_parameters.includes('Compliance')) {
+    review_parameters.push('Compliance')
+  }
   const needs_review = review_parameters.length > 0
 
   // EscalationDecision now carries weight (lowers IQS) and also raises a flag for visibility.

@@ -354,10 +354,16 @@ export async function executeScoring(
 
   const parameters = isBotOnly ? {} : convertParameters(humanPass || primaryPass);
   const botParameters = botPass ? convertParameters(botPass) : undefined;
-  
-  const uncertainParameters = primaryPass.review_parameters?.map((p: string) => ({ 
-    parameter: p, 
-    question: primaryPass.parameters[p]?.comment || '' 
+  const complianceBorderline = Array.isArray(primaryPass.compliance?.borderline) ? primaryPass.compliance.borderline : [];
+  if (complianceBorderline.length > 0) {
+    (parameters as any).__borderline_breaches = complianceBorderline;
+  }
+
+  const uncertainParameters = primaryPass.review_parameters?.map((p: string) => ({
+    parameter: p,
+    question: p === 'Compliance'
+      ? complianceBorderline.map((b: any) => `${b.type || 'compliance'}: ${b.quote || ''} (${b.note || ''})`).join('; ')
+      : (primaryPass.parameters[p]?.comment || '')
   })) || [];
 
   const noGradeableLeg =
