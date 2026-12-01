@@ -419,7 +419,7 @@ export async function GET(req: NextRequest) {
     if (search) {
       params.push(`%${search}%`);
       whereClauses.push(
-        `(e.ticket_id ILIKE $${params.length} OR e.agent_reply_text ILIKE $${params.length} OR e.customer_message ILIKE $${params.length} OR c.subject_line ILIKE $${params.length} OR c.customer_email ILIKE $${params.length})`
+        `(e.ticket_id ILIKE $${params.length} OR c.chat_id ILIKE $${params.length} OR e.agent_reply_text ILIKE $${params.length} OR e.customer_message ILIKE $${params.length} OR c.subject_line ILIKE $${params.length} OR c.customer_email ILIKE $${params.length})`
       );
     }
 
@@ -533,9 +533,86 @@ export async function GET(req: NextRequest) {
               notesByChatId[String(item.chat_id)] ||
               notesByChatId[String(item.ticket_id)] ||
               [];
+            const tsObj = typeof item.thread_summary === 'string'
+              ? (() => { try { return JSON.parse(item.thread_summary); } catch { return null; } })()
+              : item.thread_summary;
+            item.ticket_summary = tsObj?.ticket_summary || tsObj?.core_query || null;
           }
         } catch (err) {
           console.error('[email-evaluations] Error attaching internal notes:', err);
+        }
+
+        // Attach Customer Email Journey (chronological inbound + outbound turns, up to latest 3)
+        try {
+          const { stripQuotedEmailChain } = await import('@/lib/email/context-builder');
+          const msgRows = await query<any>(
+            `SELECT w.chat_id, w.event_type, w.received_at, w.payload
+             FROM robylon_webhook_payloads w
+             WHERE w.source = 'email'
+               AND w.event_type IN ('TICKET_CREATED', 'NEW_MESSAGE', 'REPLY_SENT')
+               AND w.chat_id = ANY($1::text[])
+             ORDER BY COALESCE((w.payload->'data'->'message'->>'created_at')::timestamptz, w.received_at) ASC`,
+            [chatIds]
+          );
+
+          const turnsByChat: Record<string, any[]> = {};
+          for (const r of msgRows) {
+            const p = r.payload || {};
+            const msg = p.data?.message || {};
+            const rawContent = String(msg.content || p.data?.content || p.content || '').trim();
+            if (!rawContent) continue;
+            const cleanText = stripQuotedEmailChain(rawContent);
+            const msgId = String(msg.message_id || p.data?.message_id || p.message_id || p.event_id || `${r.chat_id}_${r.received_at}`);
+            const isInbound = r.event_type === 'NEW_MESSAGE' || r.event_type === 'TICKET_CREATED';
+            const handledBy = String(p.handled_by || msg.author_type || '').toUpperCase();
+            const authorRole = isInbound ? 'customer' : handledBy === 'AI' ? 'ai' : 'agent';
+            const authorName = String(
+              msg.sender || msg.sender_name || p.human_agent_info?.name || (isInbound ? (p.requester_info?.name || 'Customer') : 'Agent')
+            ).trim();
+            const sentAt = msg.created_at || p.created_at || r.received_at;
+            const rawAtts = Array.isArray(msg.attachments) ? msg.attachments : [];
+            const atts = rawAtts
+              .filter((a: any) => a && a.filename)
+              .map((a: any) => ({
+                filename: String(a.filename),
+                contentType: String(a.content_type || ''),
+                url: a.url ? String(a.url) : undefined,
+                inline: Boolean(a.inline),
+              }));
+
+            const key = String(r.chat_id);
+            if (!turnsByChat[key]) turnsByChat[key] = [];
+            const list = turnsByChat[key];
+            if (list.some((t) => t.id === msgId)) continue;
+            list.push({
+              id: msgId,
+              replyNumber: list.length + 1,
+              sentAt,
+              authorName,
+              authorRole,
+              direction: isInbound ? 'inbound' : 'outbound',
+              snippet: cleanText.slice(0, 140) + (cleanText.length > 140 ? '…' : ''),
+              content: rawContent,
+              cleanContent: cleanText,
+              attachments: atts,
+            });
+          }
+
+          for (const item of items) {
+            const allTurns = turnsByChat[String(item.chat_id)] || turnsByChat[String(item.ticket_id)] || [];
+            // Filter turns up to the current evaluated reply's timestamp (+2s)
+            const itemTime = new Date(item.sent_at).getTime() + 2000;
+            const upToItem = allTurns.filter((t) => new Date(t.sentAt).getTime() <= itemTime || t.id === item.message_id);
+            const numbered = upToItem.map((t, idx) => ({
+              ...t,
+              replyNumber: idx + 1,
+              isEvaluatedReply: t.id === item.message_id,
+            }));
+            item.total_replies_in_thread = numbered.length;
+            item.latest_three_replies = numbered.slice(-3);
+          }
+        } catch (err) {
+          console.error('[email-evaluations] Error attaching email journey:', err);
         }
       }
     }
