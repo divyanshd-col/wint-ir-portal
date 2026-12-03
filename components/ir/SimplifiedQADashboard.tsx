@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
+import ViewHeader from '@/components/ir/ViewHeader';
 import ChatEvaluationPage from '@/components/quality/ChatEvaluationPage';
 import CallEvaluationPage from '@/components/quality/CallEvaluationPage';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
@@ -348,13 +349,7 @@ export default function SimplifiedQADashboard({
           {section === 'analytics' && (
             <div className="flex flex-col min-h-full bg-white">
               {/* Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-8 py-3.5 flex items-center justify-between">
-                <div>
-                  <h2 className="text-base font-bold text-gray-900 tracking-tight">
-                    QA Overview &amp; Evaluation Pipeline
-                  </h2>
-                </div>
-              </div>
+              <ViewHeader title="QA Overview & Evaluation Pipeline" />
 
               {/* Main Analytics Content */}
               <div className="p-8 max-w-6xl space-y-8">
@@ -719,46 +714,7 @@ export default function SimplifiedQADashboard({
           {section === 'quality' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Channel Toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Channel:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('calls')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        qualityChannel === 'calls'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Calls
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('chats')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        qualityChannel === 'chats'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Chats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('emails')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        qualityChannel === 'emails'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Emails
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
 
               {/* Render Respective Evaluation Panel */}
               <div className="p-6">
@@ -783,76 +739,10 @@ export default function SimplifiedQADashboard({
           {section === 'ai-accuracy' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Header: 3 Channel Toggles & 2 AI Filters */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between flex-wrap gap-4">
-                {/* 3 Channel Toggles: Calls, Chats, Emails */}
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Channel:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setAiAccuracyChannel('calls')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        aiAccuracyChannel === 'calls'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Calls
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAiAccuracyChannel('chats')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        aiAccuracyChannel === 'chats'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Chats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAiAccuracyChannel('emails')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        aiAccuracyChannel === 'emails'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Emails
-                    </button>
-                  </div>
-                </div>
-
-                {/* Two Filters: AI Accurate and AI Hallucinated */}
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Status:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setAiAccuracyFilter('accurate')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        aiAccuracyFilter === 'accurate'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      AI Accurate
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAiAccuracyFilter('hallucinated')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        aiAccuracyFilter === 'hallucinated'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      AI Needs Correction
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ViewHeader groups={[
+                { label: 'Channel', value: aiAccuracyChannel, onChange: setAiAccuracyChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] },
+                { label: 'Status', value: aiAccuracyFilter, onChange: setAiAccuracyFilter as (v: string) => void, options: [['accurate', 'AI Accurate'], ['hallucinated', 'AI Needs Correction']] },
+              ]} />
 
               {/* Render AI Accuracy Table */}
               <div className="p-6">

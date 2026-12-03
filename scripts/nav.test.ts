@@ -4,28 +4,28 @@ import { topTabs, activeTab, isAuthPath, hasNavSkill } from '../lib/nav';
 
 const labels = (role: string, skills?: string[]) => topTabs(role, skills).map((t) => t.label);
 
-test('admin sees every tab, Chat first (the top bar shows MCP and Settings as icons, not tabs)', () => {
+test('admin sees every tab, AI Chat first (the top bar shows MCP and Settings as icons, not tabs)', () => {
   assert.deepEqual(topTabs('admin', []).map((t) => [t.label, t.href]), [
-    ['Chat', '/chat'], ['MCP', '/analytics'], ['Quality', '/quality'], ['Roster', '/roster'], ['Leave', '/leave'], ['Settings', '/settings'],
+    ['AI Chat', '/chat'], ['MCP', '/analytics'], ['Quality', '/quality'], ['Roster', '/roster'], ['Leave', '/leave'], ['Settings', '/settings'],
   ]);
 });
 
-test('team lead: Chat, MCP, Quality, Roster, Leave (to approve)', () => {
-  assert.deepEqual(labels('tl'), ['Chat', 'MCP', 'Quality', 'Roster', 'Leave']);
+test('team lead: AI Chat, MCP, Quality, Roster, Leave (to approve)', () => {
+  assert.deepEqual(labels('tl'), ['AI Chat', 'MCP', 'Quality', 'Roster', 'Leave']);
 });
 
 test('quality analyst gets Roster; agent does not (the Roster switch is off for agents)', () => {
-  assert.deepEqual(labels('quality'), ['Chat', 'Quality', 'Roster']);
-  assert.deepEqual(labels('agent'), ['Chat', 'Quality']);
+  assert.deepEqual(labels('quality'), ['AI Chat', 'Quality', 'Roster']);
+  assert.deepEqual(labels('agent'), ['AI Chat', 'Quality']);
   // switching it on for agents is just granting the skill
-  assert.deepEqual(labels('agent', ['chat:access', 'quality:analytics:access', 'roster:view:access']), ['Chat', 'Quality', 'Roster']);
+  assert.deepEqual(labels('agent', ['chat:access', 'quality:analytics:access', 'roster:view:access']), ['AI Chat', 'Quality', 'Roster']);
   // the Leave tab works the same way: off until the agent persona is given leave:use:access
-  assert.deepEqual(labels('agent', ['chat:access', 'leave:use:access']), ['Chat', 'Leave']);
-  assert.deepEqual(labels('quality'), ['Chat', 'Quality', 'Roster']);
+  assert.deepEqual(labels('agent', ['chat:access', 'leave:use:access']), ['AI Chat', 'Leave']);
+  assert.deepEqual(labels('quality'), ['AI Chat', 'Quality', 'Roster']);
 });
 
 test('explicit skills override the role defaults', () => {
-  assert.deepEqual(labels('agent', ['chat:access']), ['Chat']);
+  assert.deepEqual(labels('agent', ['chat:access']), ['AI Chat']);
   assert.deepEqual(labels('agent', ['analytics:access', 'settings:manage:access']), ['MCP', 'Settings']);
   assert.deepEqual(labels('agent', ['analytics:access', 'roster:view:access']), ['MCP', 'Roster']);
 });

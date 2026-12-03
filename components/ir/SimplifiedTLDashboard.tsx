@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
+import ViewHeader from '@/components/ir/ViewHeader';
 import QualityChatsPage from '@/components/tl/QualityChatsPage';
 import TLQualityCallsPage from '@/components/tl/TLQualityCallsPage';
 import TLEmailQualityPage from '@/components/tl/TLEmailQualityPage';
@@ -40,32 +41,6 @@ interface Props {
   tlName?: string;
   tlEmail?: string;
   initialSection?: 'performance' | 'disputes' | 'quality';
-}
-
-/** Sticky card holding the sub-view segmented control (shared by all three sections). */
-function ViewHeader({ label, value, onChange, options }: {
-  label: string; value: string; onChange: (v: string) => void; options: [string, string][];
-}) {
-  return (
-    <div style={{
-      position: 'sticky', top: 0, zIndex: 20, margin: '16px 24px 0', padding: '10px 16px',
-      background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 12,
-      display: 'flex', alignItems: 'center', gap: 12,
-    }}>
-      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--qa-text-3)' }}>{label}:</span>
-      <div style={{ display: 'inline-flex', background: 'var(--qa-fill-light)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 2, gap: 2 }}>
-        {options.map(([v, text]) => (
-          <button key={v} type="button" onClick={() => onChange(v)} style={{
-            height: 28, padding: '0 14px', border: 0, borderRadius: 6, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
-            background: value === v ? 'var(--qa-card)' : 'transparent',
-            color: value === v ? 'var(--qa-text)' : 'var(--qa-text-2)',
-            fontWeight: value === v ? 600 : 400,
-            boxShadow: value === v ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-          }}>{text}</button>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 export default function SimplifiedTLDashboard({
@@ -242,7 +217,7 @@ export default function SimplifiedTLDashboard({
           {section === 'performance' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <ViewHeader label="View" value={perfSubTab} onChange={setPerfSubTab as (v: string) => void} options={[['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard']]} />
+              <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard']] }]} />
 
               {/* Render Selected View */}
               <div className="p-6">
@@ -271,7 +246,7 @@ export default function SimplifiedTLDashboard({
           {section === 'quality' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <ViewHeader label="Channel" value={qualityChannel} onChange={setQualityChannel as (v: string) => void} options={[['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']]} />
+              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Quality Evaluation Panel */}
               <div className="p-6">
@@ -295,7 +270,7 @@ export default function SimplifiedTLDashboard({
           {section === 'disputes' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <ViewHeader label="Channel" value={disputeChannel} onChange={setDisputeChannel as (v: string) => void} options={[['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']]} />
+              <ViewHeader groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Disputes */}
               <div className="p-6">
