@@ -411,30 +411,30 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                 <button
                   key={r.id}
                   onClick={() => setActiveReportId(r.id)}
-                  className={`w-full text-left p-3 rounded-lg transition-all duration-200 flex items-center justify-between group ${isSelected
-                      ? 'bg-indigo-50 border border-indigo-200 text-indigo-900 shadow-sm'
-                      : 'hover:bg-gray-50 border border-transparent text-gray-700'
+                  className={`w-full text-left p-3 rounded-lg transition-all duration-200 flex items-center justify-between group border ${isSelected
+                      ? 'bg-[var(--accent-weak)] border-[var(--accent-weak)] shadow-sm'
+                      : 'hover:bg-[var(--qa-fill-light)] border-transparent'
                     }`}
                 >
                   <div className="truncate flex-1 pr-2">
                     <div className="flex items-center gap-1.5">
                       {role !== 'agent' && r.agent_name && (
-                        <span className="font-bold text-xs text-indigo-700 block truncate">
+                        <span className={`font-semibold text-xs block truncate ${isSelected ? 'text-[var(--accent-active)]' : 'text-[var(--qa-text)]'}`}>
                           {r.agent_name}
                         </span>
                       )}
                       {isUnread && role === 'agent' && (
-                        <span className="w-2 height-2 min-w-[8px] h-2 rounded-full bg-indigo-600 inline-block animate-pulse" title="New unread report" />
+                        <span className="w-2 height-2 min-w-[8px] h-2 rounded-full bg-[var(--accent)] inline-block animate-pulse" title="New unread report" />
                       )}
                     </div>
-                    <span className="text-xs text-gray-500 font-medium block mt-0.5 truncate">{weekRange}</span>
+                    <span className="text-xs text-[var(--qa-text-3)] font-medium block mt-0.5 truncate">{weekRange}</span>
                   </div>
                   {score !== null && score !== undefined && (
-                    <span className={`text-sm font-bold font-mono px-2 py-0.5 rounded-md ${score >= 85
-                        ? 'bg-green-100 text-green-700 border border-green-200'
+                    <span className={`text-sm font-bold font-mono px-2 py-0.5 rounded-md bg-transparent border border-[var(--qa-border)] ${score >= 85
+                        ? 'text-[var(--pass)]'
                         : score >= 70
-                          ? 'bg-amber-100 text-amber-700 border border-amber-200'
-                          : 'bg-red-100 text-red-700 border border-red-200'
+                          ? 'text-[var(--color-text-warning)]'
+                          : 'text-[var(--fail)]'
                       }`}>
                       {score}%
                     </span>
