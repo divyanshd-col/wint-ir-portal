@@ -6,7 +6,7 @@ const labels = (role: string, skills?: string[]) => topTabs(role, skills).map((t
 
 test('admin sees every tab, AI Chat first (the top bar shows MCP and Settings as icons, not tabs)', () => {
   assert.deepEqual(topTabs('admin', []).map((t) => [t.label, t.href]), [
-    ['AI Chat', '/chat'], ['MCP', '/analytics'], ['Quality', '/quality'], ['Roster', '/roster'], ['Leave', '/leave'], ['Settings', '/settings'],
+    ['AI Chat', '/chat'], ['MCP', '/analytics'], ['Quality', '/quality'], ['Roster', '/roster'], ['Leave', '/leave'], ['Bonds', '/bonds'], ['Settings', '/settings'],
   ]);
 });
 
