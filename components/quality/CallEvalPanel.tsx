@@ -1,11 +1,13 @@
 'use client';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import { normalizeScore } from '@/lib/quality';
 import { DisputeThread } from './DisputeThread';
 import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
 import AutoTextarea from './AutoTextarea';
+import AiEvaluationAuditBox from './AiEvaluationAuditBox';
 
 // Parameter weights for call IQS (v3.1 Spec)
 const CALL_IQS_WEIGHTS: Record<string, number> = {
@@ -119,6 +121,7 @@ export interface CallEvalPanelProps {
   initialRecordingUrl?: string | null;
   standalone?: boolean;
   hideShowChat?: boolean;
+  hideBorderline?: boolean;
   isPcg?: boolean;
   sopTriggers?: any[];
   onOverrideSubmit?: (data: {
@@ -237,8 +240,12 @@ function resolveParamData(raw: any, pKey: string, aliasMap: Record<string, strin
 
 export function calculateCallIqs(
   paramState: Record<string, { score: string; reasoning?: string }>,
-  weights: Record<string, number> = CALL_IQS_WEIGHTS
+  weights: Record<string, number> = CALL_IQS_WEIGHTS,
+  disposition?: string | null
 ): number | null {
+  if (disposition && disposition.toLowerCase().includes('junk')) {
+    return null;
+  }
   let earned = 0;
   let applicable = 0;
   for (const [param, weight] of Object.entries(weights)) {
@@ -272,9 +279,37 @@ const COMPLIANCE_GATES_LIST = [
 interface GateParamState {
   status: 'pass' | 'fail' | 'not_applicable';
   reasoning: string;
+  hasBorderline?: boolean;
 }
 
-function extractGateReasoning(item: any): string {
+function formatTurnRef(turn: any, timestamp: any, segments?: any[]): string {
+  if (typeof timestamp === 'string' && timestamp.trim()) {
+    return `${timestamp.trim()}: `;
+  }
+  if (typeof timestamp === 'number' && !isNaN(timestamp)) {
+    return `${fmtDuration(timestamp)}: `;
+  }
+  if (turn !== undefined && turn !== null && Array.isArray(segments) && segments.length > 0) {
+    const speechTurns = segments.filter((s: any) => s && (s.type === 'turn' || s.type === 'speech' || (!s.type && s.speaker)));
+    const idx = Number(turn) - 1;
+    const seg = idx >= 0 && idx < speechTurns.length ? speechTurns[idx] : null;
+    if (seg) {
+      const tsVal = seg.ts ?? seg.timestamp ?? seg.start_time;
+      if (typeof tsVal === 'string' && tsVal.trim()) {
+        return `${tsVal.trim()}: `;
+      }
+      if (typeof seg.start === 'number' && !isNaN(seg.start) && seg.start > 0) {
+        return `${fmtDuration(seg.start)}: `;
+      }
+      if (typeof tsVal === 'number' && !isNaN(tsVal)) {
+        return `${fmtDuration(tsVal)}: `;
+      }
+    }
+  }
+  return turn !== undefined && turn !== null ? `Turn ${turn}: ` : '';
+}
+
+function extractGateReasoning(item: any, segments?: any[]): string {
   if (!item) return '';
   if (typeof item === 'string') return item;
   if (typeof item !== 'object') return String(item);
@@ -301,7 +336,7 @@ function extractGateReasoning(item: any): string {
       .map((ev: any) => {
         if (!ev) return '';
         if (typeof ev === 'string') return ev;
-        const turnStr = ev.turn !== undefined && ev.turn !== null ? `Turn ${ev.turn}: ` : '';
+        const turnStr = formatTurnRef(ev.turn, ev.timestamp ?? ev.start, segments);
         const quoteStr = ev.quote ? `"${ev.quote}"` : '';
         const whyStr = ev.why || ev.note || '';
         if (quoteStr && whyStr) return `${turnStr}${quoteStr} · Note: ${whyStr}`;
@@ -324,7 +359,7 @@ function extractGateReasoning(item: any): string {
       .map((bl: any) => {
         if (!bl) return '';
         if (typeof bl === 'string') return `Borderline: ${bl}`;
-        const turnStr = bl.turn !== undefined && bl.turn !== null ? `Turn ${bl.turn}: ` : '';
+        const turnStr = formatTurnRef(bl.turn, bl.timestamp ?? bl.start, segments);
         const quoteStr = bl.quote ? `"${bl.quote}"` : '';
         const whyStr = bl.why || bl.note || '';
         return `Borderline: ${turnStr}${quoteStr} ${whyStr ? `(${whyStr})` : ''}`.trim();
@@ -337,7 +372,7 @@ function extractGateReasoning(item: any): string {
   return parts.filter(Boolean).join('\n');
 }
 
-function resolveGateData(rawGates: any, gateKey: string, altKey?: string): GateParamState {
+function resolveGateData(rawGates: any, gateKey: string, altKey?: string, segments?: any[]): GateParamState {
   if (!rawGates || typeof rawGates !== 'object') {
     return { status: 'pass', reasoning: '' };
   }
@@ -387,8 +422,9 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string): GateP
     status = item ? 'pass' : 'fail';
   }
 
-  const reasoning = extractGateReasoning(item);
-  return { status, reasoning };
+  const reasoning = extractGateReasoning(item, segments);
+  const hasBorderline = Array.isArray(item?.borderline) && item.borderline.length > 0;
+  return { status, reasoning, hasBorderline };
 }
 
 function fmtDuration(secs: number | null | undefined): string {
@@ -420,6 +456,7 @@ export default function CallEvalPanel({
   initialRecordingUrl,
   standalone = false,
   hideShowChat = false,
+  hideBorderline = false,
   isPcg = false,
   sopTriggers,
   onOverrideSubmit,
@@ -451,20 +488,85 @@ export default function CallEvalPanel({
   const [paramState, setParamState] = useState<Record<string, { score: string; reasoning: string }>>({});
   const [hasUserEditedParams, setHasUserEditedParams] = useState(false);
 
+  // QA-only AI evaluation audit state (AI accurate vs. AI hallucinated)
+  const { data: session } = useSession();
+  const sessionUser = session?.user as any;
+  const userRole = (sessionUser?.role || '').toLowerCase();
+  const userEmail = (sessionUser?.email || '').toLowerCase();
+  const userName = (sessionUser?.name || '').toLowerCase();
+  const isQA =
+    userRole === 'quality' ||
+    userRole === 'admin' ||
+    sessionUser?.isAdmin ||
+    userEmail.includes('sindhu') ||
+    userName.includes('sindhu') ||
+    userEmail.includes('yashvi') ||
+    userName.includes('yashvi');
+  const showAiAudit = userRole === 'quality' && !isPcg && mode !== 'view';
+
+  const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
+  const [isComplianceOpen, setIsComplianceOpen] = useState(false);
+  const [isParametersOpen, setIsParametersOpen] = useState(false);
+  const [callAuditValid, setCallAuditValid] = useState(false);
+
+  const isIssueScore = (score: any): boolean => {
+    if (!score) return false;
+    const s = String(score).trim().toLowerCase();
+    return (
+      s === 'no' ||
+      s === '0' ||
+      s === 'fail' ||
+      s === 'false' ||
+      s === 'half' ||
+      s === 'part' ||
+      s === 'partial' ||
+      s === '1' ||
+      s === '0.5'
+    );
+  };
+
+  // Parameter reasoning dropdown state:
+  // - QA: all parameters expanded by default
+  // - IR & TL: No / Half (Partial) expanded by default, others hidden until toggled
+  const [paramReasonExpanded, setParamReasonExpanded] = useState<Record<string, boolean>>({});
+
+  const isReasonOpen = (paramKey: string, score?: any): boolean => {
+    if (paramReasonExpanded[paramKey] !== undefined) {
+      return paramReasonExpanded[paramKey];
+    }
+    return isQA || isIssueScore(score);
+  };
+
+  const toggleParamReason = (paramKey: string, score?: any) => {
+    setParamReasonExpanded(prev => {
+      const currentlyOpen = prev[paramKey] !== undefined ? prev[paramKey] : (isQA || isIssueScore(score));
+      return {
+        ...prev,
+        [paramKey]: !currentlyOpen,
+      };
+    });
+  };
+
+  const isJunkCall = Boolean(
+    (disposition && disposition.toLowerCase().includes('junk')) ||
+    (dispute?.disposition && dispute.disposition.toLowerCase().includes('junk'))
+  );
+
   const displayedIqs = useMemo(() => {
+    if (isJunkCall) return null;
     if (hasUserEditedParams) {
-      return calculateCallIqs(paramState, activeWeights);
+      return calculateCallIqs(paramState, activeWeights, disposition);
     }
     return currentIqs != null && !isNaN(currentIqs)
       ? currentIqs
       : (iqsScore != null && !isNaN(iqsScore) ? iqsScore : null);
-  }, [hasUserEditedParams, paramState, currentIqs, iqsScore, activeWeights]);
+  }, [isJunkCall, hasUserEditedParams, paramState, currentIqs, iqsScore, activeWeights, disposition]);
 
   // Compliance Gates state
   const [gateState, setGateState] = useState<Record<string, GateParamState>>(() => {
     const initial: Record<string, GateParamState> = {};
     COMPLIANCE_GATES_LIST.forEach(g => {
-      initial[g.key] = resolveGateData(gates || dispute?.gates || dispute?.parameters?.gates, g.key);
+      initial[g.key] = resolveGateData(gates || dispute?.gates || dispute?.parameters?.gates, g.key, undefined, initialSegments);
     });
     return initial;
   });
@@ -487,11 +589,11 @@ export default function CallEvalPanel({
     if (raw) {
       const next: Record<string, GateParamState> = {};
       COMPLIANCE_GATES_LIST.forEach(g => {
-        next[g.key] = resolveGateData(raw, g.key);
+        next[g.key] = resolveGateData(raw, g.key, undefined, segments);
       });
       setGateState(next);
     }
-  }, [currentGates, gates, dispute]);
+  }, [currentGates, gates, dispute, segments]);
 
   const overallGateResult = useMemo(() => {
     const hasFail = Object.values(gateState).some(g => g.status === 'fail');
@@ -586,15 +688,74 @@ export default function CallEvalPanel({
       .finally(() => setLoading(false));
   }, [callId, initialSegments, initialRecordingUrl, durationSeconds]);
 
+  const effectiveChallengedParams = useMemo(() => {
+    if (dispute?.challengedParams && Array.isArray(dispute.challengedParams) && dispute.challengedParams.length > 0) {
+      return dispute.challengedParams;
+    }
+    const noteText = dispute?.agentNote || dispute?.disputeReason || '';
+    if (typeof noteText === 'string' && noteText.trim()) {
+      const raw = noteText.trim();
+      if (raw.startsWith('{') || raw.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(raw);
+          const list = Array.isArray(parsed) ? parsed : (parsed.challengedParams || parsed.params);
+          if (Array.isArray(list) && list.length > 0) {
+            return list.map((item: any) => ({
+              param: typeof item === 'string' ? item : (item.param || item.id || item.name || ''),
+              note: typeof item === 'object' ? (item.note || parsed.note || '') : '',
+            }));
+          }
+        } catch { }
+      }
+      const match = raw.match(/Parameters challenged:\s*([^.\n]+)/i);
+      if (match && match[1]) {
+        const paramNames = match[1].split(',').map((s: string) => s.trim()).filter(Boolean);
+        let extractedNote = '';
+        const noteMatch = raw.match(/Parameters challenged:\s*[^.\n]+\.?\s*([\s\S]*)/i);
+        if (noteMatch && noteMatch[1]) extractedNote = noteMatch[1].trim();
+        return paramNames.map((pName: string) => ({
+          param: pName,
+          note: extractedNote || 'Challenged parameter score.'
+        }));
+      }
+    }
+    return [];
+  }, [dispute]);
+
   const challengedMap = useMemo(() => {
     const map = new Map<string, string>();
-    if (dispute?.challengedParams && Array.isArray(dispute.challengedParams)) {
-      for (const cp of dispute.challengedParams) {
-        if (cp.param) map.set(cp.param, cp.note || '');
+    if (effectiveChallengedParams && Array.isArray(effectiveChallengedParams)) {
+      for (const cp of effectiveChallengedParams) {
+        if (!cp.param) continue;
+        const note = cp.note || '';
+        const raw = String(cp.param).trim();
+        map.set(raw, note);
+        map.set(raw.toLowerCase(), note);
+        map.set(raw.toLowerCase().replace(/[^a-z0-9]/g, ''), note);
+
+        // Also map through activeAliases
+        for (const [key, aliases] of Object.entries(activeAliases)) {
+          const keyClean = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const rawClean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (
+            keyClean === rawClean ||
+            aliases.some(a => a.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean)
+          ) {
+            map.set(key, note);
+          }
+        }
+        // Also map through activeNames
+        for (const [key, name] of Object.entries(activeNames)) {
+          const nameClean = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          const rawClean = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (nameClean === rawClean) {
+            map.set(key, note);
+          }
+        }
       }
     }
     return map;
-  }, [dispute]);
+  }, [effectiveChallengedParams, activeAliases, activeNames]);
 
   const handleScoreChange = (param: string, val: string) => {
     setHasUserEditedParams(true);
@@ -607,6 +768,9 @@ export default function CallEvalPanel({
       setCurrentIqs(newScore);
       return next;
     });
+    if (isIssueScore(val)) {
+      setParamReasonExpanded(prev => ({ ...prev, [param]: true }));
+    }
   };
 
   const handleReasoningChange = (param: string, text: string) => {
@@ -794,6 +958,10 @@ export default function CallEvalPanel({
   };
 
   const handleSubmitOverride = async () => {
+    if (showAiAudit && !callAuditValid) {
+      setIsAiAuditOpen(true);
+      return;
+    }
     setSaving(true);
     const scores: Record<string, string> = {};
     const reasoning: Record<string, string> = {};
@@ -968,37 +1136,51 @@ export default function CallEvalPanel({
     background: 'var(--qa-card)',
     margin: '16px auto', boxSizing: 'border-box',
   };
-  const hasBanners = Boolean((dispute?.challengedParams && dispute.challengedParams.length > 0) || dispute?.flagId || raisingDispute);
+  const hasBanners = Boolean((effectiveChallengedParams && effectiveChallengedParams.length > 0) || dispute?.flagId || raisingDispute);
 
   const panelContent = (
     <>
       {hasBanners && (
         <div style={{ padding: '16px 16px 0' }}>
           {/* Disputed Params banner */}
-          {dispute?.challengedParams && dispute.challengedParams.length > 0 && (
+          {effectiveChallengedParams && effectiveChallengedParams.length > 0 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
               <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-2)' }}>
                 Disputed Params:
               </span>
-              {dispute.challengedParams.map((cp: any) => (
-                <span
-                  key={cp.param}
-                  title={cp.note}
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    letterSpacing: '0.02em',
-                    background: 'var(--qa-fill-light)',
-                    border: '1px solid var(--qa-border)',
-                    borderRadius: 4,
-                    padding: '2px 8px',
-                    color: 'var(--qa-text-2)',
-                    cursor: cp.note ? 'help' : 'default',
-                  }}
-                >
-                  {activeNames[cp.param] ? `${cp.param}: ${activeNames[cp.param]}` : cp.param}
-                </span>
-              ))}
+              {effectiveChallengedParams.map((cp: any) => {
+                const resolvedName = activeNames[cp.param] || (function () {
+                  const rawClean = String(cp.param).toLowerCase().replace(/[^a-z0-9]/g, '');
+                  for (const [k, v] of Object.entries(activeNames)) {
+                    if (k.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean) return v;
+                  }
+                  for (const [k, aliases] of Object.entries(activeAliases)) {
+                    if (aliases.some(a => a.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean)) {
+                      return activeNames[k] || k;
+                    }
+                  }
+                  return cp.param;
+                })();
+                return (
+                  <span
+                    key={cp.param}
+                    title={cp.note}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      background: 'var(--qa-fill-light)',
+                      border: '1px solid var(--qa-border)',
+                      borderRadius: 4,
+                      padding: '2px 8px',
+                      color: 'var(--qa-text-2)',
+                      cursor: cp.note ? 'help' : 'default',
+                    }}
+                  >
+                    {resolvedName && resolvedName !== cp.param ? `${cp.param}: ${resolvedName}` : cp.param}
+                  </span>
+                );
+              })}
             </div>
           )}
 
@@ -1365,6 +1547,16 @@ export default function CallEvalPanel({
           </div>
 
           <div className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
+            {/* QA-only AI Evaluation Audit Dropdown (CX pending evaluations only; hidden for PCG & completed) */}
+            {showAiAudit && (
+              <AiEvaluationAuditBox
+                type="call"
+                id={callId}
+                open={isAiAuditOpen}
+                onOpenChange={setIsAiAuditOpen}
+                onValidChange={setCallAuditValid}
+              />
+            )}
             {/* SOP Communication Alert Card */}
             {sopTriggers && sopTriggers.length > 0 && (
               <div style={{
@@ -1436,82 +1628,374 @@ export default function CallEvalPanel({
               </div>
             )}
 
-            {/* Compliance Gates */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 20 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
-                  Compliance Gates
-                </h4>
+            {/* Compliance Gates Collapsible Section */}
+            <div
+              style={{
+                marginBottom: 12,
+                borderRadius: 8,
+                border: '1px solid var(--qa-border, #e5e7eb)',
+                background: 'var(--qa-card, #ffffff)',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                overflow: 'hidden',
+              }}
+            >
+              {/* Dropdown Toggle Header (default hidden/collapsed) */}
+              <button
+                type="button"
+                onClick={() => setIsComplianceOpen((prev) => !prev)}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: isComplianceOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'background 0.15s ease',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#4b5563"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{
+                      transform: isComplianceOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.2s ease',
+                    }}
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                  <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                    Compliance Gates
+                  </h4>
+                  {!hideBorderline && !gateFail && Object.values(gateState).some(g => g.status !== 'fail' && (g.hasBorderline || g.reasoning?.includes('Borderline:'))) && (
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        padding: '2px 8px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        background: '#fef3c7',
+                        color: '#92400e',
+                        border: '1px solid #f59e0b',
+                      }}
+                    >
+                      Needs Manual Check (Borderline)
+                    </span>
+                  )}
+                </div>
+
                 <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>
                   {gateFail ? 'BREACHED' : 'PASS'}
                 </span>
-              </div>
-              {COMPLIANCE_GATES_LIST.map(g => {
-                const gItem = gateState[g.key] || { status: 'pass', reasoning: '' };
-                return (
-                  <div key={g.key} className="eval-gate">
-                    <div style={{ minWidth: 0 }}>
-                      <b>{g.shortLabel}</b>
-                      <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
-                    </div>
-                    <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
-                      {([
-                        { label: 'Pass', val: 'pass' as const },
-                        { label: 'Breach', val: 'fail' as const },
-                        { label: 'NA', val: 'not_applicable' as const },
-                      ]).map(opt => (
-                        <button
-                          key={opt.val} type="button" data-v={opt.val}
-                          aria-pressed={gItem.status === opt.val}
-                          disabled={isReadOnly}
-                          onClick={() => !isReadOnly && handleGateStatusChange(g.key, opt.val)}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
+              </button>
 
-                    {/* Reason for compliance gate (shown only in case of breach) */}
-                    {gItem.status === 'fail' && (
-                      isReadOnly ? (
-                        gItem.reasoning ? (
-                          <div className="eval-gate-extra eval-reason">
-                            <strong>Reason: </strong>{gItem.reasoning}
-                          </div>
-                        ) : null
-                      ) : (
-                        <div className="eval-gate-extra">
-                          <div className="eval-reason-label">Reason for Breach:</div>
-                          <AutoTextarea
-                            className="eval-reason-input"
-                            value={gItem.reasoning}
-                            onChange={e => handleGateReasoningChange(g.key, e.target.value)}
-                            placeholder="Specify reason / citation for this compliance breach…"
-                            rows={2}
-                          />
+              {/* Collapsible Content */}
+              {isComplianceOpen && (
+                <div
+                  style={{
+                    padding: 14,
+                    borderTop: '1px solid var(--qa-border, #e5e7eb)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    background: 'var(--qa-gray-50, #fafafa)',
+                  }}
+                >
+                  {COMPLIANCE_GATES_LIST.map(g => {
+                    const gItem = gateState[g.key] || { status: 'pass', reasoning: '' };
+                    return (
+                      <div key={g.key} className="eval-gate">
+                        <div style={{ minWidth: 0 }}>
+                          <b>{g.shortLabel}</b>
+                          <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
+                          {!hideBorderline && (gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && gItem.status !== 'fail' && (
+                            <span
+                              style={{
+                                display: 'inline-block',
+                                marginLeft: 8,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                background: '#fef3c7',
+                                color: '#92400e',
+                                border: '1px solid #f59e0b',
+                              }}
+                            >
+                              Needs Manual Check (Borderline)
+                            </span>
+                          )}
                         </div>
-                      )
-                    )}
-                  </div>
-                );
-              })}
+                        <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
+                          {([
+                            { label: 'Pass', val: 'pass' as const },
+                            { label: 'Breach', val: 'fail' as const },
+                            { label: 'NA', val: 'not_applicable' as const },
+                          ]).map(opt => (
+                            <button
+                              key={opt.val} type="button" data-v={opt.val}
+                              aria-pressed={gItem.status === opt.val}
+                              disabled={isReadOnly}
+                              onClick={() => !isReadOnly && handleGateStatusChange(g.key, opt.val)}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
+                        {(gItem.status === 'fail' || (!hideBorderline && (gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')))) && (
+                          isReadOnly ? (
+                            gItem.reasoning ? (
+                              <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
+                                <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
+                              </div>
+                            ) : null
+                          ) : (
+                            <div className="eval-gate-extra">
+                              <div className="eval-reason-label" style={gItem.status !== 'fail' ? { color: '#92400e' } : undefined}>
+                                {gItem.status === 'fail' ? 'Reason for Breach:' : 'Borderline — Needs Manual QA Check:'}
+                              </div>
+                              <AutoTextarea
+                                className="eval-reason-input"
+                                value={gItem.reasoning}
+                                onChange={e => handleGateReasoningChange(g.key, e.target.value)}
+                                placeholder="Specify reason / citation for this compliance breach…"
+                                rows={2}
+                              />
+                            </div>
+                          )
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
-            {/* Parameter List */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
-              {isPcg ? (
-                PCG_PARAM_GROUPS.map(grp => (
-                  <div key={grp.group} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 4, borderBottom: '1px solid var(--qa-border)' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--qa-text-2)' }}>
-                        {grp.group}
-                      </span>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--qa-text)', background: 'var(--qa-fill-light)', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--qa-border)' }}>
-                        {grp.weight}
-                      </span>
-                    </div>
-                    {grp.params.map(def => {
-                      const p = def.key;
+            {/* Parameters Collapsible Section */}
+            <div
+              style={{
+                marginBottom: 12,
+                borderRadius: 8,
+                border: '1px solid var(--qa-border, #e5e7eb)',
+                background: 'var(--qa-card, #ffffff)',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                overflow: 'hidden',
+              }}
+            >
+              {/* Dropdown Toggle Header (default hidden/collapsed) */}
+              <button
+                type="button"
+                onClick={() => setIsParametersOpen((prev) => !prev)}
+                style={{
+                  width: '100%',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
+                  border: 'none',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  transition: 'background 0.15s ease',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <svg
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#4b5563"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    style={{
+                      transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.2s ease',
+                    }}
+                  >
+                    <polyline points="6 9 12 15 18 9" />
+                  </svg>
+                  <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                    Parameters
+                  </h4>
+                </div>
+
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
+                  {displayedIqs != null ? `IQS ${displayedIqs}%` : '10 Parameters'}
+                </span>
+              </button>
+
+              {/* Collapsible Content */}
+              {isParametersOpen && (
+                <div
+                  style={{
+                    padding: 14,
+                    borderTop: '1px solid var(--qa-border, #e5e7eb)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    background: 'var(--qa-gray-50, #fafafa)',
+                  }}
+                >
+                  {isPcg ? (
+                    PCG_PARAM_GROUPS.map(grp => (
+                      <div key={grp.group} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 4, borderBottom: '1px solid var(--qa-border)' }}>
+                          <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--qa-text-2)' }}>
+                            {grp.group}
+                          </span>
+                          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--qa-text)', background: 'var(--qa-fill-light)', padding: '1px 6px', borderRadius: 4, border: '1px solid var(--qa-border)' }}>
+                            {grp.weight}
+                          </span>
+                        </div>
+                        {grp.params.map(def => {
+                          const p = def.key;
+                          const item = paramState[p] || { score: 'NA', reasoning: '' };
+                          const isChallenged = challengedMap.has(p);
+                          const challengedNote = challengedMap.get(p);
+
+                          return (
+                            <div
+                              key={p}
+                              style={{
+                                padding: 10,
+                                background: isChallenged ? '#fffbeb' : 'var(--qa-gray-50)',
+                                border: `1px solid ${isChallenged ? 'var(--marker)' : 'var(--qa-border-sub)'}`,
+                                borderRadius: 8
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
+                                  {def.num}. {def.name} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({def.weightStr})</span>
+                                </span>
+                                {isReadOnly ? (
+                                  <ScoreBadge score={item.score} />
+                                ) : (
+                                  <div style={{ display: 'flex', gap: 4 }}>
+                                    {['Yes', 'No', 'NA'].map(val => (
+                                      <button
+                                        key={val}
+                                        onClick={() => handleScoreChange(p, val)}
+                                        style={{
+                                          padding: '2px 8px',
+                                          borderRadius: 4,
+                                          fontSize: 11,
+                                          fontWeight: item.score === val ? 700 : 500,
+                                          border: '1px solid var(--qa-border)',
+                                          background: item.score === val ? 'var(--ink)' : 'var(--qa-card)',
+                                          color: item.score === val ? 'var(--ink-fg)' : 'var(--qa-text)',
+                                          cursor: 'pointer'
+                                        }}
+                                      >
+                                        {val}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {isChallenged && (
+                                <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
+                                  <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}:</strong> {challengedNote || 'No specific note'}
+                                </div>
+                              )}
+
+                              {/* Dropdown toggle for reasoning: default open for No & Partial, closed for Yes & NA */}
+                              {(() => {
+                                const isOpen = isReasonOpen(p, item.score);
+                                const hasReasonContent = Boolean(item.reasoning && item.reasoning.trim());
+                                if (isReadOnly && !hasReasonContent) return null;
+
+                                return (
+                                  <>
+                                    <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleParamReason(p, item.score)}
+                                        style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: 4,
+                                          padding: '2px 4px',
+                                          background: 'transparent',
+                                          border: 'none',
+                                          borderRadius: 4,
+                                          cursor: 'pointer',
+                                          fontSize: 11,
+                                          fontWeight: 500,
+                                          color: 'var(--qa-text-3, #6b7280)',
+                                        }}
+                                      >
+                                        <svg
+                                          width="10"
+                                          height="10"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2.2"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          style={{
+                                            transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                            transition: 'transform 0.15s ease',
+                                          }}
+                                        >
+                                          <polyline points="6 9 12 15 18 9" />
+                                        </svg>
+                                        <span>{isOpen ? 'Hide reason' : 'Show reason'}</span>
+                                      </button>
+                                    </div>
+
+                                    {isOpen && (
+                                      isReadOnly ? (
+                                        item.reasoning ? (
+                                          <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4, padding: '4px 6px', background: 'var(--qa-card, #fff)', borderRadius: 4, border: '1px solid var(--qa-border-sub)' }}>
+                                            {item.reasoning}
+                                          </div>
+                                        ) : null
+                                      ) : (
+                                        <AutoTextarea
+                                          value={item.reasoning}
+                                          onChange={e => handleReasoningChange(p, e.target.value)}
+                                          placeholder={`Reasoning or transcript quote for ${def.name}…`}
+                                          style={{
+                                            width: '100%',
+                                            minHeight: 36,
+                                            fontSize: 11,
+                                            border: '1px solid var(--qa-border)',
+                                            borderRadius: 6,
+                                            padding: '6px 8px',
+                                            outline: 'none',
+                                            resize: 'vertical',
+                                            fontFamily: 'inherit',
+                                            marginTop: 4,
+                                          }}
+                                        />
+                                      )
+                                    )}
+                                  </>
+                                );
+                              })()}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))
+                  ) : (
+                    Object.keys(CALL_IQS_WEIGHTS).map(p => {
                       const item = paramState[p] || { score: 'NA', reasoning: '' };
                       const isChallenged = challengedMap.has(p);
                       const challengedNote = challengedMap.get(p);
@@ -1528,13 +2012,13 @@ export default function CallEvalPanel({
                         >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
                             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
-                              {def.num}. {def.name} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({def.weightStr})</span>
+                              {PARAM_NAMES[p]} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({CALL_IQS_WEIGHTS[p]}%)</span>
                             </span>
                             {isReadOnly ? (
                               <ScoreBadge score={item.score} />
                             ) : (
                               <div style={{ display: 'flex', gap: 4 }}>
-                                {['Yes', 'No', 'NA'].map(val => (
+                                {['Yes', 'Half', 'No', 'NA'].map(val => (
                                   <button
                                     key={val}
                                     onClick={() => handleScoreChange(p, val)}
@@ -1549,7 +2033,7 @@ export default function CallEvalPanel({
                                       cursor: 'pointer'
                                     }}
                                   >
-                                    {val}
+                                    {val === 'Half' ? 'Partial' : val}
                                   </button>
                                 ))}
                               </div>
@@ -1558,134 +2042,113 @@ export default function CallEvalPanel({
 
                           {isChallenged && (
                             <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
-                              <strong>Challenged by Agent:</strong> {challengedNote || 'No specific note'}
+                              <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}:</strong> {challengedNote || 'No specific note'}
                             </div>
                           )}
 
-                          {isReadOnly ? (
-                            item.reasoning ? (
-                              <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4 }}>{item.reasoning}</div>
-                            ) : null
-                          ) : (
-                            <AutoTextarea
-                              value={item.reasoning}
-                              onChange={e => handleReasoningChange(p, e.target.value)}
-                              placeholder={`Reasoning or transcript quote for ${def.name}…`}
-                              style={{
-                                width: '100%',
-                                minHeight: 36,
-                                fontSize: 11,
-                                border: '1px solid var(--qa-border)',
-                                borderRadius: 6,
-                                padding: '6px 8px',
-                                outline: 'none',
-                                resize: 'vertical',
-                                fontFamily: 'inherit',
-                                marginTop: 4,
-                              }}
-                            />
-                          )}
+                          {/* Dropdown toggle for reasoning: default open for No & Partial, closed for Yes & NA */}
+                          {(() => {
+                            const isOpen = isReasonOpen(p, item.score);
+                            const hasReasonContent = Boolean(item.reasoning && item.reasoning.trim());
+                            if (isReadOnly && !hasReasonContent) return null;
+
+                            return (
+                              <>
+                                <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleParamReason(p, item.score)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 4,
+                                      padding: '2px 4px',
+                                      background: 'transparent',
+                                      border: 'none',
+                                      borderRadius: 4,
+                                      cursor: 'pointer',
+                                      fontSize: 11,
+                                      fontWeight: 500,
+                                      color: 'var(--qa-text-3, #6b7280)',
+                                    }}
+                                  >
+                                    <svg
+                                      width="10"
+                                      height="10"
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2.2"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      style={{
+                                        transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                        transition: 'transform 0.15s ease',
+                                      }}
+                                    >
+                                      <polyline points="6 9 12 15 18 9" />
+                                    </svg>
+                                    <span>{isOpen ? 'Hide reason' : 'Show reason'}</span>
+                                  </button>
+                                </div>
+
+                                {isOpen && (
+                                  isReadOnly ? (
+                                    item.reasoning ? (
+                                      <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4, padding: '4px 6px', background: 'var(--qa-card, #fff)', borderRadius: 4, border: '1px solid var(--qa-border-sub)' }}>
+                                        {item.reasoning}
+                                      </div>
+                                    ) : null
+                                  ) : (
+                                    <AutoTextarea
+                                      value={item.reasoning}
+                                      onChange={e => handleReasoningChange(p, e.target.value)}
+                                      placeholder="Reasoning for this parameter score…"
+                                      style={{
+                                        width: '100%',
+                                        minHeight: 36,
+                                        fontSize: 11,
+                                        border: '1px solid var(--qa-border)',
+                                        borderRadius: 6,
+                                        padding: '6px 8px',
+                                        outline: 'none',
+                                        resize: 'vertical',
+                                        fontFamily: 'inherit',
+                                        marginTop: 4,
+                                      }}
+                                    />
+                                  )
+                                )}
+                              </>
+                            );
+                          })()}
                         </div>
                       );
-                    })}
-                  </div>
-                ))
-              ) : (
-                Object.keys(CALL_IQS_WEIGHTS).map(p => {
-                  const item = paramState[p] || { score: 'NA', reasoning: '' };
-                  const isChallenged = challengedMap.has(p);
-                  const challengedNote = challengedMap.get(p);
-
-                  return (
-                    <div
-                      key={p}
-                      style={{
-                        padding: 10,
-                        background: isChallenged ? '#fffbeb' : 'var(--qa-gray-50)',
-                        border: `1px solid ${isChallenged ? 'var(--marker)' : 'var(--qa-border-sub)'}`,
-                        borderRadius: 8
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                        <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
-                          {PARAM_NAMES[p]} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({CALL_IQS_WEIGHTS[p]}%)</span>
-                        </span>
-                        {isReadOnly ? (
-                          <ScoreBadge score={item.score} />
-                        ) : (
-                          <div style={{ display: 'flex', gap: 4 }}>
-                            {['Yes', 'Half', 'No', 'NA'].map(val => (
-                              <button
-                                key={val}
-                                onClick={() => handleScoreChange(p, val)}
-                                style={{
-                                  padding: '2px 8px',
-                                  borderRadius: 4,
-                                  fontSize: 11,
-                                  fontWeight: item.score === val ? 700 : 500,
-                                  border: '1px solid var(--qa-border)',
-                                  background: item.score === val ? 'var(--ink)' : 'var(--qa-card)',
-                                  color: item.score === val ? 'var(--ink-fg)' : 'var(--qa-text)',
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                {val === 'Half' ? 'Partial' : val}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {isChallenged && (
-                        <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
-                          <strong>Challenged by Agent:</strong> {challengedNote || 'No specific note'}
-                        </div>
-                      )}
-
-                      {isReadOnly ? (
-                        item.reasoning ? (
-                          <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4 }}>{item.reasoning}</div>
-                        ) : null
-                      ) : (
-                        <AutoTextarea
-                          value={item.reasoning}
-                          onChange={e => handleReasoningChange(p, e.target.value)}
-                          placeholder="Reasoning for this parameter score…"
-                          style={{
-                            width: '100%',
-                            minHeight: 36,
-                            fontSize: 11,
-                            border: '1px solid var(--qa-border)',
-                            borderRadius: 6,
-                            padding: '6px 8px',
-                            outline: 'none',
-                            resize: 'vertical',
-                            fontFamily: 'inherit',
-                            marginTop: 4,
-                          }}
-                        />
-                      )}
-                    </div>
-                  );
-                })
+                    })
+                  )}
+                </div>
               )}
             </div>
-          </div>
 
-          {/* Sticky commit footer: submit evaluation override */}
-          {!isReadOnly && (
-            <div className="eval-foot" style={{ padding: '12px 16px' }}>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleSubmitOverride}
-                className="eval-submit"
-                style={{ width: '100%' }}
-              >
-                {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}
-              </button>
-            </div>
-          )}
+            {/* Submit evaluation override button placed directly below the 3 sections */}
+            {!isReadOnly && (
+              <div style={{ marginTop: 0 }}>
+                <button
+                  type="button"
+                  disabled={saving || (showAiAudit && !callAuditValid)}
+                  onClick={handleSubmitOverride}
+                  className="eval-submit"
+                  style={{
+                    width: '100%',
+                    opacity: saving || (showAiAudit && !callAuditValid) ? 0.45 : 1,
+                    cursor: saving || (showAiAudit && !callAuditValid) ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </>

@@ -5,6 +5,7 @@ import { readConfig } from '@/lib/config';
 import SettingsClient from '@/components/SettingsClient';
 import { DEFAULT_CHAT_PROCESS_PROMPT } from '@/lib/prompts';
 import { IQS_SYSTEM_PROMPT, BOT_IQS_SYSTEM_PROMPT } from '@/lib/quality';
+import { CHAT_COMPLIANCE_RULES } from '@/lib/scoring/prompt_v4';
 import { CALL_TRANSCRIPTION_PROMPT, ENERGY_TONE_PROMPT, CALL_DISPOSITION_PROMPT, CALL_DISPOSITION_CLASSIFY_PROMPT, CALL_CHUNK_PROMPT, CALL_IQS_SYSTEM_PROMPT } from '@/lib/call-quality';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import { resolveEmailParameters } from '@/lib/email/context-builder';
 import { pcgInboxesOf } from '@/lib/email/inbox';
 import { visiblePromptFields } from '@/lib/prompt-overrides';
 import { PROMPT_DEFAULTS } from '@/lib/prompt-defaults';
+import { getCsatBifurcationList } from '@/lib/csat-bifurcation';
 
 /** The whole Settings screen, as a server component: used by the full page (/settings) and by the popup (@modal/(.)settings). */
 export default async function SettingsPageContent({ inModal = false }: { inModal?: boolean }) {
@@ -37,6 +39,7 @@ export default async function SettingsPageContent({ inModal = false }: { inModal
   const file = (name: string) => { try { return readFileSync(join(process.cwd(), name), 'utf8'); } catch { return '(file not found on this server)'; } };
   const readOnlyPrompts: Record<string, string> = !isAdmin || activeDomain === 'pcg' ? {} : {
     chat_iqs_bot: BOT_IQS_SYSTEM_PROMPT,
+    chat_compliance: CHAT_COMPLIANCE_RULES,
     chat_router: file('PROMPT_router.txt'), chat_analyze: file('PROMPT_analyze.txt'), chat_extract_repayment: file('PROMPT_extract_repayment.txt'),
     call_iqs_legacy: CALL_IQS_SYSTEM_PROMPT, call_transcription: CALL_TRANSCRIPTION_PROMPT, call_energy: ENERGY_TONE_PROMPT,
     call_disposition: CALL_DISPOSITION_PROMPT, call_disposition_classify: CALL_DISPOSITION_CLASSIFY_PROMPT, call_chunk: CALL_CHUNK_PROMPT,
@@ -71,6 +74,7 @@ export default async function SettingsPageContent({ inModal = false }: { inModal
       qualityThresholds: { ...DEFAULT_QUALITY_THRESHOLDS, ...config.qualityThresholds },
       disputeOwner: (config.disputeOwner === 'tl' ? 'tl' : 'qa') as 'qa' | 'tl',
       emailParameters: resolveEmailParameters(config.emailRubric),
+      csatBifurcationMap: getCsatBifurcationList(config),
     }),
     prompts,
     readOnlyPrompts,

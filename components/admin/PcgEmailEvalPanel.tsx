@@ -13,6 +13,7 @@ interface Props {
   onDisputeUpdate?: () => void;
   userRole?: 'admin' | 'tl' | 'agent';
   allowRaiseDispute?: boolean;
+  canOverride?: boolean;
 }
 
 interface EmailBlock {
@@ -22,6 +23,37 @@ interface EmailBlock {
   text?: string;
   contentLines?: string[];
   lines?: string[];
+}
+
+function normalizeEmailTextForDisplay(raw: string): string {
+  if (!raw) return '';
+  let text = raw;
+
+  // Convert HTML block/line tags into newlines before stripping remaining tags
+  if (/<\/?[a-z][\s\S]*?>/i.test(text) || /&(?:nbsp|amp|lt|gt|quot|#39|apos);/i.test(text)) {
+    text = text
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '\n• ')
+      .replace(/<\/(?:p|div|li|tr|h[1-6]|blockquote)>/gi, '\n')
+      .replace(/<\/?[a-zA-Z][^>]*>/g, '')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/(?:&#39;|&apos;)/gi, "'");
+  }
+
+  // Split inline numbered list items (e.g. "1. Foo 2. Bar 3. Baz") onto separate lines
+  text = text.replace(/\s+(?=\d{1,2}\.\s+[A-Z])/g, '\n');
+  // Split inline bullet markers (e.g. "Foo • Bar") onto separate lines
+  text = text.replace(/\s+(?=•\s+)/g, '\n');
+
+  return text
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function parseEmailContent(text: string): EmailBlock[] {
@@ -125,6 +157,27 @@ function parseEmailContent(text: string): EmailBlock[] {
   return blocks;
 }
 
+function splitQuotedEmailThread(raw: string): { mainBody: string; quotedBody: string } {
+  if (!raw) return { mainBody: '', quotedBody: '' };
+  const quoteMarkerRegex =
+    /(?:^|\s)(On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|\d{1,4}|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[\s,./-]+[\s\S]{5,180}?\s+wrote:|-{3,}\s*Original Message\s*-{3,}|From:\s+[^\n]+\s+Sent:\s+)/i;
+  const match = raw.match(quoteMarkerRegex);
+  if (!match || match.index === undefined) {
+    return { mainBody: raw.trim(), quotedBody: '' };
+  }
+  const splitIdx = match.index;
+  const mainBody = raw.slice(0, splitIdx).trim();
+  const rawQuoted = raw.slice(splitIdx).trim();
+  // Clean flattened `> >` quote prefixes into readable line breaks
+  const cleanedQuoted = rawQuoted
+    .replace(/\s+(?:>{1,}\s*){2,}/g, '\n\n')
+    .replace(/(?:^|\n)\s*>+\s?/g, '\n')
+    .replace(/\s+>\s+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { mainBody: mainBody || raw.trim(), quotedBody: mainBody ? cleanedQuoted : '' };
+}
+
 export function FormattedEmailContent({
   content,
   role = 'rm',
@@ -132,17 +185,41 @@ export function FormattedEmailContent({
   content: string;
   role?: 'customer' | 'rm' | 'am' | 'tl';
 }) {
-  const blocks = useMemo(() => parseEmailContent(content || ''), [content]);
+  const [showQuoted, setShowQuoted] = useState(false);
+  const normalizedContent = useMemo(() => normalizeEmailTextForDisplay(content || ''), [content]);
+  const { mainBody, quotedBody } = useMemo(() => splitQuotedEmailThread(normalizedContent), [normalizedContent]);
+  const blocks = useMemo(() => parseEmailContent(mainBody), [mainBody]);
 
   if (!content || !content.trim()) {
     return <div className="text-xs text-slate-400 italic">No content available.</div>;
   }
 
+  const quotedToggle = quotedBody ? (
+    <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+      <button
+        type="button"
+        onClick={() => setShowQuoted((prev) => !prev)}
+        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
+      >
+        <span>{showQuoted ? 'Hide quoted thread' : 'Show quoted thread'}</span>
+        <span className="text-[9px]">{showQuoted ? '▲' : '▼'}</span>
+      </button>
+      {showQuoted && (
+        <div className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 text-[11.5px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap font-sans">
+          {quotedBody}
+        </div>
+      )}
+    </div>
+  ) : null;
+
   // If text is plain unformatted single line or block with no numbers/bullets/salutations
   if (blocks.length === 1 && blocks[0].type === 'paragraph') {
     return (
-      <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans">
-        {content}
+      <div>
+        <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap font-sans">
+          {mainBody}
+        </div>
+        {quotedToggle}
       </div>
     );
   }
@@ -249,6 +326,7 @@ export function FormattedEmailContent({
 
         return null;
       })}
+      {quotedToggle}
     </div>
   );
 }
@@ -260,6 +338,7 @@ export default function PcgEmailEvalPanel({
   onDisputeUpdate,
   userRole = 'admin',
   allowRaiseDispute = false,
+  canOverride,
 }: Props) {
   // Currently viewed reply (defaults to the evaluated reply)
   const [selectedReplyId, setSelectedReplyId] = useState<string>(email.messageId);
@@ -270,8 +349,8 @@ export default function PcgEmailEvalPanel({
   const [disputeNotes, setDisputeNotes] = useState('');
   const [disputeSubmitting, setDisputeSubmitting] = useState(false);
 
-  // Inline Edit Evaluation state (matching PCG Chat Quality — TL only)
-  const canEditEvaluation = userRole === 'tl';
+  // Inline Edit Evaluation state: authorized reviewer can edit
+  const canEditEvaluation = canOverride !== undefined ? canOverride : userRole === 'tl';
   const [isEditing, setIsEditing] = useState(false);
   const [draftParams, setDraftParams] = useState<PcgEmailEvaluation['parameters']>(() => ({ ...email.parameters }));
   const [draftGates, setDraftGates] = useState<PcgEmailEvaluation['complianceFlags']>(() => [...email.complianceFlags]);

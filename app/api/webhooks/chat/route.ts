@@ -41,10 +41,12 @@ import {
   getConversation,
   isScored,
   getUnlinkedCallsForContact,
+  findClosedConversationForCall,
   linkCallToChat,
   insertCallRecording,
   updateCallRecordingMetrics,
   updateCallDisposition,
+  recordCallPipelineFailure,
   saveRobylonWebhookPayload,
 } from '@/lib/robylon/db';
 import { storeHasProcessedEvent, storeMarkProcessedEvent } from '@/lib/store';
@@ -58,7 +60,7 @@ import {
   normalizeRobylonMessages,
   type RobyMessage,
 } from '@/lib/scoring/transcript';
-import { analyzeConversationTiming, type TimedMessage } from '@/lib/quality';
+import { analyzeConversationTiming, isJunkDisposition, type TimedMessage } from '@/lib/quality';
 
 // ── Auth ────────────────────────────────────────────────────────────────────────────
 function isAuthorised(req: NextRequest): boolean {
@@ -269,6 +271,7 @@ async function handleClassificationUpdated(body: any): Promise<NextResponse> {
 
   const disposition    = primary.names?.l1 || '';
   const subDisposition = primary.names?.l2 || '';
+  const isJunk = isJunkDisposition(disposition, subDisposition);
 
   // Upsert conversation with tags (will create row if not yet present)
   await upsertConversation({
@@ -276,6 +279,39 @@ async function handleClassificationUpdated(body: any): Promise<NextResponse> {
     tags: { disposition, sub_disposition: subDisposition },
     webhookTrigger: 'CLASSIFICATION_UPDATED',
   });
+
+  if (isJunk) {
+    // Strictly mark NIL IQS for this chat in iqs_scores and any linked call_evaluations
+    await query(`
+      UPDATE iqs_scores
+      SET iqs_score = NULL,
+          bot_iqs_score = NULL,
+          call_iqs_score = NULL,
+          parameters = CASE 
+            WHEN parameters::jsonb ? '__scores' THEN 
+              jsonb_set(
+                jsonb_set(
+                  jsonb_set(parameters::jsonb, '{__scores,agent_iqs}', 'null'::jsonb),
+                  '{__scores,bot_iqs}', 'null'::jsonb
+                ),
+                '{__scores,call_iqs}', 'null'::jsonb
+              )
+            ELSE parameters 
+          END
+      WHERE chat_id = $1
+    `, [chatId]);
+
+    await query(`
+      UPDATE call_evaluations
+      SET iqs_percent = NULL,
+          applicable_weight = 0,
+          verdict = 'NOT_SCOREABLE'
+      WHERE chat_id = $1
+    `, [chatId]);
+
+    console.log(`[webhook][CLASSIFICATION_UPDATED] Chat ${chatId} has junk tag (${disposition} > ${subDisposition}) — strictly set NIL IQS`);
+    return NextResponse.json({ ok: true, event: 'tags_stored_junk', chat_id: chatId, iqs: null, disposition, subDisposition });
+  }
 
   // Check if transcript already stored and not yet scored
   const conv = await getConversation(chatId);
@@ -553,7 +589,30 @@ async function handleCallComplete(body: any): Promise<NextResponse> {
           }
         }
 
-        // ── Step 6: Chunking removed ─────────────────────────────────────────
+        // ── Step 6: Two-way link — if the chat already closed before this call arrived, link & score now ──
+        if (contactId) {
+          try {
+            const convRow = await findClosedConversationForCall(contactId, calledAt, agentId);
+            if (convRow) {
+              await linkCallToChat(callId, convRow.id);
+              const conv = await getConversation(convRow.id);
+              const tags = conv?.tags as any;
+              const chatDisp = tags?.disposition || '';
+              const chatSub  = tags?.sub_disposition || '';
+              if (conv && chatDisp) {
+                const msgs = Array.isArray(conv.transcript) ? conv.transcript
+                  : Array.isArray((conv.transcript as any)?.messages) ? (conv.transcript as any).messages : [];
+                const chatText = transcriptFromJsonb(msgs);
+                await scoreLinkedCallsForChat(conv.id, chatText, chatDisp, chatSub, config);
+                console.log(`[webhook] Two-way linked & scored call ${callId} → chat ${conv.id}`);
+              } else {
+                console.log(`[webhook] Two-way linked call ${callId} → chat ${convRow.id} (awaiting tags)`);
+              }
+            }
+          } catch (linkErr: any) {
+            console.warn(`[webhook] Two-way link/score failed for call ${callId}:`, linkErr.message);
+          }
+        }
       }
     } catch (err: any) {
       console.error(`[webhook] CC_VOICE_CALL_COMPLETE transcription failed for call ${callId}:`, err.message);
@@ -564,11 +623,9 @@ async function handleCallComplete(body: any): Promise<NextResponse> {
         entityId: callId,
         err,
       });
-      try {
-        await query(`UPDATE call_recordings SET transcript = NULL, status = 'failed' WHERE id = $1`, [callId]);
-      } catch (dbErr: any) {
-        console.error(`[webhook] Failed to update failed call status for ${callId}:`, dbErr.message);
-      }
+      await recordCallPipelineFailure(callId, err.message).catch(dbErr => {
+        console.error(`[webhook] Failed to record call failure for ${callId}:`, dbErr.message);
+      });
     }
   })());
 

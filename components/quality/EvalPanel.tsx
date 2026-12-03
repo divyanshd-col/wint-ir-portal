@@ -1,7 +1,7 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS,
+  PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, isJunkDisposition,
   BOT_PARAM_ORDER, BOT_PARAM_NAMES, BOT_WEIGHTS, ParamScore, normalizeScore,
   V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel,
 } from '@/lib/quality';
@@ -14,6 +14,7 @@ import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { renderWithAttachments } from './attachments';
 import { CsatPill } from './csat';
 import AutoTextarea from './AutoTextarea';
+import AiEvaluationAuditBox, { type AiAuditSelection } from './AiEvaluationAuditBox';
 
 // ── Key maps ──────────────────────────────────────────────────────────────────
 
@@ -269,6 +270,13 @@ export default function EvalPanel({
     }
   }, [userRole]);
 
+  const isQA = (userRole || reviewerRole || '').toLowerCase() === 'quality';
+  const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
+  const [auditValid, setAuditValid] = useState(false);
+  const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
+  const [isComplianceOpen, setIsComplianceOpen] = useState(false);
+  const [isParametersOpen, setIsParametersOpen] = useState(false);
+
   const canMarkKb = ['admin', 'quality'].includes((userRole || reviewerRole || '').toLowerCase());
 
 
@@ -326,14 +334,16 @@ export default function EvalPanel({
     (dispute?.challengedParams ?? []).map(d => [d.param, { note: d.note }])
   );
 
+  const isJunk = isJunkDisposition(disposition);
   const liveIqs = (() => {
+    if (isJunk) return null;
     const scores: Record<string, ParamScore> = {};
     for (const [key, s] of Object.entries(currentParamState)) {
       scores[key] = scoreToParamScore(s.score);
     }
     // currentParamState is keyed by the active generation's PARAM_ORDER (v4 or V3),
     // so pass isV4 to select the matching weight set. The bot tab uses BOT_WEIGHTS.
-    return calculateIQS(scores, activeTab === 'bot', isV4);
+    return calculateIQS(scores, activeTab === 'bot', isV4, disposition);
   })();
 
 const COMPLIANCE_GATES_LIST = [
@@ -345,6 +355,7 @@ const COMPLIANCE_GATES_LIST = [
 interface GateParamState {
   status: 'pass' | 'fail' | 'not_applicable';
   reasoning: string;
+  hasBorderline?: boolean;
 }
 
 function extractGateReasoning(item: any): string {
@@ -410,19 +421,8 @@ function extractGateReasoning(item: any): string {
   return parts.filter(Boolean).join('\n');
 }
 
-function findChatBreachesForGate(params: any, gateKey: string): string {
-  if (!params || typeof params !== 'object') return '';
-  const rawBreaches: any[] = [
-    ...(Array.isArray(params.__breaches) ? params.__breaches : []),
-    ...(Array.isArray(params.breaches) ? params.breaches : []),
-    ...(Array.isArray(params.compliance?.breaches) ? params.compliance.breaches : []),
-    ...(Array.isArray(params.__compliance?.breaches) ? params.__compliance.breaches : []),
-    ...(Array.isArray(params.breach_mentions) ? params.breach_mentions : []),
-  ];
-
-  if (!rawBreaches.length) return '';
-
-  const matched = rawBreaches.filter(b => {
+function matchBreachListForGate(rawList: any[], gateKey: string): any[] {
+  return rawList.filter(b => {
     const t = typeof b === 'string'
       ? b.toLowerCase()
       : ((b.type || '') + ' ' + (b.breach_type || '') + ' ' + (b.category || '') + ' ' + (b.note || '') + ' ' + (b.why || '')).toLowerCase();
@@ -438,6 +438,38 @@ function findChatBreachesForGate(params: any, gateKey: string): string {
     }
     return false;
   });
+}
+
+function findChatBorderlineForGate(params: any, gateKey: string): string {
+  if (!params || typeof params !== 'object') return '';
+  const rawBorderline: any[] = [
+    ...(Array.isArray(params.__borderline_breaches) ? params.__borderline_breaches : []),
+    ...(Array.isArray(params.compliance?.borderline) ? params.compliance.borderline : []),
+  ];
+  if (!rawBorderline.length) return '';
+  const matched = matchBreachListForGate(rawBorderline, gateKey);
+  if (!matched.length) return '';
+  return matched.map(b => {
+    if (typeof b === 'string') return `Borderline: ${b}`;
+    const q = b.quote ? `"${b.quote}"` : '';
+    const n = b.note || b.why || '';
+    return `Borderline: ${q}${n ? ` (${n})` : ''}`.trim();
+  }).filter(Boolean).join('\n');
+}
+
+function findChatBreachesForGate(params: any, gateKey: string): string {
+  if (!params || typeof params !== 'object') return '';
+  const rawBreaches: any[] = [
+    ...(Array.isArray(params.__breaches) ? params.__breaches : []),
+    ...(Array.isArray(params.breaches) ? params.breaches : []),
+    ...(Array.isArray(params.compliance?.breaches) ? params.compliance.breaches : []),
+    ...(Array.isArray(params.__compliance?.breaches) ? params.__compliance.breaches : []),
+    ...(Array.isArray(params.breach_mentions) ? params.breach_mentions : []),
+  ];
+
+  if (!rawBreaches.length) return '';
+
+  const matched = matchBreachListForGate(rawBreaches, gateKey);
 
   if (!matched.length) return '';
 
@@ -460,12 +492,16 @@ function findChatBreachesForGate(params: any, gateKey: string): string {
 function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params?: any): GateParamState {
   if (!rawGates || typeof rawGates !== 'object') {
     const breachReason = params ? findChatBreachesForGate(params, gateKey) : '';
-    return { status: breachReason ? 'fail' : 'pass', reasoning: breachReason };
+    if (breachReason) return { status: 'fail', reasoning: breachReason };
+    const borderlineReason = params ? findChatBorderlineForGate(params, gateKey) : '';
+    return { status: 'pass', reasoning: borderlineReason, hasBorderline: Boolean(borderlineReason) };
   }
   const item = rawGates[gateKey] || (altKey ? rawGates[altKey] : undefined) || rawGates[gateKey.toLowerCase()] || rawGates[gateKey.split('_')[0]];
   if (!item) {
     const breachReason = params ? findChatBreachesForGate(params, gateKey) : '';
-    return { status: breachReason ? 'fail' : 'pass', reasoning: breachReason };
+    if (breachReason) return { status: 'fail', reasoning: breachReason };
+    const borderlineReason = params ? findChatBorderlineForGate(params, gateKey) : '';
+    return { status: 'pass', reasoning: borderlineReason, hasBorderline: Boolean(borderlineReason) };
   }
 
   let status: 'pass' | 'fail' | 'not_applicable' = 'pass';
@@ -492,7 +528,11 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
   if (!reasoning && params && status === 'fail') {
     reasoning = findChatBreachesForGate(params, gateKey);
   }
-  return { status, reasoning };
+  if (!reasoning && params && status === 'pass') {
+    reasoning = findChatBorderlineForGate(params, gateKey);
+  }
+  const hasBorderline = (Array.isArray(item?.borderline) && item.borderline.length > 0) || Boolean(reasoning && reasoning.includes('Borderline:'));
+  return { status, reasoning, hasBorderline };
 }
 
   const gatesData = gates || (parameters as any)?.__gates || (parameters as any)?.gates;
@@ -571,7 +611,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
 
   const primaryLabel = mode === 'resolve'
     ? (isModified ? 'Override & Resolve' : 'Resolve')
-    : (isModified ? 'Save / Override' : 'Submit');
+    : 'Submit Evaluation Override';
 
 
   // Fetch transcript on mount
@@ -629,6 +669,11 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
 
   // Submit evaluation
   async function submit() {
+    if (isQA && !isReadOnly && !auditValid) {
+      setIsAiAuditOpen(true);
+      setSubmitErr('Please select AI Accurate, or AI Needs Correction with at least one reason, before submitting.');
+      return;
+    }
     let noteToUse = noteText.trim();
     if (mode === 'resolve' && !noteToUse) {
       const promptNote = prompt('Enter a resolution note explaining the decision for Agent & TL:');
@@ -1140,63 +1185,214 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
               </div>
             )}
             <div className="eval-scroll-r" style={{ flex: 1, overflowY: 'auto' }}>
-              {/* Compliance Gates — scrolls away with the params to free space for them */}
-              <div className={`eval-gates${gateFail ? ' failed' : ''}`}>
-                <div className="eval-ghead">
-                  <span className="eval-gtitle">Compliance Gates</span>
-                  <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>{gateFail ? 'GATE BREACHED' : 'GATES PASS'}</span>
-                </div>
-                {COMPLIANCE_GATES_LIST.map(g => {
-                  const gItem = gateState[g.key] || { status: 'pass', reasoning: '' };
-                  return (
-                    <div key={g.key} className="eval-gate">
-                      <div style={{ minWidth: 0 }}>
-                        <b>{g.shortLabel}</b>
-                        <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
-                      </div>
-                      <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
-                        {([
-                          { label: 'Pass', val: 'pass' as const },
-                          { label: 'Breach', val: 'fail' as const },
-                          { label: 'NA', val: 'not_applicable' as const },
-                        ]).map(opt => (
-                          <button
-                            key={opt.val} type="button" data-v={opt.val}
-                            aria-pressed={gItem.status === opt.val}
-                            disabled={isReadOnly}
-                            onClick={() => !isReadOnly && handleGateStatusChange(g.key, opt.val)}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
+              {isQA && !isReadOnly && (
+                <AiEvaluationAuditBox
+                  type="chat"
+                  id={chatId}
+                  open={isAiAuditOpen}
+                  onOpenChange={setIsAiAuditOpen}
+                  onSelectionChange={setAuditSelection}
+                  onValidChange={setAuditValid}
+                  style={{ margin: '12px 16px 0' }}
+                />
+              )}
+              {/* Compliance Gates (collapsible, hidden by default) */}
+              <div
+                style={{
+                  margin: '12px 16px',
+                  borderRadius: 8,
+                  border: '1px solid var(--qa-border, #e5e7eb)',
+                  background: 'var(--qa-card, #ffffff)',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsComplianceOpen((prev) => !prev)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: isComplianceOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    transition: 'background 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#4b5563"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{
+                        transform: isComplianceOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.2s ease',
+                      }}
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                      Compliance Gates
+                    </h4>
+                    {!gateFail && Object.values(gateState).some(g => g.status !== 'fail' && (g.hasBorderline || g.reasoning?.includes('Borderline:'))) && (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: '#fef3c7',
+                          color: '#92400e',
+                          border: '1px solid #f59e0b',
+                        }}
+                      >
+                        Needs Manual Check (Borderline)
+                      </span>
+                    )}
+                  </div>
+                  <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>
+                    {gateFail ? 'BREACHED' : 'PASS'}
+                  </span>
+                </button>
 
-                      {/* Reason for compliance gate (shown only in case of breach) */}
-                      {gItem.status === 'fail' && (
-                        isReadOnly ? (
-                          gItem.reasoning ? (
-                            <div className="eval-gate-extra eval-reason">
-                              <strong>Reason: </strong>{gItem.reasoning}
-                            </div>
-                          ) : null
-                        ) : (
-                          <div className="eval-gate-extra">
-                            <div className="eval-reason-label">Reason for Breach:</div>
-                            <AutoTextarea
-                              className="eval-reason-input"
-                              value={gItem.reasoning}
-                              onChange={e => handleGateReasoningChange(g.key, e.target.value)}
-                              placeholder="Specify reason / citation for this compliance breach…"
-                              rows={2}
-                            />
+                {isComplianceOpen && (
+                  <div className={`eval-gates${gateFail ? ' failed' : ''}`} style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)', margin: 0, borderRadius: 0 }}>
+                    {COMPLIANCE_GATES_LIST.map(g => {
+                      const gItem = gateState[g.key] || { status: 'pass', reasoning: '' };
+                      return (
+                        <div key={g.key} className="eval-gate">
+                          <div style={{ minWidth: 0 }}>
+                            <b>{g.shortLabel}</b>
+                            <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
+                            {(gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && gItem.status !== 'fail' && (
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  marginLeft: 8,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  background: '#fef3c7',
+                                  color: '#92400e',
+                                  border: '1px solid #f59e0b',
+                                }}
+                              >
+                                Needs Manual Check (Borderline)
+                              </span>
+                            )}
                           </div>
-                        )
-                      )}
-                    </div>
-                  );
-                })}
+                          <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
+                            {([
+                              { label: 'Pass', val: 'pass' as const },
+                              { label: 'Breach', val: 'fail' as const },
+                              { label: 'NA', val: 'not_applicable' as const },
+                            ]).map(opt => (
+                              <button
+                                key={opt.val} type="button" data-v={opt.val}
+                                aria-pressed={gItem.status === opt.val}
+                                disabled={isReadOnly}
+                                onClick={() => !isReadOnly && handleGateStatusChange(g.key, opt.val)}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
+                          {(gItem.status === 'fail' || gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && (
+                            isReadOnly ? (
+                              gItem.reasoning ? (
+                                <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
+                                  <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
+                                </div>
+                              ) : null
+                            ) : (
+                              <div className="eval-gate-extra">
+                                <div className="eval-reason-label" style={gItem.status !== 'fail' ? { color: '#92400e' } : undefined}>
+                                  {gItem.status === 'fail' ? 'Reason for Breach:' : 'Borderline — Needs Manual QA Check:'}
+                                </div>
+                                <AutoTextarea
+                                  className="eval-reason-input"
+                                  value={gItem.reasoning}
+                                  onChange={e => handleGateReasoningChange(g.key, e.target.value)}
+                                  placeholder="Specify reason / citation for this compliance breach…"
+                                  rows={2}
+                                />
+                              </div>
+                            )
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              {activeParamOrder.map(pascal => {
+
+              {/* Parameters (collapsible, hidden by default) */}
+              <div
+                style={{
+                  margin: '0 16px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--qa-border, #e5e7eb)',
+                  background: 'var(--qa-card, #ffffff)',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsParametersOpen((prev) => !prev)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    transition: 'background 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#4b5563"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{
+                        transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.2s ease',
+                      }}
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                      Parameters
+                    </h4>
+                  </div>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
+                    {shownIqs != null ? `IQS ${shownIqs}%` : `${activeParamOrder.length} Parameters`}
+                  </span>
+                </button>
+
+                {isParametersOpen && (
+                  <div style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)' }}>
+                    {activeParamOrder.map(pascal => {
                 const st       = currentParamState[pascal];
                 const pickKey  = `${activeTab}:${pascal}`;
                 const disputed = (dispute?.challengedParams ?? []).find(c =>
@@ -1300,6 +1496,43 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   </div>
                 );
               })}
+                  </div>
+                )}
+              </div>
+
+              {/* Submit evaluation override button placed directly below Parameters */}
+              <div style={{ margin: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {submitErr && <div className="eval-foot-err" role="alert">{submitErr}</div>}
+                {canMarkKb && (
+                  <>
+                    <label className="eval-kb">
+                      <input type="checkbox" checked={needsKbUpdate} onChange={e => setNeedsKbUpdate(e.target.checked)} />
+                      Mark for KB change
+                    </label>
+                    {needsKbUpdate && (
+                      <input
+                        type="text" className="eval-kb-comment" placeholder="Comment on KB update needed..."
+                        value={kbComment} onChange={e => setKbComment(e.target.value)}
+                      />
+                    )}
+                  </>
+                )}
+                {(mode === 'submit' || mode === 'resolve' || isModified || needsKbUpdate !== initialNeedsKbUpdate) && (
+                  <button
+                    type="button"
+                    className="eval-submit"
+                    onClick={submit}
+                    disabled={submitting || (isQA && !isReadOnly && !auditValid)}
+                    style={{
+                      width: '100%',
+                      opacity: submitting || (isQA && !isReadOnly && !auditValid) ? 0.45 : 1,
+                      cursor: submitting || (isQA && !isReadOnly && !auditValid) ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {submitting ? 'Saving…' : gateFail && mode === 'submit' ? 'Submit Evaluation Override' : primaryLabel}
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Dispute composer for TL */}
@@ -1362,39 +1595,6 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                 <div style={{ fontSize: 12, color: 'var(--qa-text-2)', lineHeight: 1.5 }}>{reviewNote}</div>
               </div>
             )}
-
-            {/* Sticky commit footer: score, gate status, optional KB flag, submit. */}
-            <div className="eval-foot">
-              {submitErr && <div className="eval-foot-err" role="alert">{submitErr}</div>}
-              <div className="eval-status">
-                <div className="eval-big">
-                  <span style={{ fontFamily: 'ui-monospace, monospace' }}>{activeTab === 'bot' ? 'Bot' : 'Agent'} IQS {shownIqs ?? '—'}</span>
-                  <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>{gateFail ? 'GATE BREACHED' : 'GATES PASS'}</span>
-                </div>
-                <div className="eval-small">
-                  {zeroed ? `Computed ${liveIqs ?? '—'} · scored 0 on gate breach` : gateFail ? 'One or more gates breached' : isReadOnly ? 'Saved evaluation' : 'Check the score before you submit'}
-                </div>
-              </div>
-              {canMarkKb && (
-                <>
-                  <label className="eval-kb">
-                    <input type="checkbox" checked={needsKbUpdate} onChange={e => setNeedsKbUpdate(e.target.checked)} />
-                    Mark for KB change
-                  </label>
-                  {needsKbUpdate && (
-                    <input
-                      type="text" className="eval-kb-comment" placeholder="Comment on KB update needed..."
-                      value={kbComment} onChange={e => setKbComment(e.target.value)}
-                    />
-                  )}
-                </>
-              )}
-              {(mode === 'submit' || mode === 'resolve' || isModified || needsKbUpdate !== initialNeedsKbUpdate) && (
-                <button type="button" className="eval-submit" onClick={submit} disabled={submitting}>
-                  {submitting ? 'Saving…' : gateFail && mode === 'submit' ? 'Submit Evaluation Override' : primaryLabel}
-                </button>
-              )}
-            </div>
           </div>
         </div>
       </td>

@@ -46,9 +46,9 @@ export async function GET(req: NextRequest) {
         COUNT(CASE WHEN c.csat_label IN ('bad','could_be_better') THEN 1 END)::numeric
         / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
       )::float AS bad_csat_pct,
-      ROUND(AVG(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::numeric, 1)::float AS avg_iqs,
+      ROUND(AVG(s.iqs_score) FILTER (WHERE c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')::numeric, 1)::float AS avg_iqs,
       ROUND(AVG(c.resolution_seconds)::numeric / 60, 0)::int AS avg_resolution_mins,
-      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
+      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS parameters
     FROM conversations c
     LEFT JOIN iqs_scores s ON s.chat_id = c.id
     WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
@@ -71,8 +71,8 @@ export async function GET(req: NextRequest) {
         COUNT(CASE WHEN c.csat_label IN ('bad','could_be_better') THEN 1 END)::numeric
         / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
       )::float AS bad_csat_pct,
-      ROUND(AVG(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::numeric, 1)::float AS avg_iqs,
-      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
+      ROUND(AVG(s.iqs_score) FILTER (WHERE c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')::numeric, 1)::float AS avg_iqs,
+      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS parameters
     FROM agents a
     JOIN conversations c ON c.agent_id = a.id
     LEFT JOIN iqs_scores s ON s.chat_id = c.id
@@ -100,8 +100,8 @@ export async function GET(req: NextRequest) {
         COUNT(CASE WHEN c.csat_label IN ('bad','could_be_better') THEN 1 END)::numeric
         / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
       )::float AS bad_csat_pct,
-      ROUND(AVG(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::numeric, 1)::float AS avg_iqs,
-      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
+      ROUND(AVG(s.iqs_score) FILTER (WHERE c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')::numeric, 1)::float AS avg_iqs,
+      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS parameters
     FROM conversations c
     LEFT JOIN iqs_scores s ON s.chat_id = c.id
     WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
@@ -141,13 +141,13 @@ export async function GET(req: NextRequest) {
   const paramRows = await query(`
     SELECT
       p.key AS param_name,
-      COUNT(*) FILTER (WHERE (p.val->>'score') = 'false') AS fail_count,
+      COUNT(*) FILTER (WHERE (p.val->>'score') IN ('false', '0', 'No')) AS fail_count,
       COUNT(*) FILTER (
         WHERE p.val->>'score' IS NOT NULL
           AND p.val->>'score' NOT IN ('null','')
       ) AS scored_count,
       ROUND(
-        COUNT(*) FILTER (WHERE (p.val->>'score') = 'false')::numeric
+        COUNT(*) FILTER (WHERE (p.val->>'score') IN ('false', '0', 'No'))::numeric
         / NULLIF(COUNT(*) FILTER (
             WHERE p.val->>'score' IS NOT NULL
               AND p.val->>'score' NOT IN ('null','')

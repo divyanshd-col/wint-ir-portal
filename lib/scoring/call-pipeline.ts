@@ -3,10 +3,12 @@ import { readConfig, type PortalConfig } from '@/lib/config';
 import { getIQSGeminiKeys, callGeminiForCall, geminiGenerate } from '@/lib/gemini';
 import { DEFAULT_GEMINI_MODEL } from '@/lib/models';
 import { analyzeCallFromUri, getMimeType } from '@/lib/call-analyzer';
+import { verifyAndFixCxSpeakerLabels } from '@/lib/cx/speaker-diarization';
 import { getKbContextForScoring } from './engine';
 import { GoogleGenAI } from '@google/genai';
 import { log } from '@/lib/log';
 import { promptOrDefault } from '@/lib/prompt-overrides';
+import { isJunkDisposition } from '@/lib/quality';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
@@ -32,7 +34,17 @@ export const CALL_IQS_WEIGHTS: Record<string, number> = {
   P11: 12 // Energy, warmth, pace (audio)
 };
 
-export function computeCallIQS(scores: Record<string, any>) {
+export function computeCallIQS(
+  scores: Record<string, any>,
+  disposition?: any,
+  subDisposition?: any,
+) {
+  if (isJunkDisposition(disposition, subDisposition)) {
+    return {
+      iqs_percent: null,
+      applicable_weight: 0,
+    };
+  }
   let earned = 0;
   let applicable = 0;
   for (const [param, weight] of Object.entries(CALL_IQS_WEIGHTS)) {
@@ -229,9 +241,11 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
 
   // Fetch the call recording row
   const rows = await query(`
-    SELECT cr.*, conv.id as linked_chat_id, conv.closed_at as chat_closed_at, conv.tags as chat_tags, conv.agent_id as conv_agent_id
+    SELECT cr.*, conv.id as linked_chat_id, conv.closed_at as chat_closed_at, conv.tags as chat_tags, conv.agent_id as conv_agent_id,
+           a.name as agent_name
     FROM call_recordings cr
     LEFT JOIN conversations conv ON conv.id = cr.chat_id
+    LEFT JOIN agents a ON a.id = COALESCE(cr.agent_id, conv.agent_id)
     WHERE cr.id = $1
   `, [callId]);
 
@@ -299,7 +313,10 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
           pyannoteUri,
           fileName: `call_${callId}${mimeType === 'audio/mpeg' ? '.mp3' : '.wav'}`,
           mimeType,
-          apiKey
+          apiKey,
+          agentName: call.agent_name || undefined,
+          callDirection: 'outgoing',
+          durationSeconds: call.duration_seconds || undefined,
         });
 
         segments = analysis.segments || [];
@@ -343,13 +360,48 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
     }
   }
 
+  // ── Stage 2b: Speaker Verification & Auto-Swap Guard ──────────────────────
+  const turnSegmentsOnly = segments.filter((s: any) => s.type === 'turn' || s.type === 'speech' || (!s.type && s.speaker));
+  if (turnSegmentsOnly.length >= 2) {
+    const verified = await verifyAndFixCxSpeakerLabels(turnSegmentsOnly, {
+      agentName: call.agent_name || '',
+      callId,
+      geminiKeys,
+    });
+    if (verified.swapped) {
+      log.info('call-pipeline', `[Call ${callId}] Speaker swap guard corrected labels (${verified.method}): ${verified.reason}`);
+      let turnIdx = 0;
+      segments = segments.map((s: any) => {
+        if (s.type === 'turn' || s.type === 'speech' || (!s.type && s.speaker)) {
+          const updatedTurn = verified.turns[turnIdx++];
+          return { ...s, speaker: updatedTurn.speaker };
+        }
+        if (s.type === 'overlap') {
+          return {
+            ...s,
+            interruption_by: s.interruption_by === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+            speaker_interrupted: s.speaker_interrupted === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+          };
+        }
+        return s;
+      });
+      await query(
+        `UPDATE call_recordings SET transcript = $1, updated_at = NOW() WHERE id = $2`,
+        [JSON.stringify(segments), callId]
+      );
+    }
+  }
+
   // ── Stage 3: Scoreability Check ────────────────────────────────────────────
   const speechSegments = segments.filter((s: any) => s.type === 'turn' || s.type === 'speech');
   const isSystemOnly = speechSegments.length > 0 && speechSegments.every((s: any) => s.speaker === 'SYSTEM');
   const isPureSilence = speechSegments.length === 0;
   const isJunkCall = Boolean(
-    (call.call_disposition && call.call_disposition.toLowerCase().includes('junk')) ||
-    (call.call_sub_disposition && call.call_sub_disposition.toLowerCase().includes('junk'))
+    isJunkDisposition(call.call_disposition, call.call_sub_disposition) ||
+    isJunkDisposition(call.chat_tags) ||
+    isJunkDisposition((call.raw_payload as any)?.call_disposition) ||
+    isJunkDisposition((call.raw_payload as any)?.disposition) ||
+    isJunkDisposition((call.raw_payload as any)?.tags)
   );
 
   const isCustomerTurn = (s: any) => {
@@ -381,8 +433,20 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
         call_gate_result, gates, iqs_scores, iqs_percent, applicable_weight, verdict, status
       ) VALUES ($1, $2, $3, 1, NOW(), 'audio', 'PASS', '{}', '{}', null, 0, 'NOT_SCOREABLE', 'reviewed')
       ON CONFLICT (call_id) DO UPDATE SET verdict = 'NOT_SCOREABLE', status = 'reviewed', scored_at = NOW(), iqs_percent = null, applicable_weight = 0
-      WHERE call_evaluations.status != 'reviewed'
-    `, [callId, call.chat_id, call.agent_id]);
+    `, [callId, call.chat_id, call.agent_id ?? call.conv_agent_id ?? null]);
+
+    if (call.chat_id) {
+      await query(`
+        UPDATE iqs_scores
+        SET call_iqs_score = NULL,
+            parameters = CASE 
+              WHEN parameters::jsonb ? '__scores' THEN 
+                jsonb_set(parameters::jsonb, '{__scores,call_iqs}', 'null'::jsonb)
+              ELSE parameters 
+            END
+        WHERE chat_id = $1
+      `, [call.chat_id]);
+    }
 
     await query(`UPDATE call_recordings SET status = 'scored', updated_at = NOW() WHERE id = $1`, [callId]);
     return { callId, verdict: 'NOT_SCOREABLE', iqs: null };
@@ -593,9 +657,63 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
   // ── Stage 5: Compute + Persist ─────────────────────────────────────────────
   log.info('call-pipeline', `Persisting results for call ${callId}`);
   
+  const isJunkFinal = isJunkCall || isJunkDisposition(callDispo, callSubDispo) || isJunkDisposition(call.chat_tags);
+
   const gateVerdict = gatesResult.call_gate_result || 'PASS';
-  const { iqs_percent, applicable_weight } = computeCallIQS(scoresResult.scores || {});
-  const finalVer = finalVerdict(gateVerdict, iqs_percent);
+  const { iqs_percent: raw_iqs_percent, applicable_weight: raw_applicable_weight } = computeCallIQS(scoresResult.scores || {}, callDispo, callSubDispo);
+  const iqs_percent = isJunkFinal ? null : raw_iqs_percent;
+  const applicable_weight = isJunkFinal ? 0 : raw_applicable_weight;
+  const finalVer = isJunkFinal ? 'NOT_SCOREABLE' : finalVerdict(gateVerdict, iqs_percent);
+
+  if (isJunkFinal && call.chat_id) {
+    await query(`
+      UPDATE iqs_scores
+      SET call_iqs_score = NULL,
+          parameters = CASE 
+            WHEN parameters::jsonb ? '__scores' THEN 
+              jsonb_set(parameters::jsonb, '{__scores,call_iqs}', 'null'::jsonb)
+            ELSE parameters 
+          END
+      WHERE chat_id = $1
+    `, [call.chat_id]);
+  }
+
+  const formatSec = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  };
+  const turnStartByIndex = new Map<number, string>();
+  speechSegments.forEach((s: any, idx: number) => {
+    const ts = s?.ts ?? s?.timestamp;
+    if (typeof ts === 'string' && ts.trim()) {
+      turnStartByIndex.set(idx + 1, ts.trim());
+    } else if (typeof s?.start === 'number' && !isNaN(s.start)) {
+      turnStartByIndex.set(idx + 1, formatSec(s.start));
+    }
+  });
+  const enrichTurnTimestamp = (entry: any) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    if (entry.timestamp) return entry;
+    const ts = entry.turn != null ? turnStartByIndex.get(Number(entry.turn)) : undefined;
+    return ts ? { ...entry, timestamp: ts } : entry;
+  };
+
+  const collectedBorderline: Array<{ gate: string; turn?: number; timestamp?: string; quote?: string; why?: string }> = [];
+  if (Array.isArray(gatesResult.borderline)) {
+    for (const b of gatesResult.borderline) collectedBorderline.push({ gate: 'general', ...(typeof b === 'object' ? enrichTurnTimestamp(b) : { why: String(b) }) });
+  }
+  for (const [gKey, gObj] of Object.entries<any>(gatesResult.gates || {})) {
+    if (Array.isArray(gObj?.evidence)) {
+      gObj.evidence = gObj.evidence.map(enrichTurnTimestamp);
+    }
+    if (Array.isArray(gObj?.borderline)) {
+      gObj.borderline = gObj.borderline.map(enrichTurnTimestamp);
+      for (const b of gObj.borderline) {
+        collectedBorderline.push({ gate: gKey, ...(typeof b === 'object' ? b : { why: String(b) }) });
+      }
+    }
+  }
 
   // Write evaluation record
   await query(`
@@ -604,7 +722,7 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
       gates_prompt_version, iqs_prompt_version, source, speaker_id_confidence, context_truncated,
       call_gate_result, gates, iqs_scores, iqs_percent, applicable_weight, verdict,
       kb_gaps, breach_mentions, borderline_items, status
-    ) VALUES ($1, $2, $3, $4, NOW(), 'v3.1', 'v3.1', 'audio', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')
+    ) VALUES ($1, $2, $3, $4, NOW(), 'v3.2', 'v3.1', 'audio', $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending')
     ON CONFLICT (call_id) DO UPDATE SET
       chat_id = EXCLUDED.chat_id,
       agent_id = EXCLUDED.agent_id,
@@ -638,7 +756,7 @@ export async function runCallPipeline(callId: string, options?: { forceTranscrip
     finalVer,
     JSON.stringify(gatesResult.kb_gaps || scoresResult.kb_gaps || []),
     JSON.stringify(scoresResult.breach_mentions || []),
-    JSON.stringify(gatesResult.borderline || [])
+    JSON.stringify(collectedBorderline)
   ]);
 
   const effectiveCallAgentId = call.agent_id ?? call.conv_agent_id ?? null;

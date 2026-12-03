@@ -60,6 +60,11 @@ const NAV = [
 ];
 
 export default function IRShell({ role, name, skills, children }: IRShellProps) {
+  const roleLower = (role || '').toLowerCase();
+  if (roleLower === 'agent' || roleLower === 'tl' || roleLower === 'quality') {
+    return <>{children}</>;
+  }
+
   return (
     <RoleShell role={role} name={name} skills={skills} navItems={NAV} roleLabel="IR Agent" mainStyle={{ overflow: 'auto' }}>
       {children}

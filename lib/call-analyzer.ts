@@ -10,23 +10,24 @@
 import { readConfig } from './config';
 import { diarizeAudioWithPyannote, pyannoteToPass1 } from './pyannote';
 import { DEFAULT_GEMINI_MODEL } from './models';
+import { verifyAndFixCxSpeakerLabels, auditAndSplitMixedCxTurns } from './cx/speaker-diarization';
 
 const GEMINI_UPLOAD_BASE = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
-const GEMINI_API_BASE    = 'https://generativelanguage.googleapis.com/v1beta';
-const MODEL              = DEFAULT_GEMINI_MODEL;
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+const MODEL = DEFAULT_GEMINI_MODEL;
 
 const MIME_MAP: Record<string, string> = {
-  mp3:  'audio/mpeg',
-  wav:  'audio/wav',
-  m4a:  'audio/mp4',
-  ogg:  'audio/ogg',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  m4a: 'audio/mp4',
+  ogg: 'audio/ogg',
   flac: 'audio/flac',
 };
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export type SpeakerLabel = 'A' | 'B';
-export type SpeakerRole  = 'IR_EXECUTIVE' | 'INVESTOR';
+export type SpeakerRole = 'IR_EXECUTIVE' | 'INVESTOR';
 
 export interface TurnEvent {
   type: 'turn';
@@ -262,11 +263,11 @@ function extractJson(raw: string, allowRepair = true): any {
     return `: ${totalSeconds}`;
   });
   const cleaned = sanitized.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
-  try { return JSON.parse(cleaned); } catch {}
+  try { return JSON.parse(cleaned); } catch { }
   const start = cleaned.indexOf('{');
-  const end   = cleaned.lastIndexOf('}');
+  const end = cleaned.lastIndexOf('}');
   if (start >= 0 && end > start) {
-    try { return JSON.parse(cleaned.slice(start, end + 1)); } catch {}
+    try { return JSON.parse(cleaned.slice(start, end + 1)); } catch { }
   }
   if (allowRepair) {
     const repaired = repairTruncatedJson(cleaned);
@@ -363,8 +364,73 @@ RULES:
 
 // ── Pass 2 prompt ─────────────────────────────────────────────────────────────
 
-function buildPass2Prompt(pass1: Pass1Result): string {
+function buildDirectAnalysisPrompt(agentName?: string, callDirection?: string, durationSeconds?: number): string {
+  const cleanAgent = (agentName || 'Wint Wealth IR Executive').trim();
+  const agentFirstName = cleanAgent.split(/\s+/)[0] || cleanAgent;
+  const directionHint = callDirection
+    ? `${callDirection.toUpperCase()} (Wint Wealth initiates all CX calls to investors; the investor typically answers "Hello?", and the IR Executive introduces themselves)`
+    : 'OUTGOING (Wint Wealth initiates all CX calls to investors; the investor typically answers "Hello?", and the IR Executive introduces themselves)';
+  const durHint = durationSeconds && durationSeconds > 0
+    ? `- Approximate Audio Duration: ~${durationSeconds} seconds. Listen to the ENTIRE audio file until the actual end of the recording (do NOT stop early even if the audio runs slightly past ${durationSeconds}s). ALL timestamps ("start", "end") MUST be raw decimal seconds (e.g. 183.0 for 3m03s — NEVER write MMSS numbers like 303 for 3:03!).`
+    : `- ALL timestamps ("start", "end", "duration") MUST be raw decimal numbers of total seconds (e.g. 125.5, 183.0 — NEVER write MMSS numbers like 303 for 3:03!).`;
+
+  return `You are analysing a customer service phone call for Wint Wealth, an Indian fixed-income investment platform. Two speakers are on this call.
+
+KNOWN CALL METADATA:
+- Wint Wealth IR Executive Name: ${cleanAgent} (First name: ${agentFirstName})
+- Call Direction: ${directionHint}
+${durHint}
+
+YOUR TASKS:
+
+TASK 1 — SPEAKER IDENTIFICATION & BOUNDARY SEPARATION
+Listen to the ENTIRE audio recording from 00:00 to the very last second.
+Distinguish the two voices by acoustic pitch, timbre, and role:
+- "IR_EXECUTIVE": The Wint Wealth employee (${cleanAgent}). Introduces themselves as "${agentFirstName}" and/or "from Wint Wealth", troubleshoots app/account/KYC issues, or explains bonds/FDs.
+- "INVESTOR": The customer being called. Typically answers "Hello?" first, asks about their investments/issues, or asks "Is this Wint Wealth?".
+CRITICAL TURN-SEPARATION RULES (ZERO MIXED TURNS):
+- NEVER merge two different speakers into one turn! Whenever the other person starts speaking (even for a short "Yes", "From where?", "How many months?", or "Okay"), IMMEDIATELY end the current turn and start a NEW turn segment for that speaker.
+- NEVER combine a customer's question with the IR's answer in the same turn, and never put "Ma'am, ..." (IR addressing Investor) inside an INVESTOR turn.
+- If a speaker asks "Is this Wint Wealth?" or "Who is calling?", that is ALWAYS "INVESTOR", never "IR_EXECUTIVE".
+- Keep both voice identities 100% consistent from 00:00 to the end of the call — never flip mid-call.
+
+TASK 2 — FULL TRANSCRIPTION & ENGLISH TRANSLATION
+- Transcribe EVERY turn from 00:00 to the absolute end of the audio (including final closing pleasantries and sign-offs).
+- TRANSLATE ALL NON-ENGLISH AND REGIONAL SPEECH (Hindi, Hinglish, Tamil, Telugu, Kannada, Malayalam, Marathi, etc.) DIRECTLY INTO FLUENT, NATURAL ENGLISH. Do NOT leave Hindi/Hinglish sentences untranslated.
+- ACCURATE PROPER NOUNS & AGENT NAMES: The IR Executive's name is "${cleanAgent}" (First name: "${agentFirstName}"). Transcribe their name accurately as "${cleanAgent}" / "${agentFirstName}". Never substitute or hallucinate incorrect surnames.
+- Transcribe product/entity names ("Wint Wealth", bonds, FDs, Aadhaar, Demat, HDFC, SBI, OTP) accurately.
+- Detect and include any silences >= 2.0s as "silence" events and simultaneous speech as "overlap" events.
+- All timestamps ("start", "end", "duration") MUST be raw decimal numbers of seconds (e.g. 12.5, 145.2).
+
+TASK 3 — TONE ANALYSIS
+For each "turn" segment:
+- sentiment: "positive" | "neutral" | "negative"
+- aggression: 0-10
+- confidence: 0-10 (for IR_EXECUTIVE, null for INVESTOR)
+- empathy: 0-10 (for IR_EXECUTIVE, null for INVESTOR)
+- talk_speed: "slow" | "normal" | "fast"
+
+RETURN FORMAT — ONLY valid MINIFIED JSON, no markdown:
+- Turn: ["turn", speaker, start, end, text, translated, sentiment, aggression, confidence, empathy, talk_speed]
+- Silence: ["silence", start, end, duration, silence_type] ("dead_air" | "processing_pause" | "hold")
+- Overlap: ["overlap", start, end, interruption_by, speaker_interrupted]
+
+Example:
+{"duration_seconds":120.5,"speaker_map":{"A":"INVESTOR","B":"IR_EXECUTIVE"},"speaker_identification_confidence":"high","speaker_identification_signal":"Arpit speaking from Wint Wealth","detected_language":"Hinglish","segments":[["turn","INVESTOR",0.0,2.1,"Hello?",false,"neutral",0,null,null,"normal"],["turn","IR_EXECUTIVE",2.1,6.5,"Hello, good morning sir. I am ${agentFirstName} speaking from Wint Wealth.",true,"positive",0,9,8,"normal"]]}`;
+}
+
+function buildPass2Prompt(pass1: Pass1Result, agentName?: string, callDirection?: string): string {
+  const cleanAgent = (agentName || 'Wint Wealth IR Executive').trim();
+  const agentFirstName = cleanAgent.split(/\s+/)[0] || cleanAgent;
+  const directionHint = callDirection
+    ? `${callDirection.toUpperCase()} (Wint Wealth initiates all CX calls to investors; the investor typically answers "Hello?", and the IR Executive introduces themselves)`
+    : 'OUTGOING (Wint Wealth initiates all CX calls to investors; the investor typically answers "Hello?", and the IR Executive introduces themselves)';
+
   return `You are analysing a customer service call for Wint Wealth, an Indian fixed-income investment platform. Two speakers are on this call.
+
+KNOWN CALL METADATA:
+- Wint Wealth IR Executive Name: ${cleanAgent} (First name: ${agentFirstName})
+- Call Direction: ${directionHint}
 
 You have been given the exact speaker turn structure below, derived from audio analysis. These timestamps are ground truth — do not change them.
 
@@ -375,17 +441,21 @@ YOUR TASKS:
 
 TASK 1 — SPEAKER IDENTIFICATION
 Listen to the full call and determine:
-- Which speaker (A or B) is the IR EXECUTIVE (Wint Wealth employee)?
+- Which speaker (A or B) is the IR EXECUTIVE (Wint Wealth employee: ${cleanAgent})?
 - Which speaker (A or B) is the INVESTOR (customer)?
 
 IR EXECUTIVE identification signal:
-  Explicitly says their own name AND "Wint Wealth" together in one utterance.
-  Example: "Hi, this is Priya from Wint Wealth" or "Main Rahul bol raha hoon, Wint Wealth se."
-  This can happen anywhere in the call — not necessarily first.
-  If you cannot find this signal, label the speaker who answers questions and explains products as IR EXECUTIVE.
+  Explicitly says their own name (${agentFirstName}) AND/OR "Wint Wealth" together in a statement.
+  Example: "Hi, this is ${agentFirstName} from Wint Wealth" or "Main ${agentFirstName} bol raha hoon, Wint Wealth se."
+  This can happen anywhere in the call — not necessarily first (often after the customer says "Hello?").
+  CRITICAL: If a speaker asks "Is this Wint Wealth?", "Who is calling from Wint Wealth?", or "Is this ${agentFirstName}?", that is an INVESTOR question, NOT an IR self-introduction.
+  If you cannot find a clear intro signal, label the speaker who answers questions and explains products as IR EXECUTIVE.
 
 TASK 2 — TRANSCRIPTION
 For each "turn" event in the structure above, transcribe the exact words spoken during that time window.
+ACCURATE PROPER NOUNS & AGENT NAMES:
+- The IR Executive's name is "${cleanAgent}" (First name: "${agentFirstName}"). Transcribe their name accurately as "${cleanAgent}" / "${agentFirstName}" when spoken. Do NOT substitute, mishear, or hallucinate other surnames.
+- Transcribe product names ("Wint Wealth", bonds, FDs, NBFCs, interest rates) accurately.
 CRITICAL COMPLETENESS: Transcribe every single turn through to the very last event in the structure. DO NOT STOP EARLY. Ensure the final instances of the call (closing pleasantries, wrap-up statements, 'thank you', 'take care', 'bye', and disconnection sign-offs) are fully transcribed.
 
 Unanswered calls, dial tones, and silence:
@@ -478,7 +548,7 @@ function validatePass1(data: any, attempt: number): Pass1Result {
     }
     return e as StructureEvent; // fallback in case it's already an object
   }).filter(Boolean);
-  
+
   data.events = mappedEvents;
   const hasTurns = data.events.some((e: any) => e.type === 'turn');
   if (!hasTurns) {
@@ -488,7 +558,7 @@ function validatePass1(data: any, attempt: number): Pass1Result {
   const dur = data.duration_seconds;
   for (const e of data.events) {
     if (e.start > dur) e.start = dur;
-    if (e.end   > dur) e.end   = dur;
+    if (e.end > dur) e.end = dur;
     if (e.type === 'silence' && e.duration) {
       e.duration = Math.min(e.duration, dur - e.start);
     }
@@ -499,11 +569,11 @@ function validatePass1(data: any, attempt: number): Pass1Result {
 // ── Summary computation ───────────────────────────────────────────────────────
 
 function computeSummary(segments: OutputSegment[]): CallAnalysisResult['summary'] {
-  const turns    = segments.filter((s): s is TranscriptSegment => s.type === 'turn');
-  const silences = segments.filter((s): s is SilenceSegment   => s.type === 'silence');
-  const overlaps = segments.filter((s): s is OverlapSegment   => s.type === 'overlap');
+  const turns = segments.filter((s): s is TranscriptSegment => s.type === 'turn');
+  const silences = segments.filter((s): s is SilenceSegment => s.type === 'silence');
+  const overlaps = segments.filter((s): s is OverlapSegment => s.type === 'overlap');
 
-  const execTurns     = turns.filter(t => t.speaker === 'IR_EXECUTIVE');
+  const execTurns = turns.filter(t => t.speaker === 'IR_EXECUTIVE');
   const investorTurns = turns.filter(t => t.speaker === 'INVESTOR');
 
   const avg = (arr: number[]) =>
@@ -515,15 +585,15 @@ function computeSummary(segments: OutputSegment[]): CallAnalysisResult['summary'
   const overallSentiment = totalScore > 0 ? 'positive' : totalScore < 0 ? 'negative' : 'neutral';
 
   return {
-    total_segments:          turns.length,
-    total_silences:          silences.length,
-    total_overlaps:          overlaps.length,
-    dead_air_events:         silences.filter(s => s.silence_type === 'dead_air').length,
+    total_segments: turns.length,
+    total_silences: silences.length,
+    total_overlaps: overlaps.length,
+    dead_air_events: silences.filter(s => s.silence_type === 'dead_air').length,
     executive_avg_confidence: avg(execTurns.map(t => t.confidence ?? 0)),
-    executive_avg_empathy:    avg(execTurns.map(t => t.empathy ?? 0)),
-    investor_avg_aggression:  avg(investorTurns.map(t => t.aggression)),
+    executive_avg_empathy: avg(execTurns.map(t => t.empathy ?? 0)),
+    investor_avg_aggression: avg(investorTurns.map(t => t.aggression)),
     executive_avg_aggression: avg(execTurns.map(t => t.aggression)),
-    overall_sentiment:        overallSentiment,
+    overall_sentiment: overallSentiment,
   };
 }
 
@@ -537,9 +607,12 @@ export async function analyzeCallFromUri(opts: {
   mimeType: string;
   apiKey: string;
   pyannoteApiKey?: string;
+  agentName?: string;
+  callDirection?: string;
+  durationSeconds?: number;
   onProgress?: (msg: string) => void;
 }): Promise<CallAnalysisResult> {
-  const { fileUri, pyannoteUri, recordingUrl, fileName, mimeType, apiKey, pyannoteApiKey, onProgress } = opts;
+  const { fileUri, pyannoteUri, recordingUrl, fileName, mimeType, apiKey, pyannoteApiKey, agentName, callDirection, durationSeconds, onProgress } = opts;
   onProgress?.(`Starting analysis — file already uploaded, URI: ${fileUri.slice(0, 60)}…`);
 
   let pass1: Pass1Result | null = null;
@@ -550,33 +623,34 @@ export async function analyzeCallFromUri(opts: {
     try {
       const config = await readConfig();
       pyKey = config.pyannoteApiKey || '';
-    } catch {}
+    } catch { }
   }
   if (!pyKey) {
     pyKey = process.env.PYANNOTE_API_KEY || process.env.PYANNOTEAI_API_KEY || '';
   }
 
-  if (!pyKey) {
-    throw new Error('Pyannote API key is not configured');
-  }
-
-  // Attempt Pyannote diarization
+  // Attempt Pyannote diarization first, with graceful fallback to direct single-pass metadata-anchored transcription
   const diarizeUrl = pyannoteUri || (recordingUrl ?? (fileUri.startsWith('http') && !fileUri.includes('googleapis.com') ? fileUri : ''));
-  if (!diarizeUrl) {
-    throw new Error('Pyannote diarization requires a public recording URL or valid media URI');
+  if (pyKey && diarizeUrl) {
+    try {
+      onProgress?.('Running speaker diarization using Pyannote precision-2 model…');
+      const pySegments = await diarizeAudioWithPyannote(diarizeUrl, pyKey, onProgress);
+      const p1 = pyannoteToPass1(pySegments);
+      pass1 = p1;
+      onProgress?.(`Pyannote diarization complete — ${p1.events.length} events, duration=${p1.duration_seconds}s`);
+      console.log(`[Diarization Output] Call: ${fileName}`, JSON.stringify(p1, null, 2));
+    } catch (pyErr: any) {
+      onProgress?.(`Pyannote diarization unavailable (${pyErr?.message || pyErr}) — falling back to direct metadata-anchored transcription…`);
+      console.warn(`[Diarization Fallback] Call ${fileName}: ${pyErr?.message || pyErr}`);
+    }
+  } else {
+    onProgress?.('Pyannote key/URL unavailable — running direct metadata-anchored transcription…');
   }
 
-  onProgress?.('Running speaker diarization using Pyannote precision-2 model…');
-  const pySegments = await diarizeAudioWithPyannote(diarizeUrl, pyKey, onProgress);
-  const p1 = pyannoteToPass1(pySegments);
-  pass1 = p1;
-  onProgress?.(`Pyannote diarization complete — ${p1.events.length} events, duration=${p1.duration_seconds}s`);
-  console.log(`[Diarization Output] Call: ${fileName}`, JSON.stringify(p1, null, 2));
-
-  if (!pass1) throw new Error('Pass 1 did not produce a result');
-
-  // ── Pass 2: Transcription + analysis ─────────────────────────────────────
-  const pass2Prompt = buildPass2Prompt(pass1);
+  // ── Pass 2 (or direct single-pass fallback): Transcription + analysis ───
+  const pass2Prompt = pass1
+    ? buildPass2Prompt(pass1, agentName, callDirection)
+    : buildDirectAnalysisPrompt(agentName, callDirection, durationSeconds);
   onProgress?.(`Pass 2 prompt built (${(pass2Prompt.length / 1000).toFixed(1)}k chars)`);
   let pass2: any = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -609,13 +683,22 @@ export async function analyzeCallFromUri(opts: {
 
   onProgress?.('Building final result…');
   const rawSegments = pass2.segments ?? [];
-  const segments: OutputSegment[] = rawSegments.map((s: any) => {
+  const rawSpeakerMap: Record<string, string> = pass2.speaker_map ?? { A: 'IR_EXECUTIVE', B: 'INVESTOR' };
+  let segments: OutputSegment[] = rawSegments.map((s: any) => {
     if (!Array.isArray(s) || s.length === 0) return null;
     const type = s[0];
+    const resolveSpk = (val: any): SpeakerRole => {
+      const k = String(val || '').trim();
+      const mapped = rawSpeakerMap[k] || rawSpeakerMap[k.toUpperCase()] || k;
+      const upper = String(mapped).trim().toUpperCase();
+      return (upper === 'IR_EXECUTIVE' || upper === 'IR EXECUTIVE' || upper === 'IR' || upper === 'AGENT')
+        ? 'IR_EXECUTIVE'
+        : 'INVESTOR';
+    };
     if (type === 'turn') {
       return {
         type: 'turn',
-        speaker: s[1],
+        speaker: resolveSpk(s[1]),
         start: s[2],
         end: s[3],
         text: s[4],
@@ -639,21 +722,69 @@ export async function analyzeCallFromUri(opts: {
         type: 'overlap',
         start: s[1],
         end: s[2],
-        interruption_by: s[3],
-        speaker_interrupted: s[4]
+        interruption_by: resolveSpk(s[3]),
+        speaker_interrupted: resolveSpk(s[4])
       } as OverlapSegment;
     }
     return null;
   }).filter(Boolean) as OutputSegment[];
+
+  // Post-transcription speaker verification & auto-swap guard
+  const turnOnly = segments.filter((s): s is TranscriptSegment => s.type === 'turn');
+  const verified = await verifyAndFixCxSpeakerLabels(turnOnly, {
+    agentName: agentName || '',
+    callId: fileName,
+    geminiKeys: [apiKey],
+  });
+  let finalSpeakerMap = pass2.speaker_map ?? { A: 'IR_EXECUTIVE', B: 'INVESTOR' };
+  if (verified.swapped) {
+    let turnIdx = 0;
+    segments = segments.map((seg) => {
+      if (seg.type === 'turn') {
+        const updatedTurn = verified.turns[turnIdx++];
+        return { ...seg, speaker: updatedTurn.speaker as SpeakerRole };
+      }
+      if (seg.type === 'overlap') {
+        return {
+          ...seg,
+          interruption_by: seg.interruption_by === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+          speaker_interrupted: seg.speaker_interrupted === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+        };
+      }
+      return seg;
+    });
+    finalSpeakerMap = {
+      A: finalSpeakerMap.A === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+      B: finalSpeakerMap.B === 'IR_EXECUTIVE' ? 'INVESTOR' : 'IR_EXECUTIVE',
+    };
+    onProgress?.(`Speaker swap guard triggered (${verified.method}): ${verified.reason}`);
+  }
+
+  // Boundary auditor: split any mixed-speaker turns (e.g. user question glued to IR answer)
+  const currentTurns = segments.filter((s): s is TranscriptSegment => s.type === 'turn');
+  const audited = await auditAndSplitMixedCxTurns(currentTurns, {
+    agentName: agentName || '',
+    callId: fileName,
+    geminiKeys: [apiKey],
+  });
+  if (audited.modified) {
+    const nonTurns = segments.filter((s) => s.type !== 'turn');
+    segments = [
+      ...(audited.turns as TranscriptSegment[]),
+      ...nonTurns,
+    ].sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
+    onProgress?.(`Boundary auditor split/refined mixed-speaker turns (${currentTurns.length} -> ${audited.turns.length} turns)`);
+  }
+
   const summary = computeSummary(segments);
   console.log(`[Transcript Output] Call: ${fileName}`, JSON.stringify(segments, null, 2));
 
   return {
     status: 'success',
     file_name: fileName,
-    duration_seconds: pass1.duration_seconds,
+    duration_seconds: pass1?.duration_seconds ?? pass2.duration_seconds ?? Math.max(...segments.map(s => s.end || 0), 0),
     detected_language: pass2.detected_language ?? 'Unknown',
-    speaker_map: pass2.speaker_map ?? { A: 'IR_EXECUTIVE', B: 'INVESTOR' },
+    speaker_map: finalSpeakerMap,
     speaker_identification_confidence: pass2.speaker_identification_confidence ?? 'low',
     speaker_identification_signal: pass2.speaker_identification_signal ?? '',
     summary,

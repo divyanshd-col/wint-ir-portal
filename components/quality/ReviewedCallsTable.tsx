@@ -7,6 +7,7 @@ import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from './sort';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
 import * as T from './tableStyles';
+import { isJunkDisposition } from '@/lib/quality';
 
 interface Props {
   leadingFilter?: React.ReactNode;
@@ -94,9 +95,13 @@ const CallEvalRow = React.memo(function CallEvalRow({
           )}
         </td>
         <td style={tdNum}>
-          <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
-            {call.iqsScore ?? '—'}
-          </span>
+          {(!isJunkDisposition(call.disposition) && call.iqsScore !== null) ? (
+            <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
+              {call.iqsScore}
+            </span>
+          ) : (
+            <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>NIL</span>
+          )}
         </td>
         <td style={td}>{call.reviewedBy || 'System'}</td>
         <td style={tdAct}>
@@ -151,6 +156,7 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
   const [callIdSearch, setCallIdSearch] = useState(initialCallId || '');
   const [mobileSearch, setMobileSearch] = useState(initialMobile || '');
   const [debouncedMobile, setDebouncedMobile] = useState(initialMobile || '');
+  const [agentSearch, setAgentSearch] = useState('');
   const [dispFilter, setDispFilter] = useState<string[]>([]);
   const [dispSearch, setDispSearch] = useState('');
   const [iqsMin, setIqsMin] = useState('');
@@ -191,9 +197,12 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
       const res = await fetch(`/api/cx/qa/calls-to-review?${params}`);
       if (!res.ok) return;
       const data = await res.json();
-      const fetchedCalls: CallToReviewRow[] = data.calls ?? [];
+      let fetchedCalls: CallToReviewRow[] = data.calls ?? [];
+      if (agentSearch.trim()) {
+        fetchedCalls = fetchedCalls.filter(c => c.agentName.toLowerCase().includes(agentSearch.toLowerCase().trim()));
+      }
       setCalls(fetchedCalls);
-      setTotal(data.total ?? 0);
+      setTotal(agentSearch.trim() ? fetchedCalls.length : (data.total ?? 0));
       setPage(pg);
 
       if (!autoExpandedRef.current && initialCallId) {
@@ -206,7 +215,7 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
     } finally {
       setLoading(false);
     }
-  }, [callIdSearch, debouncedMobile, dispFilter, iqsMin, iqsMax, customFrom, customTo, pageSize, agentFilter, initialCallId]);
+  }, [callIdSearch, debouncedMobile, agentSearch, dispFilter, iqsMin, iqsMax, customFrom, customTo, pageSize, agentFilter, initialCallId]);
 
   useEffect(() => { fetchData(1); }, [fetchData]);
 
@@ -268,6 +277,17 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
             height: 32, padding: '0 10px', border: `1px solid ${mobileSearch ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`, borderRadius: 8,
             background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
             outline: 'none', width: 175
+          }}
+        />
+
+        <input
+          placeholder="Search by Agent…"
+          value={agentSearch}
+          onChange={e => setAgentSearch(e.target.value)}
+          style={{
+            height: 32, padding: '0 10px', border: `1px solid ${agentSearch ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`, borderRadius: 8,
+            background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
+            outline: 'none', width: 140
           }}
         />
 

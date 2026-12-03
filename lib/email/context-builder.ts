@@ -40,6 +40,8 @@ export interface ReplyEvaluationContextInput {
   promptText?: { intro?: string; compliance?: string };
   /** Knowledge-base excerpts relevant to this email (same retrieval as chat and call scoring). Empty or missing = none found. */
   knowledgeBase?: string;
+  /** Non-empty attachment metadata from customer inbound emails and the agent's outbound reply. */
+  attachments?: Array<{ filename: string; contentType?: string; inline?: boolean; source?: 'customer' | 'agent' }>;
 }
 
 export type ParameterScoreValue = 'yes' | 'half' | 'partial' | 'no' | 'na';
@@ -428,12 +430,52 @@ export function cleanEmailText(text: string): string {
     .trim();
 }
 
+/**
+ * Cleans HTML and strips quoted old email reply chains / boilerplate so the
+ * evaluator sees only the new content of each turn without duplicated history.
+ */
+export function stripQuotedEmailChain(text: string): string {
+  const cleaned = cleanEmailText(text);
+  if (!cleaned) return '';
+
+  const splitPatterns: RegExp[] = [
+    /\n\s*On\s+(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{1,2})[^\n]{0,160}wrote:\s*[\r\n]/i,
+    /\n\s*-{2,}\s*Original Message\s*-{2,}/i,
+    /\n\s*-{2,}\s*Forwarded message\s*-{2,}/i,
+    /\n\s*From:\s*[^\n]+\n\s*(?:Sent|Date):\s*[^\n]+/i,
+  ];
+
+  let cut = cleaned;
+  for (const re of splitPatterns) {
+    const match = cut.match(re);
+    if (match && match.index !== undefined && match.index > 0) {
+      cut = cut.slice(0, match.index);
+    }
+  }
+
+  // Drop trailing lines starting with '>' (inline quoted lines) and mobile signatures
+  const lines = cut.split('\n');
+  const kept: string[] = [];
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('>')) continue;
+    if (/^Sent from my (iPhone|iPad|Android|Galaxy|Pixel)/i.test(trimmed)) continue;
+    kept.push(line);
+  }
+
+  const result = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return result || cleaned;
+}
+
 /** Built-in instruction text for the email evaluator; Settings → Prompts can replace either block. */
 export const DEFAULT_EMAIL_PROMPT_INTRO = `You are an expert Quality Assurance & Compliance Auditor at Wint Wealth, evaluating an outbound email reply sent by an agent to an investor.
 
 CORE TASKS:
 1. Synthesize the customer's core query into a clear, concise 1-2 sentence summary under "core_query". Capture the actual question, issue, or request raised by the customer in plain English. Do NOT simply quote or copy-paste verbatim sentences, salutations, or email client boilerplate (e.g. "Sent from iPhone", forwarded message headers).
-2. Evaluate the outbound agent reply against the 7 parameters below and assign "yes", "half", "no", or "na" with rigorous factual reasoning.`;
+2. Classify the disposition (Primary category) and sub_disposition:
+   - Primary categories: Asset, AIF, Bonds, MLD, SIP, KYC, Taxation, Interest Repayment, Liquidity, Net Banking, FD, Wint Ivory, SGB, Others.
+   - IMPORTANT TAXONOMY RULE: Any query or request regarding shifting, moving, or transferring bonds, MDFs, or securities between PANs or Demat accounts (e.g. NSDL-to-NSDL transfers, off-market transfers, transferring from Individual to HUF PAN) MUST be categorized as "Asset" (with sub_disposition such as "Holding Transfer" or "Asset Transfer"), NOT as "KYC". Reserve "KYC" strictly for account opening KYC, CKYC/KRA verification, KYC document rejection/resubmission, or bank verification.
+3. Evaluate the outbound agent reply against the 7 parameters below and assign "yes", "half", "no", or "na" with rigorous factual reasoning.`;
 
 export const DEFAULT_EMAIL_PROMPT_COMPLIANCE = `CRITICAL COMPLIANCE TRIPWIRES:
 Mark compliance_passed as false and list specific violation in compliance_issues if:
@@ -448,9 +490,23 @@ export function buildEmailOutputFormat(paramKeys: string[]): string {
 Return ONLY a valid JSON object in this shape (no markdown formatting, no commentary outside the JSON). Replace every <placeholder> with your own assessment of THIS email:
 {
   "core_query": "<1-2 sentence plain English summary of what the customer asked>",
+  "disposition": "<Primary disposition / category e.g. Asset, AIF, Bonds, MLD, SIP, KYC, Taxation, Interest Repayment, Liquidity, Net Banking, FD, Wint Ivory, SGB, Others>",
+  "sub_disposition": "<Specific sub-disposition / topic e.g. Holding Transfer, HUF KYC, NAV & Returns, Mandate Cancellation, Payout Delay, etc.>",
+  "ticket_summary": "<2-3 sentence overall summary of what this ticket is about and the resolution status>",
+  "thread_summary": {
+    "core_query": "<Core customer request in plain English>",
+    "actions_taken": "<Actions taken by the team so far>",
+    "pending_action": "<Pending tasks / next steps>",
+    "commitments_set": "<Commitments or timelines promised>"
+  },
   "quality_score": <integer 0-100>,
   "compliance_passed": <true or false>,
   "compliance_issues": ["<each specific violation; leave the list empty if none>"],
+  "compliance_gates": {
+    "G1_no_advice": { "status": "<PASS | FAIL | NA>", "reasoning": "<specific check reasoning>" },
+    "G2_no_fabrication": { "status": "<PASS | FAIL | NA>", "reasoning": "<specific check reasoning>" },
+    "G3_identity_first": { "status": "<PASS | FAIL | NA>", "reasoning": "<specific check reasoning>" }
+  },
   "parameter_scores": {
 ${paramKeys.map(k => `    "${k}": "<yes | half | no | na>"`).join(',\n')}
   },
@@ -483,35 +539,42 @@ export function buildEmailEvaluationPrompt(input: ReplyEvaluationContextInput): 
     mergedNote = `\n[NOTE: This ticket contains merged context from a prior merged ticket]:\n${summaryStr}\n`;
   }
 
-  // Conversation history: <= 3 previous emails vs > 3 previous emails
-  if (input.historyCount <= 3) {
-    contextBlock = `PREVIOUS CONVERSATION HISTORY (Full Transcript):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
-  } else {
-    const s = input.threadSummary;
-    contextBlock = `PREVIOUS CONVERSATION SUMMARY (Longer Thread Context):
+  // Conversation history: always include full ordered thread when available, plus 4-part summary for > 3 turns
+  const s = input.threadSummary;
+  const summaryHeader = (input.historyCount > 3 && (s?.core_query || s?.actions_taken || s?.pending_action || s?.commitments_set))
+    ? `PREVIOUS CONVERSATION SUMMARY (Longer Thread Context):
 - Core Customer Query: ${s?.core_query || 'Customer query details on file'}
 - Actions Taken So Far: ${s?.actions_taken || 'Prior updates provided to customer'}
 - Current Pending Task & Owner: ${s?.pending_action || 'None specified'}
-- Commitments / Expectations Set: ${s?.commitments_set || 'Standard SLA'}`;
-  }
+- Commitments / Expectations Set: ${s?.commitments_set || 'Standard SLA'}\n\n`
+    : '';
+  contextBlock = `${summaryHeader}PREVIOUS CONVERSATION HISTORY (Full Ordered Thread):\n${cleanEmailText(input.rawHistory || 'Initial inquiry on ticket.')}`;
 
-  // What the evaluator may check facts against. Client account data and attachment contents are not supplied, and it is told so,
-  // so it notes those claims as unverified instead of guessing from its own knowledge.
+  const attachmentLines = (input.attachments || []).map((att, idx) => {
+    const owner = att.source === 'agent' ? 'Agent reply attachment' : 'Customer email attachment';
+    const inlineTag = att.inline ? ' (inline image)' : '';
+    return `${idx + 1}. [${owner}] ${att.filename} (${att.contentType || 'unknown type'})${inlineTag}`;
+  });
+  const attachmentsBlock = attachmentLines.length > 0
+    ? `\nATTACHMENTS IN THIS THREAD:\n${attachmentLines.join('\n')}\n(If PDF/image attachments are provided alongside this prompt, inspect them directly to verify what documents the customer sent or what the agent attached.)\n`
+    : '';
+
+  // What the evaluator may check facts against. Client account data is not supplied, and it is told to treat unverified account facts leniently.
   const kb = input.knowledgeBase?.trim();
   const referenceBlock = `${kb
     ? `KNOWLEDGE BASE (verify general rules, charges, timelines and steps stated in the reply against this; it may not cover every topic):\n${kb}`
     : 'KNOWLEDGE BASE: no relevant excerpt was found for this email.'}
 
-NOT PROVIDED: the client's account data and the contents of any attachment. Check client-specific facts only against the thread above. If a claim cannot be checked against the thread or the knowledge base, do not mark it wrong from your own knowledge; say in the reasoning that it is unverified.`;
+NOT PROVIDED: the client's live backend account/investment/order data. Check client-specific facts against the thread and any provided attachments. If a client-specific account number, holding, or date cannot be verified from the thread or attachments, treat it LENIENTLY — do NOT penalise or mark it wrong from your own knowledge; note in reasoning that it was treated leniently as unverified account data.`;
 
-  const cleanCustomerMsg = cleanEmailText(input.customerMessage || 'See context above.');
-  const cleanAgentReply = cleanEmailText(input.agentReplyText || '');
+  const cleanCustomerMsg = stripQuotedEmailChain(input.customerMessage || 'See context above.');
+  const cleanAgentReply = stripQuotedEmailChain(input.agentReplyText || '');
 
   return `${intro}
 
 ${mergedNote}
 ${contextBlock}
-
+${attachmentsBlock}
 ---
 CUSTOMER'S LATEST EMAIL:
 ${cleanCustomerMsg}

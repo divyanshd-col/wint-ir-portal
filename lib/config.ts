@@ -47,6 +47,7 @@ export interface PortalConfig {
   pcgQualityPrompt?: string;
   pcgClassificationPrompt?: string;
   pcgTeamAssignments?: Record<string, string>;
+  pcgTlAdminAssignments?: Record<string, string>;
   // ── QA disposition mapping ───────────────────────────────────────────────
   qaDispositionMap?: QADispositionEntry[];
   // ── KB document display names (Drive ID → human-readable name) ──────────────
@@ -61,6 +62,8 @@ export interface PortalConfig {
   pcgEmailInboxes?: string[];
   // ── Email scoring rubric edits (only what differs from DEFAULT_EMAIL_PARAMETERS) ─
   emailRubric?: EmailRubric;
+  // ── CSAT bifurcation mapping (solvable vs unsolvable dispositions) ─────────
+  csatBifurcationMap?: Array<{ disposition: string; subDisposition: string; type: 'solvable' | 'unsolvable' }>;
 }
 
 export interface QADispositionEntry {

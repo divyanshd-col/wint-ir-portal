@@ -12,7 +12,12 @@ interface Props {
   children: React.ReactNode;
 }
 
-export default function TLShell({ role, name, skills, children }: Props) {
+export default function TLShell({ role, name, email, skills, children }: Props) {
+  const roleLower = (role || '').toLowerCase();
+  if (roleLower === 'tl' || roleLower === 'agent' || roleLower === 'quality') {
+    return <>{children}</>;
+  }
+
   return (
     <RoleShell
       role={role}

@@ -57,6 +57,7 @@ interface EvaluationItem {
   customer_email?: string;
   customer_phone?: string;
   thread_summary?: any;
+  ticket_summary?: string | null;
   dispute_notes?: string;
   flag_id?: string;
   challenged_params?: { param: string; note?: string }[];
@@ -497,7 +498,13 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
   );
 }
 
-export default function TLEmailQualityPage() {
+interface TLEmailQualityProps {
+  initialTab?: 'evaluated' | 'raised' | 'reviewed';
+  mode?: 'all' | 'evaluated-only' | 'disputes-only';
+  hideHeader?: boolean;
+}
+
+export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false }: TLEmailQualityProps = {}) {
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
   const [agents, setAgents] = useState<AgentBreakdown[]>([]);
@@ -506,10 +513,21 @@ export default function TLEmailQualityPage() {
   const [selectedAgent, setSelectedAgent] = useState<string>('');
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
   const [loading, setLoading] = useState<boolean>(true);
-  const [tab, setTab] = useState<'evaluated' | 'raised' | 'reviewed'>('evaluated');
+  const defaultTab = mode === 'disputes-only' ? 'raised' : 'evaluated';
+  const [tab, setTab] = useState<'evaluated' | 'raised' | 'reviewed'>(
+    mode === 'evaluated-only'
+      ? 'evaluated'
+      : propInitialTab && ['evaluated', 'raised', 'reviewed'].includes(propInitialTab)
+        ? (mode === 'disputes-only' && propInitialTab === 'evaluated' ? 'raised' : propInitialTab)
+        : defaultTab
+  );
   const [counts, setCounts] = useState<{ evaluated: number; raised: number; reviewed: number } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
+  const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
+  const [expandedParams, setExpandedParams] = useState<Record<string, boolean>>({});
+  const toggleParam = (k: string, defaultExpanded = false) =>
+    setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
 
   // Raise Dispute state for TL
   const [disputingId, setDisputingId] = useState<string | null>(null);
@@ -663,51 +681,55 @@ export default function TLEmailQualityPage() {
   return (
     <div>
       {/* ── Page Header ── */}
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
-          Quality Emails
-        </h1>
-      </div>
+      {!hideHeader && (
+        <div style={{ marginBottom: 20 }}>
+          <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
+            Quality Emails
+          </h1>
+        </div>
+      )}
 
       {/* ── Tabs (left) + period filter (right), same slot as the chat/call pages ── */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0 }}>
-        {([
-          ['evaluated', 'Evaluated Emails', counts?.evaluated],
-          ['raised', 'Disputes Raised', counts?.raised],
-          ['reviewed', 'Reviewed Disputes', counts?.reviewed],
-        ] as const).map(([key, label, n]) => {
-          const active = tab === key;
-          return (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              style={{
-                height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-                background: 'transparent',
-                color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-                fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-                cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-              }}
-            >
-              {label}
-              {n != null && (key === 'evaluated' || n > 0 || key === 'reviewed') && (
-                <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 10, fontWeight: 600, lineHeight: '18px', background: active ? 'var(--ink)' : 'var(--qa-fill-light)', color: active ? 'var(--ink-fg)' : 'var(--qa-text-2)' }}>{n}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      </div>
+      {mode !== 'evaluated-only' && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
+        <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0 }}>
+          {([
+            ...(mode === 'all' ? [['evaluated', 'Evaluated Emails', counts?.evaluated] as const] : []),
+            ['raised', 'Disputes Raised', counts?.raised] as const,
+            ['reviewed', 'Reviewed Disputes', counts?.reviewed] as const,
+          ] as const).map(([key, label, n]) => {
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                style={{
+                  height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
+                  background: 'transparent',
+                  color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
+                  borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
+                  fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
+                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                }}
+              >
+                {label}
+                {n != null && (key === 'evaluated' || n > 0 || key === 'reviewed') && (
+                  <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 10, fontWeight: 600, lineHeight: '18px', background: active ? 'var(--ink)' : 'var(--qa-fill-light)', color: active ? 'var(--ink-fg)' : 'var(--qa-text-2)' }}>{n}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        </div>
+      )}
 
-      {tab === 'raised' && <EmailDisputesSection queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
-      {tab === 'reviewed' && <EmailDisputesSection queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
+      {(mode === 'all' || mode === 'disputes-only') && tab === 'raised' && <EmailDisputesSection queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
+      {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
 
-      {tab === 'evaluated' && (
+      {(mode === 'all' || mode === 'evaluated-only') && tab === 'evaluated' && (
       <>
       {/* ── KPI Cards (Consistent with QAAnalyticsDashboard / IQSRingCard) ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginBottom: 24 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 24 }}>
         <div style={{
           background: 'var(--qa-card)',
           border: '1px solid var(--qa-border)',
@@ -722,23 +744,6 @@ export default function TLEmailQualityPage() {
           </div>
           <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
             Overall team score
-          </div>
-        </div>
-
-        <div style={{
-          background: 'var(--qa-card)',
-          border: '1px solid var(--qa-border)',
-          borderRadius: 8,
-          padding: 20,
-        }}>
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-            Evaluated Replies
-          </div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--qa-text)', marginTop: 6, fontFamily: MONO }}>
-            {teamTotalReplies}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-            Outbound email responses
           </div>
         </div>
 
@@ -997,111 +1002,148 @@ export default function TLEmailQualityPage() {
                             <EmailSplit
                               conversation={<>
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                <div>
-                                  {/* 1. Customer Core Query (Separate & prominent) */}
-                                  <CustomerCoreQueryCard
-                                    threadSummary={reply.thread_summary}
-                                    customerMessage={reply.customer_message}
-                                    subjectLine={reply.subject_line}
-                                    customerEmail={reply.customer_email}
-                                    parameterScores={reply.parameter_scores}
-                                  />
+                                {/* 1. Customer Core Query (Collapsed/hidden by default, toggle to open) */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 10, padding: coreQueryOpen[reply.message_id] ? '10px 14px 14px' : '9px 14px' }}>
+                                  <div
+                                    onClick={() => setCoreQueryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
+                                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', marginBottom: coreQueryOpen[reply.message_id] ? 10 : 0 }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
+                                        Customer Core Query
+                                      </span>
+                                      <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 4, background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' }}>
+                                        AI Synthesized
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setCoreQueryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }));
+                                      }}
+                                      style={{ fontSize: 11, fontWeight: 600, color: '#334155', padding: '2px 8px', borderRadius: 5, border: '1px solid #e2e8f0', background: '#FFFFFF', cursor: 'pointer' }}
+                                    >
+                                      {coreQueryOpen[reply.message_id] ? 'Hide ▲' : 'View ▼'}
+                                    </button>
+                                  </div>
+                                  {coreQueryOpen[reply.message_id] && (
+                                    <CustomerCoreQueryCard
+                                      threadSummary={reply.thread_summary}
+                                      customerMessage={reply.customer_message}
+                                      subjectLine={reply.subject_line}
+                                      customerEmail={reply.customer_email}
+                                      parameterScores={reply.parameter_scores}
+                                      showHeader={false}
+                                    />
+                                  )}
+                                </div>
 
-                                  {/* 2. Customer Inbound Email Thread */}
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 14 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                        <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                                          Customer Inbound Email Thread
+                                {/* 2. Inbound Customer Query Card (PCG style) */}
+                                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
+                                        {(reply.customer_email || 'C').charAt(0).toUpperCase()}
+                                      </div>
+                                      <div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                          <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
+                                            {reply.customer_email ? reply.customer_email.split('@')[0] : 'Customer'}
+                                          </span>
+                                          <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: '#dbeafe', color: '#1e40af', border: '1px solid #bfdbfe', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                                            Customer
+                                          </span>
                                         </div>
                                         {reply.customer_email && (
-                                          <span
-                                            style={{
-                                              fontSize: 11,
-                                              color: '#1d4ed8',
-                                              background: '#eff6ff',
-                                              border: '1px solid #bfdbfe',
-                                              padding: '1px 7px',
-                                              borderRadius: 4,
-                                              fontWeight: 500,
-                                              fontFamily: MONO,
-                                            }}
-                                            title={`User Email: ${reply.customer_email}`}
-                                          >
-                                            {reply.customer_email}
-                                          </span>
+                                          <div style={{ fontSize: 11, color: '#64748b' }}>{reply.customer_email}</div>
                                         )}
                                       </div>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                      <span style={{ fontSize: 10, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                                        Inbound Query
+                                      </span>
                                       <button
                                         type="button"
                                         onClick={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
                                         style={{
-                                          height: 26,
-                                          padding: '0 10px',
-                                          borderRadius: 6,
-                                          fontSize: 11,
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                          border: '1px solid var(--qa-border)',
-                                          background: historyOpen[reply.message_id] ? 'var(--qa-gray-700)' : 'var(--qa-card)',
-                                          color: historyOpen[reply.message_id] ? '#fff' : 'var(--qa-text-2)',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: 5,
-                                          transition: 'all 0.15s',
+                                          height: 24, padding: '0 8px', borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: 'pointer',
+                                          border: '1px solid #cbd5e1', background: historyOpen[reply.message_id] ? '#0f172a' : '#FFFFFF', color: historyOpen[reply.message_id] ? '#FFFFFF' : '#475569',
+                                          display: 'inline-flex', alignItems: 'center', gap: 4,
                                         }}
                                       >
-                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                          <circle cx="12" cy="12" r="10" />
-                                          <polyline points="12 6 12 12 16 14" />
-                                        </svg>
                                         {historyOpen[reply.message_id] ? 'Hide History' : 'History'}
                                       </button>
                                     </div>
+                                  </div>
 
-                                    {historyOpen[reply.message_id] && (
-                                      <EmailHistoryPanel
-                                        customerEmail={reply.customer_email}
-                                        chatId={reply.chat_id}
-                                        ticketId={reply.ticket_id}
-                                        currentMessageId={reply.message_id}
-                                        onClose={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: false }))}
-                                      />
-                                    )}
+                                  {reply.subject_line && (
+                                    <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', background: '#FFFFFF', padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
+                                      <span style={{ color: '#94a3b8', fontWeight: 400 }}>Subject: </span>
+                                      {reply.subject_line}
+                                    </div>
+                                  )}
 
-                                    <CustomerEmailThreadCard
-                                      customerMessage={reply.customer_message}
-                                      subjectLine={reply.subject_line}
+                                  {historyOpen[reply.message_id] && (
+                                    <EmailHistoryPanel
                                       customerEmail={reply.customer_email}
+                                      chatId={reply.chat_id}
+                                      ticketId={reply.ticket_id}
+                                      currentMessageId={reply.message_id}
+                                      onClose={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: false }))}
+                                    />
+                                  )}
+
+                                  <div style={{ background: '#FFFFFF', padding: '12px 14px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                                    <EmailMessageView
+                                      content={reply.customer_message}
+                                      fallback="No inbound customer email text recorded."
                                     />
                                   </div>
-
-                                  {/* Internal Working Notes (highlighted amber, matching chat style) */}
-                                  {reply.internal_notes && reply.internal_notes.length > 0 && (
-                                    <InternalNotesBlock notes={reply.internal_notes} />
-                                  )}
                                 </div>
 
-                                <div>
-                                  <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
-                                    Agent Outbound Response
+                                {/* Internal Working Notes (kept in CX format) */}
+                                {reply.internal_notes && reply.internal_notes.length > 0 && (
+                                  <InternalNotesBlock notes={reply.internal_notes} />
+                                )}
+
+                                {/* 3. Agent Outbound Response (PCG style) */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #86efac', borderRadius: 12, padding: '14px 16px' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #f1f5f9', paddingBottom: 10, marginBottom: 12 }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
+                                        {(reply.agent_name || 'A').charAt(0).toUpperCase()}
+                                      </div>
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{reply.agent_name || 'Unassigned'}</span>
+                                        <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: 4, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0' }}>
+                                          IR
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                                      {new Date(reply.sent_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                    </span>
                                   </div>
-                                  <div style={{
-                                    background: 'var(--qa-card)',
-                                    border: '1px solid var(--qa-border)',
-                                    borderRadius: 8,
-                                    padding: '12px 16px',
-                                    maxHeight: 420,
-                                    overflowY: 'auto',
-                                  }}>
+                                  <div style={{ maxHeight: 420, overflowY: 'auto' }}>
                                     <EmailMessageView
                                       content={reply.agent_reply_text}
                                       fallback="No text content."
                                     />
                                   </div>
+                                  {(reply.effective_score ?? reply.quality_score) !== null && (reply.effective_score ?? reply.quality_score) !== undefined && (
+                                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: '#166534' }}>
+                                      <span style={{ fontWeight: 500 }}>
+                                        ✓ Quality evaluation applied to this reply with full preceding thread context.
+                                      </span>
+                                      <span style={{ fontWeight: 700 }}>IQS Score: {Math.round(Number(reply.effective_score ?? reply.quality_score))}%</span>
+                                    </div>
+                                  )}
                                 </div>
 
-                                {/* ── Dispute Section (TL) ── */}
+                                {/* ── Dispute Section (TL, shown when composing or viewing a dispute) ── */}
+                                {((reply.dispute_status && reply.dispute_status !== 'None') || disputingId === reply.message_id || (disputeSuccessMsg && disputingId === null && expandedId === reply.message_id) || (disputeError && disputingId === reply.message_id)) && (
                                 <div style={{
                                   border: '1px solid var(--qa-border)',
                                   borderRadius: 8,
@@ -1326,133 +1368,129 @@ export default function TLEmailQualityPage() {
                                         </button>
                                       </div>
                                     </div>
-                                  ) : (
-                                    <div style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                                      <div>
-                                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
-                                          Dispute this Score
-                                        </div>
-                                        <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 2 }}>
-                                          Challenge specific parameter grades and submit directly to QA for review.
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() => startDispute(reply)}
-                                        style={{
-                                          height: 34,
-                                          padding: '0 16px',
-                                          border: '1px solid var(--qa-border)',
-                                          borderRadius: 6,
-                                          background: 'var(--qa-card)',
-                                          color: 'var(--qa-text)',
-                                          fontSize: 12,
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                          fontFamily: SANS,
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: 6,
-                                        }}
-                                      >
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>
-                                        </svg>
-                                        Raise Dispute
-                                      </button>
-                                    </div>
-                                  )}
+                                  ) : null}
                                 </div>
+                                )}
                               </div>
                               </>}
                               scoring={<>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                                  Evaluator Feedback &amp; Parameters ({emailParams.length})
-                                </div>
-                                <div style={{
-                                  border: '1px solid var(--qa-border)',
-                                  borderRadius: 8,
-                                  background: 'var(--qa-card)',
-                                  overflow: 'hidden',
-                                }}>
-                                  <div style={{ padding: 16, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, borderBottom: '1px solid var(--qa-border-sub)' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                                      <ScoreRing score={reply.effective_score ?? reply.quality_score} />
-                                      <div>
-                                        <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>{reply.agent_name || 'Unassigned'}</div>
-                                        <div style={{ fontSize: 12, color: 'var(--qa-text-3)', marginTop: 4 }}>
-                                          <span style={{ fontFamily: MONO }}>{reply.chat_id ?? reply.ticket_id}</span>
-                                          {' · '}
-                                          {new Date(reply.sent_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-                                        </div>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                {/* QUALITY SCORE CARD */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                                    <ScoreRing score={reply.effective_score ?? reply.quality_score} />
+                                    <div>
+                                      <div style={{ fontSize: 11.5, color: '#64748b' }}>Quality Score</div>
+                                      <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
+                                        {(reply.effective_score ?? reply.quality_score) !== null && (reply.effective_score ?? reply.quality_score) !== undefined
+                                          ? `${Math.round(Number(reply.effective_score ?? reply.quality_score))}%`
+                                          : '—'}
                                       </div>
                                     </div>
-                                    {(!reply.dispute_status || reply.dispute_status === 'None') && disputingId !== reply.message_id && (
-                                      <button
-                                        type="button"
-                                        onClick={() => startDispute(reply)}
-                                        style={{
-                                          height: 32,
-                                          padding: '0 12px',
-                                          borderRadius: 6,
-                                          border: '1px solid var(--qa-border)',
-                                          background: 'var(--qa-card)',
-                                          color: 'var(--qa-text)',
-                                          fontSize: 12,
-                                          fontWeight: 600,
-                                          cursor: 'pointer',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: 6,
-                                        }}
-                                      >
-                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>
-                                        </svg>
-                                        Raise Dispute
-                                      </button>
-                                    )}
+                                  </div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                                     {reply.dispute_status && reply.dispute_status !== 'None' && (
                                       <span style={{
-                                        fontSize: 12,
+                                        fontSize: 11.5,
                                         fontWeight: 600,
-                                        color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : 'var(--qa-text)'),
+                                        color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : '#334155'),
                                         padding: '4px 8px',
                                         borderRadius: 6,
-                                        background: 'var(--qa-fill-light)',
-                                        border: '1px solid var(--qa-border)',
+                                        background: '#f8fafc',
+                                        border: '1px solid #e2e8f0',
                                       }}>
                                         {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
                                       </span>
                                     )}
                                   </div>
-                                  {((reply.compliance_issues && reply.compliance_issues.length > 0) || reply.qa_notes) && (
-                                    <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--qa-border-sub)', fontSize: 12, lineHeight: 1.5, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                                      {reply.compliance_issues && reply.compliance_issues.length > 0 && (
-                                        <div style={{ color: '#b91c1c', fontWeight: 600 }}>Breaches: {reply.compliance_issues.join(', ')}</div>
-                                      )}
-                                      {reply.qa_notes && <div style={{ color: 'var(--qa-text-2)' }}>{reply.qa_notes}</div>}
+                                </div>
+
+                                {/* 3. COLLAPSIBLE EMAIL QUALITY PARAMETERS (PCG ACCORDION) */}
+                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
+                                      Email Quality Parameters ({emailParams.length})
+                                    </span>
+                                    <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>100% Total Weight</span>
+                                  </div>
+
+                                  {reply.compliance_issues && reply.compliance_issues.length > 0 && (
+                                    <div style={{ fontSize: 12, color: '#b91c1c', fontWeight: 600, background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: 6, padding: '8px 10px' }}>
+                                      Breaches: {reply.compliance_issues.join(', ')}
                                     </div>
                                   )}
-                                  {emailParams.map((def, idx) => {
-                                    const scores = reply.parameter_scores;
-                                    const val = [def.key, ...(def.aliases ?? [])].map(k => scores?.[k]).find(v => v !== undefined);
-                                    const isDisputedParam = (reply.challenged_params?.some(cp => cp.param === def.key) ?? false) || (disputingId === reply.message_id && selectedParams.has(def.key));
-                                    return (
-                                      <ParamScoreRow
-                                        key={def.key}
-                                        name={def.name}
-                                        description={def.description}
-                                        value={val}
-                                        allowNA={def.allowNA}
-                                        weight={def.defaultWeight}
-                                        reason={scores?.__reasoning?.[def.key]}
-                                        last={idx === emailParams.length - 1}
-                                        disputed={isDisputedParam}
-                                      />
-                                    );
-                                  })}
+
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {emailParams.map((def) => {
+                                      const scores = reply.parameter_scores;
+                                      const val = [def.key, ...(def.aliases ?? [])].map(k => scores?.[k]).find(v => v !== undefined);
+                                      const reason = scores?.__reasoning?.[def.key];
+                                      const isDisputedParam = (reply.challenged_params?.some(cp => cp.param === def.key) ?? false) || (disputingId === reply.message_id && selectedParams.has(def.key));
+                                      const norm = String(val ?? '').toLowerCase();
+                                      const defaultExpanded = norm === 'no' || norm === 'half' || norm === 'partial';
+                                      const paramKey = `${reply.message_id}:${def.key}`;
+                                      const isExpanded = expandedParams[paramKey] ?? defaultExpanded;
+                                      const w = def.defaultWeight;
+                                      const badge = norm === 'yes'
+                                        ? { label: `YES (${w}/${w})`, bg: '#dcfce7', color: '#166534', border: '#bbf7d0' }
+                                        : norm === 'half' || norm === 'partial'
+                                          ? { label: `HALF (${w / 2}/${w})`, bg: '#fef3c7', color: '#92400e', border: '#fde68a' }
+                                          : norm === 'no'
+                                            ? { label: `NO (0/${w})`, bg: '#ffe4e6', color: '#9f1239', border: '#fecdd3' }
+                                            : { label: 'NA', bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' };
+
+                                      return (
+                                        <div
+                                          key={def.key}
+                                          style={{
+                                            border: isDisputedParam ? '1px solid #0f172a' : '1px solid #e2e8f0',
+                                            borderRadius: 8,
+                                            overflow: 'hidden',
+                                            background: '#FFFFFF',
+                                          }}
+                                        >
+                                          <div
+                                            onClick={() => toggleParam(paramKey, defaultExpanded)}
+                                            style={{
+                                              padding: '8px 12px',
+                                              background: '#f8fafc',
+                                              display: 'flex',
+                                              alignItems: 'center',
+                                              justifyContent: 'space-between',
+                                              gap: 8,
+                                              cursor: 'pointer',
+                                            }}
+                                          >
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                              <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                {def.name}
+                                              </span>
+                                              <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>({w}%)</span>
+                                              {isDisputedParam && (
+                                                <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 999, background: '#2D2D31', color: '#fff', textTransform: 'uppercase' }}>
+                                                  Disputed
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                              <span style={{
+                                                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 5,
+                                                background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`,
+                                              }}>
+                                                {badge.label}
+                                              </span>
+                                              <span style={{ fontSize: 10, color: '#64748b' }}>{isExpanded ? '▲' : '▼'}</span>
+                                            </div>
+                                          </div>
+                                          {isExpanded && reason && (
+                                            <div style={{ padding: '10px 12px', fontSize: 12, lineHeight: 1.5, color: '#334155', borderTop: '1px solid #e2e8f0', background: '#FFFFFF' }}>
+                                              <strong style={{ color: '#0f172a' }}>Reasoning: </strong>{reason}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
                                 </div>
                               </div>
 

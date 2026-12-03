@@ -21,9 +21,11 @@ import { callGeminiForCall, getIQSGeminiKeys } from '@/lib/gemini';
 import { logFailure, recordItemFailure, recordItemSuccess } from '@/lib/system-health/logger';
 import {
   CALL_TRANSCRIPTION_PROMPT,
+  buildCallTranscriptionPrompt,
   parseTranscriptionResponse,
   extractDurationFromTranscript,
 } from '@/lib/call-quality';
+import { verifyAndFixCxSpeakerLabels } from '@/lib/cx/speaker-diarization';
 import {
   storeHasProcessedEvent,
   storeMarkProcessedEvent,
@@ -174,13 +176,16 @@ async function processCallWebhook(body: any): Promise<void> {
   }
 
   let transcriptionRaw = '';
+  const transcriptionPrompt = agentName
+    ? `${buildCallTranscriptionPrompt(agentName)}\n\n${CALL_TRANSCRIPTION_PROMPT.split('TRANSCRIPTION RULES')[1] ? '══════════════════════════════════════════\nTRANSCRIPTION RULES' + CALL_TRANSCRIPTION_PROMPT.split('TRANSCRIPTION RULES')[1] : ''}`
+    : CALL_TRANSCRIPTION_PROMPT;
   try {
     transcriptionRaw = await callGeminiForCall(
       geminiKeys,
       [{
         parts: [
           { inline_data: { mime_type: mimeType, data: audioBase64 } },
-          { text: CALL_TRANSCRIPTION_PROMPT },
+          { text: transcriptionPrompt },
         ],
       }],
       undefined,
@@ -201,7 +206,27 @@ async function processCallWebhook(body: any): Promise<void> {
 
   await recordItemSuccess('cx_call', callId);
 
-  const { language, segments } = parseTranscriptionResponse(transcriptionRaw);
+  const parsedResp = parseTranscriptionResponse(transcriptionRaw);
+  const language = parsedResp.language;
+  let segments = parsedResp.segments;
+  if (segments.length >= 2) {
+    const turnOnly = segments.filter(s => s.type === 'speech' || s.speaker);
+    const verified = await verifyAndFixCxSpeakerLabels(turnOnly as any, {
+      agentName,
+      callId,
+      geminiKeys,
+    });
+    if (verified.swapped) {
+      let turnIdx = 0;
+      segments = segments.map((s) => {
+        if (s.type === 'speech' || s.speaker) {
+          const updated = verified.turns[turnIdx++];
+          return { ...s, speaker: updated.speaker as any };
+        }
+        return s;
+      });
+    }
+  }
   console.log(`[call-webhook] Transcribed call ${callId} → ${segments.length} segments (${language})`);
 
   await insertCallRecording({

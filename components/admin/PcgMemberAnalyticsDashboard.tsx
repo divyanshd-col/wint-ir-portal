@@ -22,11 +22,14 @@ export interface PcgMemberAnalyticsProps {
     durationSeconds: number;
     isAnswered: boolean;
     category: string;
+    complianceTripwire?: boolean;
+    complianceGate?: { status?: string };
   }>;
   activePersona?: 'agent' | 'tl' | 'admin';
   rmScorecards?: Array<{
     rmName: string;
     totalCalls: number;
+    clientAnsweredCalls?: number;
     connectRate: number;
     pitchScore: number;
     upsellScore: number;
@@ -118,20 +121,36 @@ export default function PcgMemberAnalyticsDashboard({
     else if (dateRange === '7d') setPeriod('7');
   }, [dateRange]);
 
+  const [breachChannel, setBreachChannel] = useState<'all' | 'calls' | 'chats' | 'emails'>('all');
   const [wowTab, setWowTab] = useState<'metrics' | 'params'>('metrics');
-  const [wowChannel, setWowChannel] = useState<'chats' | 'calls'>('calls');
+  const [wowChannel, setWowChannel] = useState<'calls' | 'chats' | 'emails'>('calls');
   const [wowCategory, setWowCategory] = useState<'all' | '13_pitching' | 'upselling' | 'support'>('all');
+
+  const currentTl = useMemo(() => {
+    if (tlName && tlName.trim()) return tlName.trim();
+    if (activePersona === 'tl' && teamLeads && teamLeads.length > 0) {
+      const matched = teamLeads.find(t => (t.rms || []).some((r: string) => availableRms.some(a => isSamePcgAgent(a, r))));
+      if (matched) return matched.tlName;
+      return teamLeads[0].tlName;
+    }
+    return '';
+  }, [tlName, activePersona, teamLeads, availableRms]);
+
+  const mappedTeamRms = useMemo(() => {
+    return availableRms.filter(r => !isSamePcgAgent(r, currentTl));
+  }, [availableRms, currentTl]);
 
   const effectiveRm = useMemo(() => {
     if (
       selectedRm &&
       (availableRms.some((r) => isSamePcgAgent(r, selectedRm)) ||
-        (allTlNames && allTlNames.some((tl) => isSamePcgAgent(tl, selectedRm))))
+        (allTlNames && allTlNames.some((tl) => isSamePcgAgent(tl, selectedRm))) ||
+        (currentTl && isSamePcgAgent(currentTl, selectedRm)))
     ) {
       return selectedRm;
     }
-    return availableRms[0] || selectedRm || '';
-  }, [selectedRm, availableRms, allTlNames]);
+    return availableRms[0] || currentTl || selectedRm || '';
+  }, [selectedRm, availableRms, allTlNames, currentTl]);
 
   useEffect(() => {
     if (effectiveRm) {
@@ -141,17 +160,23 @@ export default function PcgMemberAnalyticsDashboard({
 
   const isCurrentTl = useMemo(() => {
     return (
+      (currentTl && isSamePcgAgent(currentTl, effectiveRm)) ||
       (allTlNames && allTlNames.some((tl) => isSamePcgAgent(tl, effectiveRm))) ||
       (teamLeads && teamLeads.some((tl) => isSamePcgAgent(tl.tlName, effectiveRm))) ||
       ['swetha', 'saiyam', 'dheeraj', 'sravanthi', 'tanisha'].some((tl) =>
         effectiveRm.toLowerCase().includes(tl)
       )
     );
-  }, [allTlNames, teamLeads, effectiveRm]);
+  }, [allTlNames, teamLeads, effectiveRm, currentTl]);
 
   const allSelectableMembers = useMemo(() => {
     const list: Array<{ name: string; isTl: boolean; teamName: string }> = [];
     const seen = new Set<string>();
+
+    if (currentTl) {
+      seen.add(currentTl.toLowerCase().trim());
+      list.push({ name: currentTl, isTl: true, teamName: 'Team Lead' });
+    }
 
     // 1. Team Leads (for Admin view, or if allTlNames is passed)
     if (activePersona === 'admin') {
@@ -173,8 +198,11 @@ export default function PcgMemberAnalyticsDashboard({
       const lower = rm.toLowerCase().trim();
       if (!seen.has(lower)) {
         seen.add(lower);
-        const isTl = (allTlNames && allTlNames.some((tl) => isSamePcgAgent(tl, rm))) ||
-          (teamLeads && teamLeads.some((tl) => isSamePcgAgent(tl.tlName, rm)));
+        const isTl = Boolean(
+          (allTlNames && allTlNames.some((tl) => isSamePcgAgent(tl, rm))) ||
+          (teamLeads && teamLeads.some((tl) => isSamePcgAgent(tl.tlName, rm))) ||
+          (currentTl && isSamePcgAgent(currentTl, rm))
+        );
         const foundTl = teamLeads.find((t) => (t.rms || []).some((r: string) => isSamePcgAgent(r, rm)));
         list.push({
           name: rm,
@@ -185,7 +213,7 @@ export default function PcgMemberAnalyticsDashboard({
     });
 
     return list;
-  }, [activePersona, allTlNames, teamLeads, availableRms]);
+  }, [activePersona, allTlNames, teamLeads, availableRms, currentTl]);
 
 
 
@@ -218,8 +246,11 @@ export default function PcgMemberAnalyticsDashboard({
   const rmAvgIqs = rmScorecard?.overallScore ?? (rmAnswered.length > 0
     ? Math.round(rmAnswered.reduce((acc, c) => acc + (c.iqsScore ?? 0), 0) / rmAnswered.length)
     : 0);
-  const callsVol = rmScorecard?.totalCalls ?? rmCalls.length;
+  const callsVol = rmScorecard?.clientAnsweredCalls ?? rmAnswered.length;
   const callsIqs = rmAvgIqs;
+
+  // Fetch 5-week PCG calls for this RM for Week-on-Week Performance
+  const [wowCalls, setWowCalls] = useState<any[]>([]);
 
   // Fetch PCG chat evaluations for this RM
   const [chats, setChats] = useState<any[]>([]);
@@ -230,9 +261,11 @@ export default function PcgMemberAnalyticsDashboard({
     setLoadingChats(true);
     const params = new URLSearchParams();
     params.set('rm', effectiveRm);
+    params.set('section', 'all');
     params.set('limit', '500');
     if (isCurrentTl) {
       params.set('caller_role', 'tl');
+      params.set('my_chats', 'true');
     }
     if (activePersona) params.set('persona', activePersona);
     if (tlName && activePersona !== 'admin') params.set('tl', tlName);
@@ -284,6 +317,74 @@ export default function PcgMemberAnalyticsDashboard({
   const validIqsChats = filteredChats.filter(c => c.iqsScore != null);
   const chatAvgIqs = validIqsChats.length > 0
     ? Math.round((validIqsChats.reduce((acc, c) => acc + (c.iqsScore || 0), 0) / validIqsChats.length) * 10) / 10
+    : null;
+
+  // Fetch PCG email evaluations for this RM
+  const [emails, setEmails] = useState<any[]>([]);
+  const [loadingEmails, setLoadingEmails] = useState(false);
+
+  useEffect(() => {
+    if (!effectiveRm) return;
+    setLoadingEmails(true);
+    const params = new URLSearchParams();
+    params.set('rmName', effectiveRm);
+    params.set('section', 'all');
+    params.set('limit', '500');
+    if (isCurrentTl) {
+      params.set('caller_role', 'tl');
+      params.set('my_emails', 'true');
+    }
+    if (activePersona) params.set('persona', activePersona);
+    if (tlName && activePersona !== 'admin') params.set('tlName', tlName);
+
+    fetch(`/api/admin/pcg-emails?${params.toString()}`)
+      .then(res => res.json())
+      .then(data => {
+        setEmails(Array.isArray(data.emails) ? data.emails : []);
+      })
+      .catch(err => {
+        console.error('[PcgMemberAnalyticsDashboard] Failed to fetch emails:', err);
+      })
+      .finally(() => {
+        setLoadingEmails(false);
+      });
+  }, [effectiveRm, activePersona, tlName, isCurrentTl]);
+
+  const filteredEmails = useMemo(() => {
+    if (!emails || emails.length === 0) return [];
+    const now = new Date();
+    let minDate: Date | null = null;
+    let maxDate: Date | null = null;
+
+    if (period === '7') {
+      minDate = new Date(now.getTime() - 7 * 86400000);
+    } else if (period === '30') {
+      minDate = new Date(now.getTime() - 30 * 86400000);
+    } else if (period === 'custom' && customFrom && customTo) {
+      minDate = new Date(customFrom + 'T00:00:00');
+      maxDate = new Date(customTo + 'T23:59:59.999Z');
+    }
+
+    const res = emails.filter(e => {
+      const dateStr = e.evaluatedAt || e.sentAt;
+      if (!dateStr) return true;
+      const d = new Date(dateStr);
+      if (minDate && d < minDate) return false;
+      if (maxDate && d > maxDate) return false;
+      return true;
+    });
+
+    if (res.length === 0 && emails.length > 0 && period !== 'custom') {
+      return emails;
+    }
+
+    return res;
+  }, [emails, period, customFrom, customTo]);
+
+  const emailCount = filteredEmails.length;
+  const validIqsEmails = filteredEmails.filter(e => e.iqsScore != null && e.iqsScore > 0);
+  const emailAvgIqs = validIqsEmails.length > 0
+    ? Math.round((validIqsEmails.reduce((acc, e) => acc + (e.iqsScore || 0), 0) / validIqsEmails.length) * 10) / 10
     : null;
 
   // Derive chat parameter scores mapped to the 11 PCG quality parameters
@@ -366,6 +467,114 @@ export default function PcgMemberAnalyticsDashboard({
     return Math.round((earnedTotal / maxTotal) * 1000) / 10;
   }, [filteredChats]);
 
+  // Derive email parameter scores mapped to the 11 PCG quality parameters
+  const getEmailParamScore = useCallback((callParamKey: string): number | null => {
+    if (filteredEmails.length === 0) return null;
+
+    const paramMapping: Record<string, string[]> = {
+      CallOpening: ['opening_and_closing', 'OpeningClosing'],
+      CallClosing: ['opening_and_closing', 'OpeningClosing'],
+      TechnicalLegal: ['accuracy', 'TechnicalLegal', 'TechnicallyLegal'],
+      AllQuestions: ['issue_resolution', 'AllQuestions', 'IssueResolution'],
+      Expectation: ['expectation_setting', 'Expectation', 'ExpectationSetting'],
+      Process: ['personalisation', 'Personalisation', 'Process'],
+      Grammar: ['sentences_simple_to_understand', 'Grammar', 'readability_and_tone'],
+      Fillers: [],
+      EnergyTone: ['sentences_simple_to_understand', 'EnergyTone'],
+      ActiveListening: ['empathy', 'ActiveListening', 'Empathy'],
+      Simplifying: ['sentences_simple_to_understand', 'Simplifying'],
+    };
+
+    const emailKeys = paramMapping[callParamKey] || [];
+    if (emailKeys.length === 0) return null;
+
+    let earnedTotal = 0;
+    let maxTotal = 0;
+
+    filteredEmails.forEach(email => {
+      let params = email.parameters;
+      if (typeof params === 'string') {
+        try { params = JSON.parse(params); } catch { }
+      }
+      if (!params || typeof params !== 'object') return;
+
+      emailKeys.forEach(ek => {
+        let p: any = null;
+        if (Array.isArray(params)) {
+          p = params.find((x: any) => x.id === ek || x.key === ek || x.name === ek);
+        } else {
+          p = params[ek];
+        }
+        if (!p) return;
+
+        const rawScore = (p.score || p.status || '').toString().toLowerCase();
+        if (rawScore === 'na' || rawScore === 'n/a' || p.isApplicable === false) return;
+
+        const maxScore = Number(p.maxScore ?? p.weight ?? 10);
+        maxTotal += maxScore;
+
+        if (rawScore === 'yes' || rawScore === 'pass') earnedTotal += maxScore;
+        else if (rawScore === 'half' || rawScore === 'partial') earnedTotal += maxScore * 0.5;
+        else if (rawScore === 'no' || rawScore === 'fail') earnedTotal += 0;
+        else if (p.earnedScore != null) earnedTotal += Number(p.earnedScore);
+      });
+    });
+
+    if (maxTotal === 0) return null;
+    return Math.round((earnedTotal / maxTotal) * 1000) / 10;
+  }, [filteredEmails]);
+
+  // Derive direct email parameter score for email-specific parameter views
+  const getEmailDirectParamScore = useCallback((emailKey: string): number | null => {
+    if (filteredEmails.length === 0) return null;
+
+    const keyAliases: Record<string, string[]> = {
+      accuracy: ['accuracy', 'TechnicalLegal', 'TechnicallyLegal'],
+      issue_resolution: ['issue_resolution', 'AllQuestions', 'IssueResolution', 'resolution'],
+      expectation_setting: ['expectation_setting', 'Expectation', 'ExpectationSetting'],
+      personalisation: ['personalisation', 'personalization', 'Personalisation', 'Personalization'],
+      empathy: ['empathy', 'ActiveListening', 'Empathy'],
+      sentences_simple_to_understand: ['sentences_simple_to_understand', 'sentences', 'Sentences', 'readability_and_tone', 'clarity'],
+      opening_and_closing: ['opening_and_closing', 'opening_closing_message', 'OpeningClosing', 'greeting_and_closing'],
+    };
+
+    const targetKeys = keyAliases[emailKey] || [emailKey];
+    let earnedTotal = 0;
+    let maxTotal = 0;
+
+    filteredEmails.forEach(email => {
+      let params = email.parameters;
+      if (typeof params === 'string') {
+        try { params = JSON.parse(params); } catch { }
+      }
+      if (!params || typeof params !== 'object') return;
+
+      targetKeys.forEach(k => {
+        let p: any = null;
+        if (Array.isArray(params)) {
+          p = params.find((x: any) => x.id === k || x.key === k || x.name === k);
+        } else {
+          p = params[k];
+        }
+        if (!p) return;
+
+        const rawScore = (p.score || p.status || '').toString().toLowerCase();
+        if (rawScore === 'na' || rawScore === 'n/a' || p.isApplicable === false) return;
+
+        const maxScore = Number(p.maxScore ?? p.weight ?? 10);
+        maxTotal += maxScore;
+
+        if (rawScore === 'yes' || rawScore === 'pass') earnedTotal += maxScore;
+        else if (rawScore === 'half' || rawScore === 'partial') earnedTotal += maxScore * 0.5;
+        else if (rawScore === 'no' || rawScore === 'fail') earnedTotal += 0;
+        else if (p.earnedScore != null) earnedTotal += Number(p.earnedScore);
+      });
+    });
+
+    if (maxTotal === 0) return null;
+    return Math.round((earnedTotal / maxTotal) * 1000) / 10;
+  }, [filteredEmails]);
+
   // Canonical 11 PCG Call Quality Parameters across 3 Skill Groups (Process Skills 50%, Communication 30%, Customer Service 20%)
   const PCG_PARAMETERS = [
     { key: 'CallOpening', label: 'Call Opening', weight: 5, deptScore: 95 },
@@ -427,13 +636,116 @@ export default function PcgMemberAnalyticsDashboard({
     return null;
   };
 
-  const wowWeeks = ['2026-09-21', '2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19'];
-  const wowWeekLabels = ['SEP 21 – 27', 'SEP 28 – OCT 4', 'OCT 5 – 11', 'OCT 12 – 18', 'OCT 19 – 25'];
+  const { wowWeeks, wowWeekLabels } = useMemo(() => {
+    const today = new Date();
+    const day = today.getUTCDay() || 7;
+    const thisMon = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - day + 1));
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const weeks: string[] = [];
+    const labels: string[] = [];
+    for (let i = 4; i >= 0; i--) {
+      const mon = new Date(thisMon.getTime() - i * 7 * 86400000);
+      const sun = new Date(mon.getTime() + 6 * 86400000);
+      weeks.push(mon.toISOString().slice(0, 10));
+      const m1 = months[mon.getUTCMonth()];
+      const d1 = mon.getUTCDate();
+      const m2 = months[sun.getUTCMonth()];
+      const d2 = sun.getUTCDate();
+      labels.push(m1 === m2 ? `${m1} ${d1} – ${d2}` : `${m1} ${d1} – ${m2} ${d2}`);
+    }
+    return { wowWeeks: weeks, wowWeekLabels: labels };
+  }, []);
+
+  useEffect(() => {
+    if (!effectiveRm || !wowWeeks.length) return;
+    let cancelled = false;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const buildParams = (pageNum: number) => {
+      const params = new URLSearchParams();
+      params.set('rm_name', effectiveRm);
+      params.set('date_range', 'custom');
+      params.set('date_from', wowWeeks[0]);
+      params.set('date_to', todayIso);
+      params.set('limit', '100');
+      params.set('page', String(pageNum));
+      if (activePersona) params.set('persona', activePersona);
+      if (tlName && activePersona === 'tl') params.set('tl', tlName);
+      return params.toString();
+    };
+
+    fetch(`/api/admin/pcg-calls?${buildParams(1)}`)
+      .then(async (r) => {
+        if (!r.ok) return [];
+        const d = await r.json();
+        const firstCalls = Array.isArray(d?.calls) ? d.calls : [];
+        const totalPages = Math.min(Number(d?.totalPages || 1), 10);
+        if (totalPages <= 1) return firstCalls;
+        const rest = await Promise.all(
+          Array.from({ length: totalPages - 1 }, (_, i) =>
+            fetch(`/api/admin/pcg-calls?${buildParams(i + 2)}`)
+              .then((res) => (res.ok ? res.json() : null))
+              .then((pageData) => (Array.isArray(pageData?.calls) ? pageData.calls : []))
+              .catch(() => [])
+          )
+        );
+        return [firstCalls, ...rest].flat();
+      })
+      .then((allCalls) => {
+        if (!cancelled) setWowCalls(allCalls);
+      })
+      .catch(() => {
+        if (!cancelled) setWowCalls([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveRm, activePersona, tlName, wowWeeks]);
 
   const wowMetrics = useMemo(() => {
+    if (wowChannel === 'emails') {
+      const iqsVals = wowWeeks.map(ws => {
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
+        const end = start + 7 * 86400000;
+        const weekEmails = emails.filter(e => {
+          const dateStr = e.evaluatedAt || e.sentAt;
+          if (!dateStr) return false;
+          const t = new Date(dateStr).getTime();
+          return t >= start && t < end && e.iqsScore != null && e.iqsScore > 0;
+        });
+        if (weekEmails.length === 0) return null;
+        return Math.round((weekEmails.reduce((acc, e) => acc + (e.iqsScore || 0), 0) / weekEmails.length) * 10) / 10;
+      });
+
+      const volVals = wowWeeks.map(ws => {
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
+        const end = start + 7 * 86400000;
+        const weekEmails = emails.filter(e => {
+          const dateStr = e.evaluatedAt || e.sentAt;
+          if (!dateStr) return false;
+          const t = new Date(dateStr).getTime();
+          return t >= start && t < end;
+        });
+        return weekEmails.length > 0 ? weekEmails.length : null;
+      });
+
+      const hasAnyVal = volVals.some(v => v !== null && v > 0);
+      if (!hasAnyVal && emailCount > 0) {
+        return [
+          { name: 'IQS', vals: [null, null, null, null, emailAvgIqs] as (number | null)[], isPct: true },
+          { name: 'Volume', vals: [null, null, null, null, emailCount] as (number | null)[], isPct: false },
+        ];
+      }
+
+      return [
+        { name: 'IQS', vals: iqsVals, isPct: true },
+        { name: 'Volume', vals: volVals, isPct: false },
+      ];
+    }
+
     if (wowChannel === 'chats') {
       const iqsVals = wowWeeks.map(ws => {
-        const start = new Date(ws + 'T00:00:00Z').getTime();
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
         const end = start + 7 * 86400000;
         const weekChats = chats.filter(c => {
           if (!c.chatClosedAt) return false;
@@ -445,7 +757,7 @@ export default function PcgMemberAnalyticsDashboard({
       });
 
       const volVals = wowWeeks.map(ws => {
-        const start = new Date(ws + 'T00:00:00Z').getTime();
+        const start = new Date(ws + 'T00:00:00+05:30').getTime();
         const end = start + 7 * 86400000;
         const weekChats = chats.filter(c => {
           if (!c.chatClosedAt) return false;
@@ -469,19 +781,72 @@ export default function PcgMemberAnalyticsDashboard({
       ];
     }
 
-    if (callsVol === 0 || callsIqs === 0) {
+    const callPool = (wowCalls.length > 0 ? wowCalls : rmCalls).filter(
+      (c: any) => isSamePcgAgent(c.rmName, effectiveRm) && c.isAnswered && !c.exclusionReason
+    );
+    const callIqsVals = wowWeeks.map(ws => {
+      const start = new Date(ws + 'T00:00:00+05:30').getTime();
+      const end = start + 7 * 86400000;
+      const weekCalls = callPool.filter((c: any) => {
+        if (!c.startTime) return false;
+        const t = new Date(c.startTime).getTime();
+        return t >= start && t < end && c.iqsScore != null;
+      });
+      if (weekCalls.length === 0) return null;
+      return Math.round((weekCalls.reduce((acc: number, c: any) => acc + (c.iqsScore || 0), 0) / weekCalls.length) * 10) / 10;
+    });
+    const callVolVals = wowWeeks.map(ws => {
+      const start = new Date(ws + 'T00:00:00+05:30').getTime();
+      const end = start + 7 * 86400000;
+      const weekCalls = callPool.filter((c: any) => {
+        if (!c.startTime) return false;
+        const t = new Date(c.startTime).getTime();
+        return t >= start && t < end;
+      });
+      return weekCalls.length > 0 ? weekCalls.length : null;
+    });
+
+    const hasAnyCallVal = callVolVals.some(v => v !== null && v > 0);
+    if (!hasAnyCallVal) {
+      if (callsVol === 0 || callsIqs === 0) {
+        return [
+          { name: 'IQS', vals: [null, null, null, null, null] as (number | null)[], isPct: true },
+          { name: 'Volume', vals: [null, null, null, null, null] as (number | null)[], isPct: false },
+        ];
+      }
       return [
-        { name: 'IQS', vals: [null, null, null, null, null] as (number | null)[], isPct: true },
-        { name: 'Volume', vals: [null, null, null, null, null] as (number | null)[], isPct: false },
+        { name: 'IQS', vals: [null, null, null, null, callsIqs] as (number | null)[], isPct: true },
+        { name: 'Volume', vals: [null, null, null, null, callsVol] as (number | null)[], isPct: false },
       ];
     }
+
     return [
-      { name: 'IQS', vals: [null, null, null, null, callsIqs] as (number | null)[], isPct: true },
-      { name: 'Volume', vals: [null, null, null, null, callsVol] as (number | null)[], isPct: false },
+      { name: 'IQS', vals: callIqsVals, isPct: true },
+      { name: 'Volume', vals: callVolVals, isPct: false },
     ];
-  }, [wowChannel, chats, chatCount, chatAvgIqs, callsVol, callsIqs, wowWeeks]);
+  }, [wowChannel, chats, chatCount, chatAvgIqs, emails, emailCount, emailAvgIqs, wowCalls, rmCalls, effectiveRm, callsVol, callsIqs, wowWeeks]);
 
   const wowParameters: Array<{ name: string; vals: (number | null)[] }> = useMemo(() => {
+    if (wowChannel === 'emails') {
+      const EMAIL_PARAMS = [
+        { key: 'accuracy', label: 'Accuracy & Compliance' },
+        { key: 'issue_resolution', label: 'Issue Resolution & Follow-through' },
+        { key: 'expectation_setting', label: 'Expectation Setting & TAT' },
+        { key: 'personalisation', label: 'Personalisation & Case Context' },
+        { key: 'empathy', label: 'Empathy & Natural Tone' },
+        { key: 'sentences_simple_to_understand', label: 'Clarity, Formatting & Grammar' },
+        { key: 'opening_and_closing', label: 'Opening & Closing Message' },
+      ];
+
+      return EMAIL_PARAMS.map(p => {
+        const currentScore = getEmailDirectParamScore(p.key);
+        return {
+          name: p.label,
+          vals: [null, null, null, null, currentScore] as (number | null)[],
+        };
+      });
+    }
+
     if (wowChannel === 'chats') {
       const CHAT_PARAMS = [
         { key: 'TechnicalLegal', label: 'Technically / Legally Correct' },
@@ -540,7 +905,7 @@ export default function PcgMemberAnalyticsDashboard({
       { name: 'Speech Clarity & Dead Air', vals: [91.0, 93.0, 89.0, 92.0, 91.5] },
       { name: 'Simplifying Answers', vals: [93.0, 96.0, 91.0, 94.0, 94.0] },
     ];
-  }, [wowChannel, wowCategory, getChatParamScore]);
+  }, [wowChannel, wowCategory, getChatParamScore, getEmailDirectParamScore]);
 
   const periodLabel = period === 'custom' && customFrom && customTo
     ? `${customFrom} – ${customTo}`
@@ -562,8 +927,75 @@ export default function PcgMemberAnalyticsDashboard({
             {activePersona === 'agent' ? 'My Analytics' : 'Member Analytics'}
           </h1>
 
-          {/* Member Search Bar (Replaces Dropdown Toggle) */}
-          {activePersona !== 'agent' ? (
+          {/* Member Selector: Dropdown for TL, Search for Admin */}
+          {activePersona === 'tl' ? (
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div style={{ position: 'relative' }}>
+                <select
+                  value={effectiveRm}
+                  onChange={(e) => {
+                    const chosen = e.target.value;
+                    onSelectRm(chosen);
+                    setAgentSearch(chosen);
+                  }}
+                  style={{
+                    height: 36,
+                    minWidth: 260,
+                    padding: '0 36px 0 12px',
+                    background: 'var(--qa-card, #ffffff)',
+                    border: '1px solid var(--qa-border, #E4E4E7)',
+                    borderRadius: 8,
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--qa-text, #111111)',
+                    outline: 'none',
+                    cursor: 'pointer',
+                    boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                    appearance: 'none',
+                    WebkitAppearance: 'none',
+                    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2371717A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E")`,
+                    backgroundRepeat: 'no-repeat',
+                    backgroundPosition: 'right 12px center',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  {currentTl && (
+                    <optgroup label="Team Lead (Yourself)">
+                      <option value={currentTl}>
+                        {currentTl} (Team Lead)
+                      </option>
+                    </optgroup>
+                  )}
+                  <optgroup label={`Mapped Agents (${mappedTeamRms.length})`}>
+                    {mappedTeamRms.map((rm) => (
+                      <option key={rm} value={rm}>
+                        {rm}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+
+              {/* Role indicator badge */}
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '2px 6px',
+                  borderRadius: 4,
+                  background: isCurrentTl ? '#FEF3C7' : 'var(--qa-fill-light, #F4F4F5)',
+                  color: isCurrentTl ? '#92400E' : 'var(--qa-text-2, #52525B)',
+                  border: isCurrentTl ? '1px solid #FDE68A' : '1px solid var(--qa-border, #E4E4E7)',
+                  whiteSpace: 'nowrap',
+                  flexShrink: 0,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                {isCurrentTl ? 'Team Lead' : 'RM'}
+              </span>
+            </div>
+          ) : activePersona === 'admin' ? (
             <div style={{ position: 'relative', width: 340 }}>
               <div
                 style={{
@@ -635,7 +1067,7 @@ export default function PcgMemberAnalyticsDashboard({
                       }
                     }
                   }}
-                  placeholder={activePersona === 'admin' ? 'Search RM or TL name...' : 'Search team member...'}
+                  placeholder="Search RM or TL name..."
                   style={{
                     border: 'none',
                     outline: 'none',
@@ -782,134 +1214,152 @@ export default function PcgMemberAnalyticsDashboard({
           )}
         </div>
 
-        {/* Emails Card (Blank - Not yet evaluated) */}
+        {/* Emails Card (Live PCG Emails Data) */}
         <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
             EMAILS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text-4, #C7C7CC)' }}>—</span>
+              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+                {emailAvgIqs != null ? `${emailAvgIqs.toFixed(1)}%` : '—'}
+              </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text-4, #C7C7CC)' }}>—</span>
+              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+                {emailCount > 0 ? emailCount : '—'}
+              </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
             </div>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)', marginTop: 8, fontStyle: 'italic' }}>
-            Not yet evaluated
-          </div>
+          {emailCount === 0 && (
+            <div style={{ fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)', marginTop: 8, fontStyle: 'italic' }}>
+              No evaluated emails
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ── Section 2: IQS by Parameters ── */}
-      <section style={{ marginBottom: 32 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <SectionTitle>IQS by Parameters</SectionTitle>
-          <span style={{ fontSize: 11, color: 'var(--qa-text-3, #A1A1AA)', fontStyle: 'italic' }}>
-            {periodLabel} · 11 quality parameters evaluated for {effectiveRm}
-          </span>
-        </div>
-        <Panel>
-          <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border, #E4E4E7)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text, #111111)' }}>
-              11 quality parameters · evaluated across calls & chats
-            </span>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr>
-                  <th style={{ height: 28, background: 'var(--qa-bg, #f5f3ee)', borderBottom: 0, padding: '8px 16px 0', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2, #6B6B6B)', fontWeight: 500, textAlign: 'left', width: '40%' }} />
-                  <th colSpan={3} style={{ height: 28, background: 'var(--qa-bg, #f5f3ee)', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)', padding: '8px 16px 0', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2, #6B6B6B)', fontWeight: 500, textAlign: 'center' }}>
-                    IQS
-                  </th>
-                </tr>
-                <tr>
-                  {['Parameter', 'Calls', 'Chats', 'Emails'].map((h, i) => (
-                    <th
-                      key={h}
-                      style={{
-                        height: 34,
-                        background: 'var(--qa-bg, #f5f3ee)',
-                        borderBottom: '1px solid var(--qa-border, #E4E4E7)',
-                        fontSize: 12,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.08em',
-                        color: 'var(--qa-text-2, #6B6B6B)',
-                        fontWeight: 500,
-                        whiteSpace: 'nowrap',
-                        padding: '0 16px',
-                        textAlign: i > 0 ? 'right' : 'left',
-                        width: i === 0 ? '40%' : '20%',
-                      }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {PCG_PARAMETERS.map(param => {
-                  const score = getAgentParamScore(effectiveRm, param.key, param.deptScore);
-                  const chatScore = getChatParamScore(param.key);
-                  return (
-                    <tr
-                      key={param.key}
-                      style={{ height: 48, transition: 'background 0.1s' }}
-                      onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light, #F4F4F5)')}
-                      onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                    >
-                      <td style={{ padding: '0 16px', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text, #111111)' }}>
-                            {param.label}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: 11,
-                              padding: '1px 6px',
-                              borderRadius: 4,
-                              background: 'var(--qa-fill-light, #F4F4F5)',
-                              border: '1px solid var(--qa-border, #E4E4E7)',
-                              color: 'var(--qa-text-3, #71717A)',
-                              fontFamily: 'monospace',
-                              fontWeight: 600,
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {param.weight}%
-                          </span>
-                        </div>
-                      </td>
-                      <td style={{ padding: '0 16px', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: 'var(--qa-text, #111111)' }}>
-                        {fmtPct(score)}
-                      </td>
-                      <td
+      {/* ── Section 2: Compliance Breaches ── */}
+      {(() => {
+        const callsBreaches =
+          rmScorecard?.complianceFlags ??
+          rmCalls.filter(c => Boolean(c.complianceTripwire) || c.complianceGate?.status === 'FAIL').length;
+        const chatsBreaches = filteredChats.filter(c => Boolean(c.complianceTripwire)).length;
+        const emailsBreaches = filteredEmails.filter(e => e.compliancePassed === false).length;
+
+        const allRows = [
+          { key: 'calls' as const, label: 'Calls', evaluated: callsVol, breaches: callsBreaches },
+          { key: 'chats' as const, label: 'Chats', evaluated: chatCount, breaches: chatsBreaches },
+          { key: 'emails' as const, label: 'Emails', evaluated: emailCount, breaches: emailsBreaches },
+        ];
+        const visibleRows = breachChannel === 'all' ? allRows : allRows.filter(r => r.key === breachChannel);
+        const totalEvaluated = visibleRows.reduce((s, r) => s + r.evaluated, 0);
+        const totalBreaches = visibleRows.reduce((s, r) => s + r.breaches, 0);
+
+        const renderRow = (label: string, evaluated: number, breaches: number, isTotal = false) => {
+          return (
+            <tr
+              key={label}
+              style={{
+                height: 46,
+                background: isTotal ? 'var(--qa-bg, #f5f3ee)' : 'transparent',
+                fontWeight: isTotal ? 600 : 400,
+              }}
+            >
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', fontSize: 14, fontWeight: isTotal ? 600 : 500, color: 'var(--qa-text, #111111)' }}>
+                {label}
+              </td>
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: evaluated > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+                {evaluated > 0 ? fmtVol(evaluated) : '—'}
+              </td>
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 14, fontWeight: breaches > 0 ? 700 : 500, color: breaches > 0 ? '#B91C1C' : evaluated > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+                {evaluated > 0 || breaches > 0 ? fmtVol(breaches) : '—'}
+              </td>
+            </tr>
+          );
+        };
+
+        return (
+          <section style={{ marginBottom: 32 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <SectionTitle>Compliance Breaches</SectionTitle>
+              <span style={{ fontSize: 11, color: 'var(--qa-text-3, #A1A1AA)', fontStyle: 'italic' }}>
+                {periodLabel} · {effectiveRm}
+              </span>
+            </div>
+            <Panel>
+              <div style={{ padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', borderBottom: '1px solid var(--qa-border, #E4E4E7)' }}>
+                <span style={{ fontSize: 13, color: 'var(--qa-text-2, #6B6B6B)' }}>
+                  Compliance tripwire count across evaluated interactions
+                </span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', fontWeight: 600 }}>
+                    CHANNEL
+                  </span>
+                  <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
+                    {(['all', 'calls', 'chats', 'emails'] as const).map((ch, idx) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setBreachChannel(ch)}
                         style={{
-                          padding: '0 16px',
-                          borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)',
-                          textAlign: 'right',
-                          fontFamily: chatScore !== null ? 'monospace' : 'inherit',
+                          height: 30,
+                          padding: '0 13px',
+                          background: breachChannel === ch ? 'var(--qa-text, #111111)' : 'transparent',
+                          border: 0,
+                          borderRight: idx < 3 ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
                           fontSize: 13,
-                          color: chatScore !== null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)',
+                          fontFamily: 'inherit',
+                          cursor: 'pointer',
+                          color: breachChannel === ch ? '#ffffff' : 'var(--qa-text-2, #6B6B6B)',
+                          fontWeight: breachChannel === ch ? 500 : 400,
                         }}
                       >
-                        {chatScore !== null ? fmtPct(chatScore) : '—'}
-                      </td>
-                      <td style={{ padding: '0 16px', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontSize: 13, color: 'var(--qa-text-4, #C7C7CC)' }}>
-                        —
-                      </td>
+                        {ch === 'all' ? 'All' : ch === 'calls' ? 'Calls' : ch === 'chats' ? 'Chats' : 'Emails'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr>
+                      {['Channel', 'Evaluated', 'Compliance Breaches'].map((h, i) => (
+                        <th
+                          key={h}
+                          style={{
+                            height: 34,
+                            background: 'var(--qa-bg, #f5f3ee)',
+                            borderBottom: '1px solid var(--qa-border, #E4E4E7)',
+                            fontSize: 12,
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.08em',
+                            color: 'var(--qa-text-2, #6B6B6B)',
+                            fontWeight: 500,
+                            whiteSpace: 'nowrap',
+                            padding: '0 16px',
+                            textAlign: i > 0 ? 'right' : 'left',
+                          }}
+                        >
+                          {h}
+                        </th>
+                      ))}
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      </section>
+                  </thead>
+                  <tbody>
+                    {visibleRows.map(r => renderRow(r.label, r.evaluated, r.breaches))}
+                    {breachChannel === 'all' && renderRow('Total', totalEvaluated, totalBreaches, true)}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          </section>
+        );
+      })()}
 
       {/* ── Section 3: Week-on-Week Performance ── */}
       <section style={{ marginBottom: 32 }}>
@@ -958,7 +1408,7 @@ export default function PcgMemberAnalyticsDashboard({
                   CHANNEL
                 </span>
                 <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
-                  {(['calls', 'chats'] as const).map(ch => (
+                  {(['calls', 'chats', 'emails'] as const).map(ch => (
                     <button
                       key={ch}
                       type="button"
@@ -968,7 +1418,7 @@ export default function PcgMemberAnalyticsDashboard({
                         padding: '0 13px',
                         background: wowChannel === ch ? 'var(--qa-text, #111111)' : 'transparent',
                         border: 0,
-                        borderRight: ch === 'calls' ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
+                        borderRight: ch !== 'emails' ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
                         fontSize: 13,
                         fontFamily: 'inherit',
                         cursor: 'pointer',
@@ -976,7 +1426,7 @@ export default function PcgMemberAnalyticsDashboard({
                         fontWeight: wowChannel === ch ? 500 : 400,
                       }}
                     >
-                      {ch === 'calls' ? 'Calls' : 'Chats'}
+                      {ch === 'calls' ? 'Calls' : ch === 'chats' ? 'Chats' : 'Emails'}
                     </button>
                   ))}
                 </div>

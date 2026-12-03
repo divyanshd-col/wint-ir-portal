@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import EvalPanel from '@/components/quality/EvalPanel';
 import type { TLChatRow } from '@/app/api/cx/tl/chats/route';
 import type { TLDisputeRow } from '@/app/api/cx/tl/disputes/route';
-import { getDisputeClassification, formatParamLabel } from '@/lib/quality';
+import { getDisputeClassification, formatParamLabel, isJunkDisposition } from '@/lib/quality';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import { rowClick } from '@/components/quality/rowClick';
 import { DateRangeChip } from '@/components/quality/FilterControls';
@@ -379,10 +379,10 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
                   </td>
                   <td style={{ ...td, fontWeight: 500 }}>{chat.agentName}</td>
                   <td style={tdNum}>
-                    {chat.iqsScore != null ? <IQSBadge score={chat.iqsScore} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>NIL</span>}
+                    {(!isJunkDisposition(chat.disposition) && chat.iqsScore != null) ? <IQSBadge score={chat.iqsScore} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>NIL</span>}
                   </td>
                   <td style={tdNum}>
-                    {chat.callIqsScore != null ? (
+                    {(!isJunkDisposition(chat.disposition) && chat.callIqsScore != null) ? (
                       <IQSBadge score={chat.callIqsScore} muted />
                     ) : chat.callTranscriptStatus === 'transcribed' ? (
                       <span style={{ fontSize: 13, color: '#16a34a', fontWeight: 500 }}>Transcribed</span>
@@ -423,7 +423,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
                     gates={(chat as any).gates}
                     mobileNumber={chat.mobileNumber}
                     mode="view"
-                    allowRaiseDispute={true}
+                    allowRaiseDispute={false}
                     onDisputeRaised={() => fetchChats(page)}
                     onDone={() => setExpandedId(null)}
                     onClose={() => setExpandedId(null)}
@@ -783,20 +783,20 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                   <span style={{ color: d.disposition ? 'var(--qa-text)' : 'var(--qa-text-3)' }}>{d.disposition || '-'}</span>
                 </td>
                 <td style={tdNum}>
-                  {d.originalScore != null && d.iqsScore != null && d.originalScore !== d.iqsScore ? (
+                  {(!isJunkDisposition(d.disposition) && d.originalScore != null && d.iqsScore != null && d.originalScore !== d.iqsScore) ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                       <span style={{ textDecoration: 'line-through', opacity: 0.65 }}><IQSBadge score={d.originalScore} /></span>
                       <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
                       <IQSBadge score={d.iqsScore} />
                     </span>
-                  ) : (d.originalScore ?? d.iqsScore) != null ? (
+                  ) : (!isJunkDisposition(d.disposition) && (d.originalScore ?? d.iqsScore) != null) ? (
                     <IQSBadge score={d.originalScore ?? d.iqsScore} />
                   ) : (
-                    <span style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>—</span>
+                    <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>NIL</span>
                   )}
                 </td>
                 <td style={tdNum}>
-                  {d.callIqsScore != null ? <IQSBadge score={d.callIqsScore} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>—</span>}
+                  {(!isJunkDisposition(d.disposition) && d.callIqsScore != null) ? <IQSBadge score={d.callIqsScore} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>{isJunkDisposition(d.disposition) ? 'NIL' : '—'}</span>}
                 </td>
                 <td style={td}><CSATBadge score={d.csatScore} /></td>
                 <td style={{ ...td, fontSize: 13, color: 'var(--qa-text-2)', whiteSpace: 'nowrap' }}>
@@ -982,13 +982,25 @@ function CountBadge({ count, active }: { count: number; active: boolean }) {
   );
 }
 
-// ─── Root page ────────────────────────────────────────────────────────────────
-export default function QualityChatsPage() {
-  const searchParams = useSearchParams();
-  const initialTab = searchParams.get('tab') as Tab | null;
+interface QualityChatsProps {
+  initialTab?: 'evaluated' | 'disputes' | 'reviewed';
+  mode?: 'all' | 'evaluated-only' | 'disputes-only';
+  hideHeader?: boolean;
+}
 
+// ─── Root page ────────────────────────────────────────────────────────────────
+export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false }: QualityChatsProps = {}) {
+  const searchParams = useSearchParams();
+  const queryTab = searchParams.get('tab') as Tab | null;
+  const initialTab = propInitialTab || queryTab;
+
+  const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
   const [tab, setTab] = useState<Tab>(
-    initialTab && ['evaluated', 'disputes', 'reviewed'].includes(initialTab) ? initialTab : 'evaluated'
+    mode === 'evaluated-only'
+      ? 'evaluated'
+      : initialTab && ['evaluated', 'disputes', 'reviewed'].includes(initialTab)
+        ? (mode === 'disputes-only' && initialTab === 'evaluated' ? 'disputes' : initialTab)
+        : defaultTab
   );
   const [evaluatedCount, setEvaluatedCount] = useState<number | null>(null);
   const [disputeCount,   setDisputeCount]   = useState<number | null>(null);
@@ -1006,58 +1018,70 @@ export default function QualityChatsPage() {
   return (
     <div>
       {/* Page Header */}
-      <div style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
-          Quality Chats
-        </h1>
-      </div>
+      {!hideHeader && (
+        <div style={{ marginBottom: 20 }}>
+          <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
+            Quality Chats
+          </h1>
+        </div>
+      )}
 
       {/* Tab Bar */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        flexWrap: 'wrap',
-        gap: 16
-      }}>
+      {mode !== 'evaluated-only' && (
         <div style={{
-          display: 'flex', gap: 4,
-          borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 20,
+          flexWrap: 'wrap',
+          gap: 16
         }}>
-          <button style={tabStyle(tab === 'evaluated')} onClick={() => setTab('evaluated')}>
-            Evaluated Chats
-            {evaluatedCount !== null && <CountBadge count={evaluatedCount} active={tab === 'evaluated'} />}
-          </button>
-          <button style={tabStyle(tab === 'disputes')} onClick={() => setTab('disputes')}>
-            Disputes Raised
-            {disputeCount !== null && disputeCount > 0 && <CountBadge count={disputeCount} active={tab === 'disputes'} />}
-          </button>
-          <button style={tabStyle(tab === 'reviewed')} onClick={() => setTab('reviewed')}>
-            Reviewed Disputes
-            {reviewedCount !== null && <CountBadge count={reviewedCount} active={tab === 'reviewed'} />}
-          </button>
+          <div style={{
+            display: 'flex', gap: 4,
+            borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
+          }}>
+            {mode === 'all' && (
+              <button style={tabStyle(tab === 'evaluated')} onClick={() => setTab('evaluated')}>
+                Evaluated Chats
+                {evaluatedCount !== null && <CountBadge count={evaluatedCount} active={tab === 'evaluated'} />}
+              </button>
+            )}
+            <button style={tabStyle(tab === 'disputes')} onClick={() => setTab('disputes')}>
+              Disputes Raised
+              {disputeCount !== null && disputeCount > 0 && <CountBadge count={disputeCount} active={tab === 'disputes'} />}
+            </button>
+            <button style={tabStyle(tab === 'reviewed')} onClick={() => setTab('reviewed')}>
+              Reviewed Disputes
+              {reviewedCount !== null && <CountBadge count={reviewedCount} active={tab === 'reviewed'} />}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Tab Contents */}
-      <div style={{ display: tab === 'evaluated' ? 'block' : 'none' }}>
-        <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
-          <EvaluatedChatsSection onTotalChange={setEvaluatedCount} />
+      {(mode === 'all' || mode === 'evaluated-only') && (
+        <div style={{ display: tab === 'evaluated' ? 'block' : 'none' }}>
+          <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
+            <EvaluatedChatsSection onTotalChange={setEvaluatedCount} />
+          </div>
         </div>
-      </div>
+      )}
 
-      <div style={{ display: tab === 'disputes' ? 'block' : 'none' }}>
-        <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
-          <DisputesSection status="pending" onTotalChange={setDisputeCount} />
-        </div>
-      </div>
+      {(mode === 'all' || mode === 'disputes-only') && (
+        <>
+          <div style={{ display: tab === 'disputes' ? 'block' : 'none' }}>
+            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
+              <DisputesSection status="pending" onTotalChange={setDisputeCount} />
+            </div>
+          </div>
 
-      <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
-        <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
-          <DisputesSection status="resolved" onTotalChange={setReviewedCount} />
-        </div>
-      </div>
+          <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
+            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
+              <DisputesSection status="resolved" onTotalChange={setReviewedCount} />
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
