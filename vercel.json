@@ -74,6 +74,10 @@
       "schedule": "*/15 * * * *"
     },
     {
+      "path": "/api/cron/leave-sweep",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/system-health-report",
       "schedule": "30 16 * * *"
     }

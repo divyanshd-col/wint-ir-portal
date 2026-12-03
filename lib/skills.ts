@@ -27,7 +27,8 @@ export interface PersonaWithSkills extends Persona {
 let cachedSkills: Skill[] | null = null;
 let cachedSkillsTime = 0;
 
-// Hardcoded fallback mappings in case DB is momentarily unreachable
+// Hardcoded fallback mappings in case DB is momentarily unreachable. Roster and Leave stay off for agents and QA here (and TLs use leave only
+// once it is switched on): the fallback must fail closed, because the database is what grants them (scripts/leave-rules.test.ts, scripts/roster.test.ts).
 const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
   admin: [
     'roster:view:access', 'roster:manage:access',
@@ -38,7 +39,6 @@ const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
     'tl:quality_calls:access', 'tl:reports:access', 'agent:my_analytics:access',
     'agent:my_chats:access', 'agent:my_calls:access', 'agent:reports:access',
     'tokens:view:access', 'settings:manage:access', 'users:manage:access', 'skills:manage:access',
-    'roster:view:access', 'roster:manage:access', 'leave:use:access', 'leave:approve:access',
   ],
   tl: [
     'roster:view:access', 'roster:manage:access',
@@ -46,18 +46,15 @@ const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
     'chat:access', 'analytics:access', 'call_analysis:access', 'cx_dashboard:access',
     'quality:analytics:access', 'tl:team_analytics:access', 'tl:member_analytics:access',
     'tl:quality_chats:access', 'tl:quality_calls:access', 'tl:reports:access',
-    'roster:view:access', 'roster:manage:access', 'leave:use:access', 'leave:approve:access',
   ],
   quality: [
     'roster:view:access',
     'chat:access', 'cx_dashboard:access', 'quality:analytics:access',
     'quality:chat_eval:access', 'quality:call_eval:access',
-    'roster:view:access',
   ],
   agent: [
     'chat:access', 'quality:analytics:access', 'agent:my_analytics:access',
     'agent:my_chats:access', 'agent:my_calls:access', 'agent:reports:access',
-    'roster:view:access', 'leave:use:access',
   ],
 };
 
@@ -67,7 +64,9 @@ let isFetchingPersonaSkills = false;
 
 const userSkillsCache = new Map<number, { skills: { skill_id: string; granted: boolean }[]; time: number }>();
 
-const CACHE_TTL_MS = 600_000; // 10 minutes
+// 30 seconds: the cache refreshes in the background without slowing a request, and a switch in Settings > Skills must reach every page (the
+// session reads these skills on every request, and each server bundle keeps its own copy) within about half a minute, without anyone logging in again.
+const CACHE_TTL_MS = 30_000;
 
 export function invalidateSkillsCache(): void {
   cachedSkills = null;
@@ -109,6 +108,18 @@ export async function listAllSkills(): Promise<Skill[]> {
   }
 }
 
+/** Read every persona's skills from the database into the cache. Awaited after a change so the next read sees it; also run in the background when the cache is old. */
+export async function refreshPersonaSkills(): Promise<void> {
+  const rows = await query<{ persona_id: string; skill_id: string }>('SELECT persona_id, skill_id FROM persona_skills');
+  const map: Record<string, string[]> = { admin: [], tl: [], quality: [], agent: [] };
+  for (const row of rows) {
+    if (!map[row.persona_id]) map[row.persona_id] = [];
+    map[row.persona_id].push(row.skill_id);
+  }
+  cachedPersonaSkills = map;
+  cachedPersonaSkillsTime = Date.now();
+}
+
 export async function getPersonaSkillsMap(): Promise<Record<string, string[]>> {
   const now = Date.now();
   if (now - cachedPersonaSkillsTime < CACHE_TTL_MS) {
@@ -116,31 +127,9 @@ export async function getPersonaSkillsMap(): Promise<Record<string, string[]>> {
   }
   if (!isFetchingPersonaSkills) {
     isFetchingPersonaSkills = true;
-    (async () => {
-      try {
-        const rows = await query<{ persona_id: string; skill_id: string }>(
-          'SELECT persona_id, skill_id FROM persona_skills'
-        );
-        const map: Record<string, string[]> = {
-          admin: [],
-          tl: [],
-          quality: [],
-          agent: [],
-        };
-        for (const row of rows) {
-          if (!map[row.persona_id]) {
-            map[row.persona_id] = [];
-          }
-          map[row.persona_id].push(row.skill_id);
-        }
-        cachedPersonaSkills = map;
-        cachedPersonaSkillsTime = Date.now();
-      } catch (err) {
-        console.warn('[skills] Background fetch failed:', (err as Error)?.message);
-      } finally {
-        isFetchingPersonaSkills = false;
-      }
-    })();
+    refreshPersonaSkills()
+      .catch((err) => { console.warn('[skills] Background fetch failed:', (err as Error)?.message); })
+      .finally(() => { isFetchingPersonaSkills = false; });
   }
   return cachedPersonaSkills;
 }
@@ -300,6 +289,8 @@ export async function togglePersonaSkill(
   });
 
   invalidateSkillsCache();
+  // Read the new list now (not in the background), so the answer below, and the next page that is opened, already show the change.
+  await refreshPersonaSkills().catch((err) => { console.warn('[skills] Refresh after a change failed:', (err as Error)?.message); });
   return getSkillsForPersona(personaId);
 }
 
