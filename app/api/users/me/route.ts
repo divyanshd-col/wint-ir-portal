@@ -11,7 +11,8 @@ export async function GET() {
   const config = await readConfig();
   const user   = config.users.find(u => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
 
-  const role = user?.role ?? (session.user as any)?.role ?? 'agent';
+  // The login role (users table) wins: a stale legacy config.users entry must not override it.
+  const role = (session.user as any)?.role ?? user?.role ?? 'agent';
   const { getSkillsForPersona } = await import('@/lib/skills');
   const skills = await getSkillsForPersona(role).catch(() => []);
 

@@ -456,6 +456,8 @@ export default function EmailEvaluationPage({
   const [emailComplianceOpen, setEmailComplianceOpen] = useState<Record<string, boolean>>({});
   const [emailParametersOpen, setEmailParametersOpen] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<Tab>(embedded ? 'disputes' : 'pending');
+  // A TL resolving a dispute changes only the score of the disputed parameters: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
+  const tlResolving = isTL && tab === 'disputes';
   // Deep link from the TL dispute list: ?tab=disputes&search=<ticket>. A TL with no link lands on Disputes.
   const urlParams = useSearchParams();
   const urlApplied = useRef(false);
@@ -1663,6 +1665,7 @@ export default function EmailEvaluationPage({
                                                     <button
                                                       key={opt.val} type="button" data-v={opt.val}
                                                       aria-pressed={gItem.status === opt.val}
+                                                      disabled={tlResolving}
                                                       onClick={() => handleGateStatusChange(item.message_id, g.key, opt.val)}
                                                     >
                                                       {opt.label}
@@ -1677,6 +1680,7 @@ export default function EmailEvaluationPage({
                                                     <AutoTextarea
                                                       className="eval-reason-input"
                                                       value={gItem.reasoning || ''}
+                                                      readOnly={tlResolving}
                                                       onChange={e => handleGateReasoningChange(item.message_id, g.key, e.target.value)}
                                                       placeholder="Specify reason / citation for this compliance breach…"
                                                       rows={2}
@@ -1769,8 +1773,8 @@ export default function EmailEvaluationPage({
                                                   weight={def.defaultWeight}
                                                   disputed={isDisputed}
                                                   reason={currentReasoning[def.key] ?? ''}
-                                                  onChange={(v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
-                                                  onReasonChange={(r) => handleReasoningChange(item.message_id, def.key, r)}
+                                                  onChange={tlResolving && !isDisputed && item.challenged_params?.length ? undefined : (v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
+                                                  onReasonChange={tlResolving ? undefined : (r) => handleReasoningChange(item.message_id, def.key, r)}
                                                   last={idx === emailParams.length - 1}
                                                 />
                                               );
