@@ -1,5 +1,6 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSession } from 'next-auth/react';
 import {
   PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, isJunkDisposition,
   BOT_PARAM_ORDER, BOT_PARAM_NAMES, BOT_WEIGHTS, ParamScore, normalizeScore,
@@ -259,20 +260,14 @@ export default function EvalPanel({
     setKbComment((parameters as any)?.__needs_kb_update?.reasoning || '');
   }, [chatId, parameters]);
 
-  const [userRole, setUserRole] = useState<string>(reviewerRole || '');
-
-  useEffect(() => {
-    if (!userRole) {
-      fetch('/api/users/me')
-        .then(r => r.ok ? r.json() : null)
-        .then(d => { if (d?.role) setUserRole(d.role); })
-        .catch(() => {});
-    }
-  }, [userRole]);
-
+  // Role comes from the login session (the same source the API enforces with); reviewerRole is only a fallback.
+  const { data: session, status: sessionStatus } = useSession();
+  const userRole = (session?.user as any)?.role as string | undefined;
   const isQA = (userRole || reviewerRole || '').toLowerCase() === 'quality';
   // A TL resolving a dispute re-scores only the disputed parameters; the AI's reasons and the gates stay read-only (the API enforces the same).
-  const aiLocked = isReadOnly || (mode === 'resolve' && (userRole || reviewerRole || '').toLowerCase() === 'tl');
+  // While the session loads, resolve mode is locked so there is no editable flash.
+  const roleLoading = sessionStatus === 'loading' && mode === 'resolve';
+  const aiLocked = isReadOnly || roleLoading || (mode === 'resolve' && (userRole || reviewerRole || '').toLowerCase() === 'tl');
   const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
   const [auditValid, setAuditValid] = useState(false);
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
@@ -1401,7 +1396,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   c.param === pickKey || (activeTab === 'agent' && c.param === pascal) || c.param.toLowerCase() === pickKey.toLowerCase()
                 );
                 const paramReadOnly = aiLocked;
-                const scoreLocked = isReadOnly || (aiLocked && !tlMayRescore(dispute?.challengedParams, pascal, activeTab));
+                const scoreLocked = isReadOnly || roleLoading || (aiLocked && !tlMayRescore(dispute?.challengedParams, pascal, activeTab));
                 return (
                   <div key={pascal} style={{
                     padding: '14px 16px',

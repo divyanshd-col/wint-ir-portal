@@ -32,7 +32,8 @@ const submitterCache = new Map<string, string>();
 
 import { readConfig as readPortalConfig } from '@/lib/config';
 import { reviewThreshold } from '@/lib/quality-thresholds';
-import { agentInTeam, disputesOwnedByTL, emailReviewDenial, tlEditStatus, tlEmailDenial } from '@/lib/dispute-owner';
+import { agentInTeam, disputesOwnedByTL, emailReviewDenial, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '@/lib/dispute-owner';
+import { calculateEmailIQS, emailWeightMap, resolveEmailParameters } from '@/lib/email/context-builder';
 
 /** SQL for the QA "Pending Review" queue: completed, not yet reviewed, and worth a QA look. Same rule as chats and calls:
  *  IQS at or below the email threshold (Settings → Quality Thresholds), plus emails with no score or a compliance failure. */
@@ -137,8 +138,10 @@ async function getScopedAgentNamesForUser(
 const EVAL_FOR_REVIEW_SQL = `
   SELECT e.id, e.ticket_id, e.message_id, e.flag_id, e.agent_name, e.dispute_status, e.dispute_notes, e.review_status,
          e.quality_score, e.qa_override_score, e.compliance_passed, e.compliance_issues,
+         e.parameter_scores, e.challenged_params, c.intent_l1,
          fl.raised_by_role AS flag_raised_by_role, fl.agent_email AS flag_agent_email
   FROM email_reply_evaluations e LEFT JOIN iqs_flags fl ON fl.id = e.flag_id
+  LEFT JOIN email_conversations c ON c.id = e.ticket_id
   WHERE e.message_id = $1`;
 
 const denial = (d: { status: number; error: string } | null) => (d ? NextResponse.json({ error: d.error }, { status: d.status }) : null);
@@ -842,7 +845,8 @@ async function _POST(req: NextRequest) {
 
     // Action 1: QA submits evaluation review or saves override
     if (action === 'submit_review' || action === 'qa_override') {
-      const { messageId, overrideScore, score, qaNotes, parameterScores, compliancePassed, complianceIssues } = body;
+      const { messageId, overrideScore, score, qaNotes } = body;
+      let { parameterScores, compliancePassed, complianceIssues } = body;
       if (!messageId) {
         return NextResponse.json({ error: 'messageId is required' }, { status: 400 });
       }
@@ -859,7 +863,7 @@ async function _POST(req: NextRequest) {
       if (denied) return denied;
       const tlOwns = await disputesOwnedByTL();
 
-      const finalScore = score !== undefined && score !== null
+      let finalScore = score !== undefined && score !== null
         ? Number(score)
         : (overrideScore !== undefined && overrideScore !== null ? Number(overrideScore) : null);
 
@@ -871,6 +875,15 @@ async function _POST(req: NextRequest) {
       }
       const tlDenied = await tlEmailGate({ role, email: reviewerEmail, name: reviewerName, existing, tlOwns });
       if (tlDenied) return tlDenied;
+      if (role === 'tl') {
+        // A TL changes only the score of the disputed parameters; reasoning, gates, compliance and the overall score come from the server.
+        parameterScores = tlEmailParamScores(parameterScores, existing.challenged_params);
+        compliancePassed = undefined;
+        complianceIssues = undefined;
+        const cfg = await readPortalConfig().catch(() => null);
+        const recomputed = calculateEmailIQS({ ...(existing.parameter_scores || {}), ...parameterScores }, emailWeightMap(resolveEmailParameters(cfg?.emailRubric)), existing.intent_l1);
+        finalScore = recomputed ?? (existing.qa_override_score != null ? Number(existing.qa_override_score) : existing.quality_score != null ? Number(existing.quality_score) : null);
+      }
       const reviewStatus = await reviewStatusAfter({ role, tlOwns, existing, newScore: finalScore, compliancePassed: compliancePassed !== undefined ? Boolean(compliancePassed) : undefined, complianceIssues });
 
       if (role === 'quality' && !sessionUser?.isAdmin) {
@@ -1321,7 +1334,10 @@ async function _POST(req: NextRequest) {
 
     // Action 3c: TL resolves a raised dispute at TL level (no QA review needed)
     if (action === 'tl_resolve_dispute') {
-      const { messageId, notes, newScore, parameterScores, compliancePassed, complianceIssues } = body;
+      const { messageId, notes } = body;
+      // A TL's modal sends notes only; whatever else it posts is ignored (admin behaviour unchanged).
+      const [newScore, parameterScores, compliancePassed, complianceIssues] = (await getServerSession(authOptions).catch(() => null) as any)?.user?.role === 'tl'
+        ? [undefined, undefined, undefined, undefined] : [body.newScore, body.parameterScores, body.compliancePassed, body.complianceIssues];
       if (!messageId) {
         return NextResponse.json({ error: 'messageId is required' }, { status: 400 });
       }

@@ -121,3 +121,14 @@ export async function checkTlResolve(opts: {
   if (!agentInTeam(team, agentName ?? flag.agentName)) return { status: 403, error: 'Forbidden: this dispute is not for your team' };
   return { flag };
 }
+
+/** The email parameter scores a TL may write when resolving a dispute: the challenged ones. With no challenged params (legacy / whole-email
+ *  disputes) every parameter is open, as in the chat rule (tlMayRescore). `__reasoning`, `__gates` and any other `__*` key are always dropped. */
+export function tlEmailParamScores(
+  incoming: Record<string, unknown> | null | undefined,
+  challenged: { param: string }[] | null | undefined,
+): Record<string, unknown> {
+  const open = new Set((challenged ?? []).map(c => c?.param));
+  const all = open.size === 0;
+  return Object.fromEntries(Object.entries(incoming ?? {}).filter(([k]) => !k.startsWith('__') && (all || open.has(k))));
+}
