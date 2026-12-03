@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { readConfig } from '@/lib/config';
+import { resolveScoringModel, DEFAULT_GEMINI_MODEL } from '@/lib/models';
 import { geminiGenerate, getIQSGeminiKeys } from '@/lib/gemini';
 import { getSystemPrompt, buildScoringPrompt, parseScoringResponse, trimTranscript, IQSScoreEntry } from '@/lib/quality';
 import { storeSetTranscript, storeAppendCallSkipped } from '@/lib/store';
@@ -30,7 +31,8 @@ export async function POST(req: NextRequest) {
   }
 
   const config       = await readConfig();
-  const provider     = config.llmProvider || 'gemini';
+  const scoringModel = resolveScoringModel(config);
+  const provider     = scoringModel.provider;
   const geminiKeys   = getIQSGeminiKeys(config);
   const anthropicKey = config.iqsAnthropicApiKey || config.anthropicApiKey;
 
@@ -42,7 +44,7 @@ export async function POST(req: NextRequest) {
     if (provider === 'claude' && anthropicKey) {
       const client = new Anthropic({ apiKey: anthropicKey });
       const resp = await client.messages.create({
-        model: 'claude-sonnet-4-6',
+        model: scoringModel.id,
         max_tokens: 2000,
         system: iqsSystemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
@@ -51,7 +53,7 @@ export async function POST(req: NextRequest) {
     } else if (geminiKeys.length > 0) {
       rawResponse = await geminiGenerate(
         geminiKeys,
-        'gemini-3.5-flash',
+        scoringModel.provider === 'gemini' ? scoringModel.id : DEFAULT_GEMINI_MODEL,
         [{ role: 'user', parts: [{ text: iqsSystemPrompt + '\n\n' + userPrompt }] }],
         {},
         60000,
@@ -72,7 +74,7 @@ export async function POST(req: NextRequest) {
       scoredAt: now,
       updatedAt: now,
       provider,
-      model: provider === 'claude' ? 'claude-sonnet-4-6' : 'gemini-3.5-flash',
+      model: provider === 'claude' && anthropicKey ? scoringModel.id : (provider === 'gemini' ? scoringModel.id : DEFAULT_GEMINI_MODEL),
       scoredBy: session.user?.email || session.user?.name || 'unknown',
       agentName: agentName || (parsed as any).extractedAgentName || '',
       date,

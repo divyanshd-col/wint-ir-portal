@@ -24,6 +24,7 @@ export interface PortalConfig {
   anthropicApiKey: string;
   llmProvider: 'gemini' | 'claude';
   geminiModel?: string;
+  scoringModel?: string; // QA scoring model id, see SCORING_MODELS in lib/models.ts
   knowledgeBaseUrls: string[];
   users: PortalUser[];
   systemPrompt?: string;
