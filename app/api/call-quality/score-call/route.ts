@@ -3,7 +3,7 @@ import { requireRole } from '@/lib/api-guard';
 import { query } from '@/lib/cx/db';
 import { CALL_IQS_SYSTEM_PROMPT, buildCallScoringPrompt, parseCallScoringResponse, segmentsToText } from '@/lib/call-quality';
 import { callGeminiForCall, getIQSGeminiKeys } from '@/lib/gemini';
-import { fetchKnowledgeChunks, retrieveRelevantChunks } from '@/lib/drive';
+import { getKbContextForScoring } from '@/lib/scoring/engine';
 import { readConfig } from '@/lib/config';
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
@@ -99,23 +99,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const callDisposition = callRec.call_disposition || '';
 
   // KB chunks for TechnicalLegal grounding
-  let kbContext = '';
-  const kbQuery = callDisposition || chatDisposition || callTranscriptText.slice(0, 400);
-  if (kbQuery) {
-    try {
-      const allChunks = await fetchKnowledgeChunks();
-      const relevant = retrieveRelevantChunks(allChunks, kbQuery, 5);
-      if (relevant.length) {
-        const docNames = config.knowledgeBaseDocNames || {};
-        kbContext = relevant.map(c => {
-          const driveId = c.fileName.trim();
-          const label = docNames[driveId]
-            || (/^[A-Za-z0-9_-]{25,}$/.test(driveId) ? (c.content.split('\n')[0].trim() || 'KB Document') : driveId);
-          return `[${label}]\n${c.content}`;
-        }).join('\n---\n');
-      }
-    } catch {}
-  }
+  const kbContext = await getKbContextForScoring(callDisposition || chatDisposition, '', callTranscriptText, config);
 
   // Score
   let raw: string;
