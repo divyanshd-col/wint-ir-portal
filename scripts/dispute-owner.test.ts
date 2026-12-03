@@ -78,3 +78,16 @@ test('email scoring by a TL: needs TL ownership, an open dispute, not their own,
   assert.equal(tlEmailDenial({ ...ok, inTeam: false })?.status, 403);                     // not their team (or a TL with no agents)
   for (const role of ['admin', 'quality']) assert.equal(tlEmailDenial({ ...ok, role, owner: 'qa', inTeam: false, disputeStatus: 'None' }), null, role); // never restricts QA / admin
 });
+
+test('a TL resolving a dispute may re-score only the disputed parameters', async () => {
+  const { tlMayRescore } = await import('../lib/quality');
+  const call = [{ param: 'P6' }, { param: 'P9' }];
+  assert.equal(tlMayRescore(call, 'P6'), true);
+  assert.equal(tlMayRescore(call, 'P1'), false);                          // case: Vedant could edit P1 on a P6/P8/P9 dispute
+  const chat = [{ param: 'agent:Accuracy' }];
+  assert.equal(tlMayRescore(chat, 'Accuracy'), true);
+  assert.equal(tlMayRescore(chat, 'Accuracy', 'bot'), false);             // the agent's dispute does not open the bot side
+  assert.equal(tlMayRescore([{ param: 'Accuracy' }], 'accuracy'), true);  // older chat disputes: bare key, any case
+  assert.equal(tlMayRescore([], 'P1'), true);                             // a dispute naming no parameter leaves scores open
+  assert.equal(tlMayRescore(undefined, 'P1'), true);
+});

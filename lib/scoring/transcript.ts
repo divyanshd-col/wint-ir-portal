@@ -167,10 +167,27 @@ export function extractAgentName(messages: any[]): string {
   return '';
 }
 
-export function extractQueryFromTranscript(transcript: string): string {
-  return transcript.split('\n')
-    .filter(l => l.startsWith('Customer:'))
-    .slice(0, 3)
-    .map(l => l.replace('Customer:', '').trim())
-    .join(' ');
+const QUERY_STOPWORDS = new Set((
+  'the and for are but not you your yours with this that these those was were have has had will would can could should shall '
+  + 'from they them their there here what when where which who whom why how all any been being into out our ours its it\'s '
+  + 'also just only very much more most some such than then too yes yeah okay sir madam maam hello thank thanks please sorry '
+  + 'one two get got let say said see know like want need able about over under again once ill i\'ll i\'m we\'re you\'re '
+  + 'dont don\'t didnt didn\'t doesnt doesn\'t cant can\'t its isnt isn\'t wont won\'t haan acha accha theek ji nahi kya hai'
+).split(' '));
+
+/**
+ * KB search words from a transcript in any label format ("Customer: …", "[INVESTOR]: …", "[IR_EXECUTIVE]: …"): every speaker,
+ * speaker labels and filler words dropped, each word once in first-seen order (so "form 121" stays a phrase for the phrase boost).
+ * Both sides count: P1 checks what the rep stated, so their words must reach the KB search too.
+ */
+export function extractQueryFromTranscript(transcript: string, maxTerms = 150): string {
+  const words = transcript.toLowerCase()
+    .replace(/^\s*(\[[^\]]*\]|[a-z_ ]{2,20}):/gm, ' ')
+    .match(/[a-z0-9][a-z0-9'&./-]*[a-z0-9]|[a-z0-9]/g) || [];
+  const seen = new Set<string>();
+  for (const w of words) {
+    if (w.length > 2 && !QUERY_STOPWORDS.has(w)) seen.add(w);
+    if (seen.size >= maxTerms) break;
+  }
+  return [...seen].join(' ');
 }
