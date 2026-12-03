@@ -2,6 +2,8 @@ export interface SlackSendOptions {
   username?: string;
   icon_emoji?: string;
   thread_ts?: string;
+  unfurl_links?: boolean;
+  unfurl_media?: boolean;
 }
 
 export interface SlackPostResponse {
@@ -63,6 +65,8 @@ export async function postSlackMessage(
     if (icon_emoji) body.icon_emoji = icon_emoji;
     if (blocks?.length) body.blocks = blocks;
     if (thread_ts) body.thread_ts = thread_ts;
+    if (opts.unfurl_links !== undefined) body.unfurl_links = opts.unfurl_links;
+    if (opts.unfurl_media !== undefined) body.unfurl_media = opts.unfurl_media;
 
     const res = await fetch('https://slack.com/api/chat.postMessage', {
       method: 'POST',

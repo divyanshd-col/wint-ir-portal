@@ -18,6 +18,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readConfig } from '@/lib/config';
 import { callGeminiForCall, getIQSGeminiKeys } from '@/lib/gemini';
+import { logFailure, recordItemFailure, recordItemSuccess } from '@/lib/system-health/logger';
 import {
   CALL_TRANSCRIPTION_PROMPT,
   parseTranscriptionResponse,
@@ -84,7 +85,34 @@ async function processCallWebhook(body: any): Promise<void> {
 
   if (!recordingUrl) {
     console.warn(`[call-webhook] call_id=${callId} has no recording_url — skipping`);
+    await logFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      category: 'webhook_payload',
+      severity: 'warn',
+      entityType: 'call',
+      entityId: callId,
+      errorCode: 'MISSING_RECORDING_URL',
+      errorMessage: `Call webhook ${callId} arrived without recording_url.`,
+      suggestedAction: 'Check Robylon call webhook configuration for recording_url.',
+      notifySlack: true,
+    });
     return;
+  }
+
+  if (!agentName && !agentEmail) {
+    await logFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      category: 'webhook_payload',
+      severity: 'warn',
+      entityType: 'call',
+      entityId: callId,
+      errorCode: 'MISSING_AGENT_NAME',
+      errorMessage: `Call webhook ${callId} arrived without agent_name or agent_email.`,
+      suggestedAction: 'Check agent mapping in Robylon.',
+      notifySlack: true,
+    });
   }
 
   const [agentId, contactId] = await Promise.all([
@@ -115,6 +143,14 @@ async function processCallWebhook(body: any): Promise<void> {
     audioBase64 = Buffer.from(await audioRes.arrayBuffer()).toString('base64');
   } catch (err: any) {
     console.error(`[call-webhook] Failed to fetch audio for call ${callId}:`, err.message);
+    await recordItemFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      entityType: 'cx_call',
+      entityId: callId,
+      err: new Error(`Failed to fetch recording (${recordingUrl}): ${err?.message || err}`),
+      defaultCategory: 'recording_download',
+    });
     return;
   }
 
@@ -122,6 +158,18 @@ async function processCallWebhook(body: any): Promise<void> {
   const geminiKeys = getIQSGeminiKeys(config);
   if (!geminiKeys.length) {
     console.error('[call-webhook] No Gemini API key configured — cannot transcribe');
+    await logFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      category: 'ai_scoring',
+      severity: 'critical',
+      entityType: 'call',
+      entityId: callId,
+      errorCode: 'GEMINI_KEY_MISSING',
+      errorMessage: 'No Gemini API key configured — cannot transcribe call.',
+      suggestedAction: 'Configure Gemini API key in portal Settings or environment.',
+      notifySlack: true,
+    });
     return;
   }
 
@@ -140,8 +188,18 @@ async function processCallWebhook(body: any): Promise<void> {
     );
   } catch (err: any) {
     console.error(`[call-webhook] Transcription failed for call ${callId}:`, err.message);
+    await recordItemFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      entityType: 'cx_call',
+      entityId: callId,
+      err,
+      defaultCategory: 'ai_scoring',
+    });
     return;
   }
+
+  await recordItemSuccess('cx_call', callId);
 
   const { language, segments } = parseTranscriptionResponse(transcriptionRaw);
   console.log(`[call-webhook] Transcribed call ${callId} → ${segments.length} segments (${language})`);
@@ -196,6 +254,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     body = await req.json();
   } catch {
+    await logFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_JSON',
+      errorMessage: 'Call webhook received invalid JSON.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
@@ -213,10 +281,31 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     });
   } catch (err: any) {
     console.error(`[call-webhook] Failed to store payload for call ${callId}:`, err?.message || err);
+    await logFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      category: 'webhook_save',
+      severity: 'critical',
+      entityType: 'call',
+      entityId: callId || undefined,
+      errorCode: 'WEBHOOK_SAVE_FAILED',
+      errorMessage: `Failed to store call payload: ${err?.message || err}`,
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Failed to store payload' }, { status: 500 });
   }
 
   if (!callId) {
+    await logFailure({
+      source: 'webhook:call',
+      domain: 'cx',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'call',
+      errorCode: 'MISSING_CALL_ID',
+      errorMessage: 'Call webhook payload missing call_id.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'call_id required' }, { status: 400 });
   }
 

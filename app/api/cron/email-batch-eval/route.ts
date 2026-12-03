@@ -16,6 +16,13 @@ import {
   evaluateSingleReplySync,
 } from '@/lib/email/gemini-batch-evaluator';
 import { evaluatePcgEmailReplySync } from '@/lib/scoring/pcg-email-pipeline';
+import {
+  ensureSystemHealthTables,
+  recordItemFailure,
+  recordItemSuccess,
+  createTimeBudget,
+  logFailure,
+} from '@/lib/system-health/logger';
 
 export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
@@ -47,6 +54,9 @@ async function handleBatchCron(req: NextRequest) {
   const action = searchParams.get('action') || 'run_full'; // 'run_full', 'collect', 'submit', 'sync_only'
   const windowParam = searchParams.get('window'); // '3pm' | 'overnight'
 
+  const budget = createTimeBudget(240_000);
+  await ensureSystemHealthTables().catch(() => {});
+
   try {
     let collectionResult = null;
     let submissionResult = null;
@@ -67,14 +77,20 @@ async function handleBatchCron(req: NextRequest) {
         cutoffTime = today3pm.toISOString();
       }
 
-      // Check how many pending items exist
-      let pendingSql = `SELECT message_id FROM email_reply_evaluations WHERE evaluation_status = 'Pending'`;
+      // Check how many pending items exist (excluding permanently failed items)
+      let pendingSql = `
+        SELECT e.message_id FROM email_reply_evaluations e
+        WHERE e.evaluation_status = 'Pending'
+          AND NOT EXISTS (
+            SELECT 1 FROM system_item_retries sir
+            WHERE sir.entity_type = 'email' AND sir.entity_id = e.message_id AND sir.status = 'failed'
+          )`;
       const params: any[] = [];
       if (cutoffTime) {
         params.push(cutoffTime);
-        pendingSql += ` AND sent_at <= $1`;
+        pendingSql += ` AND e.sent_at <= $1`;
       }
-      pendingSql += ` ORDER BY sent_at ASC LIMIT 100`;
+      pendingSql += ` ORDER BY e.sent_at ASC LIMIT 100`;
 
       const pendingRows = await query(pendingSql, params);
       const pendingCount = pendingRows ? pendingRows.length : 0;
@@ -82,8 +98,10 @@ async function handleBatchCron(req: NextRequest) {
       // Small batch (<= 20) or forced sync_only -> process directly in sync mode
       if (action === 'sync_only' || (pendingCount > 0 && pendingCount <= 20)) {
         for (const row of pendingRows) {
+          if (!budget.hasTimeRemaining(15_000)) break;
           try {
             const res = await evaluateSingleReplySync(row.message_id);
+            await recordItemSuccess('email', row.message_id);
             directEvalResults.push({
               messageId: row.message_id,
               success: true,
@@ -91,11 +109,24 @@ async function handleBatchCron(req: NextRequest) {
             });
           } catch (err: any) {
             console.error(`[cron/email-batch-eval] Failed evaluating ${row.message_id}:`, err);
+            const rec = await recordItemFailure({
+              source: 'cron:email-batch-eval',
+              domain: 'email',
+              entityType: 'email',
+              entityId: row.message_id,
+              err,
+            });
             directEvalResults.push({
               messageId: row.message_id,
               success: false,
               error: err?.message || String(err),
             });
+            if (rec.markedFailed) {
+              await query(
+                `UPDATE email_reply_evaluations SET evaluation_status = 'Failed' WHERE message_id = $1`,
+                [row.message_id]
+              ).catch(() => {});
+            }
           }
         }
       } else if (pendingCount > 20) {
@@ -108,14 +139,20 @@ async function handleBatchCron(req: NextRequest) {
     const pcgEvalResults: { messageId: string; success: boolean; score?: number; error?: string }[] = [];
     try {
       const pendingPcgRows = await query<any>(
-        `SELECT message_id FROM pcg_email_evaluations
-         WHERE evaluation_status = 'Pending'
-         ORDER BY sent_at ASC
+        `SELECT e.message_id FROM pcg_email_evaluations e
+         WHERE e.evaluation_status = 'Pending'
+           AND NOT EXISTS (
+             SELECT 1 FROM system_item_retries sir
+             WHERE sir.entity_type = 'email' AND sir.entity_id = e.message_id AND sir.status = 'failed'
+           )
+         ORDER BY e.sent_at ASC
          LIMIT 50`
       );
       for (const pRow of pendingPcgRows) {
+        if (!budget.hasTimeRemaining(15_000)) break;
         try {
           const pRes = await evaluatePcgEmailReplySync(pRow.message_id);
+          await recordItemSuccess('email', pRow.message_id);
           pcgEvalResults.push({
             messageId: pRow.message_id,
             success: true,
@@ -123,11 +160,24 @@ async function handleBatchCron(req: NextRequest) {
           });
         } catch (pErr: any) {
           console.error(`[cron/email-batch-eval] Failed evaluating PCG email reply ${pRow.message_id}:`, pErr);
+          const rec = await recordItemFailure({
+            source: 'cron:email-batch-eval',
+            domain: 'pcg',
+            entityType: 'email',
+            entityId: pRow.message_id,
+            err: pErr,
+          });
           pcgEvalResults.push({
             messageId: pRow.message_id,
             success: false,
             error: pErr?.message || String(pErr),
           });
+          if (rec.markedFailed) {
+            await query(
+              `UPDATE pcg_email_evaluations SET evaluation_status = 'Failed' WHERE message_id = $1`,
+              [pRow.message_id]
+            ).catch(() => {});
+          }
         }
       }
     } catch (pcgScanErr: any) {
@@ -137,6 +187,7 @@ async function handleBatchCron(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       timestamp: new Date().toISOString(),
+      elapsedMs: budget.elapsedMs(),
       action,
       collection: collectionResult,
       directEvaluations: directEvalResults.length > 0 ? directEvalResults : undefined,
@@ -145,6 +196,18 @@ async function handleBatchCron(req: NextRequest) {
     });
   } catch (err: any) {
     console.error('[cron/email-batch-eval] Error running evaluation cron:', err);
+    await logFailure({
+      source: 'cron:email-batch-eval',
+      domain: 'email',
+      category: 'cron_job',
+      severity: 'critical',
+      entityType: 'cron',
+      entityId: 'email-batch-eval',
+      errorCode: 'CRON_CRASHED',
+      errorMessage: err?.message || String(err),
+      suggestedAction: 'Check email-batch-eval cron logs and Gemini Batch API status.',
+      notifySlack: true,
+    });
     return NextResponse.json(
       { ok: false, error: err?.message || String(err) },
       { status: 500 }

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { getConversationHistory } from '@/lib/robylon/db';
 import { query } from '@/lib/cx/db';
+import { withApiErrorLogging } from '@/lib/system-health/logger';
 
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   const { session, response } = await requireRole(['admin', 'quality', 'tl', 'agent']);
   if (response) return response;
 
@@ -248,3 +249,5 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: err?.message || 'Database error' }, { status: 500 });
   }
 }
+
+export const GET = withApiErrorLogging('api:quality/history', 'cx', _GET);

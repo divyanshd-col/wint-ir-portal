@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { savePcgWebhookPayload } from '@/lib/pcg/db';
 import { ingestDoubleTickPayload, closeInactivePcgConversations } from '@/lib/pcg/doubletick';
+import { logFailure } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
 
@@ -61,10 +62,32 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
+    await logFailure({
+      source: 'webhook:doubletick',
+      domain: 'pcg',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_JSON',
+      errorMessage: 'DoubleTick webhook received invalid or empty JSON body.',
+      suggestedAction: 'Check DoubleTick webhook payload configuration.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Invalid or empty JSON body' }, { status: 400 });
   }
 
   if (!body || (typeof body !== 'object' && !Array.isArray(body))) {
+    await logFailure({
+      source: 'webhook:doubletick',
+      domain: 'pcg',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_PAYLOAD',
+      errorMessage: 'DoubleTick webhook payload was not a JSON object or array.',
+      suggestedAction: 'Check DoubleTick webhook payload format.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Payload must be a JSON object or array' }, { status: 400 });
   }
 
@@ -94,6 +117,18 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     // Not stored: answer 500 so DoubleTick can retry rather than lose the export.
     console.error('[doubletick-webhook] Failed to store raw payload:', err?.message || err);
+    await logFailure({
+      source: 'webhook:doubletick',
+      domain: 'pcg',
+      category: 'webhook_save',
+      severity: 'critical',
+      entityType: 'chat',
+      entityId: safeChatId || undefined,
+      errorCode: 'WEBHOOK_SAVE_FAILED',
+      errorMessage: `Failed to store DoubleTick payload: ${err?.message || err}`,
+      suggestedAction: 'Check Postgres connectivity and pcg_webhook_payloads table.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Failed to store payload' }, { status: 500 });
   }
 
@@ -102,8 +137,34 @@ export async function POST(req: NextRequest) {
   try {
     const res = await ingestDoubleTickPayload(body);
     ingestedCount = res?.ingestedCount || 0;
+    if (ingestedCount === 0) {
+      await logFailure({
+        source: 'webhook:doubletick',
+        domain: 'pcg',
+        category: 'webhook_payload',
+        severity: 'warn',
+        entityType: 'chat',
+        entityId: safeChatId || undefined,
+        errorCode: 'MISSING_MESSAGE_TEXT',
+        errorMessage: 'DoubleTick webhook payload produced 0 ingested messages (missing text or unparseable format).',
+        suggestedAction: 'Inspect raw payload in pcg_webhook_payloads for this chatId.',
+        notifySlack: true,
+      });
+    }
   } catch (err: any) {
     console.error('[doubletick-webhook] Failed to ingest into pcg_conversations:', err?.message || err);
+    await logFailure({
+      source: 'webhook:doubletick',
+      domain: 'pcg',
+      category: 'webhook_save',
+      severity: 'error',
+      entityType: 'chat',
+      entityId: safeChatId || undefined,
+      errorCode: 'INGEST_FAILED',
+      errorMessage: `Failed to ingest DoubleTick chat: ${err?.message || err}`,
+      suggestedAction: 'Check pcg_conversations schema and DoubleTick parser.',
+      notifySlack: true,
+    });
   }
 
   // 3. Background maintenance: sweep and close any conversations inactive >= 48 hours

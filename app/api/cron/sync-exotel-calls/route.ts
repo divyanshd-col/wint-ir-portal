@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncExotelCalls } from '@/lib/exotel/sync';
+import { logFailure } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -16,8 +17,34 @@ async function handle(req: NextRequest) {
 
   try {
     const result = await syncExotelCalls();
+    if (!result.success) {
+      await logFailure({
+        source: 'cron:sync-exotel-calls',
+        domain: 'cx',
+        category: 'cron_job',
+        severity: 'error',
+        entityType: 'cron',
+        entityId: 'sync-exotel-calls',
+        errorCode: 'EXOTEL_SYNC_FAILED',
+        errorMessage: JSON.stringify(result).slice(0, 500),
+        suggestedAction: 'Check Exotel API credentials and sync-exotel-calls cron logs.',
+        notifySlack: true,
+      });
+    }
     return NextResponse.json(result, { status: result.success ? 200 : 500 });
   } catch (err: any) {
+    await logFailure({
+      source: 'cron:sync-exotel-calls',
+      domain: 'cx',
+      category: 'cron_job',
+      severity: 'critical',
+      entityType: 'cron',
+      entityId: 'sync-exotel-calls',
+      errorCode: 'EXOTEL_SYNC_CRASHED',
+      errorMessage: err?.message || String(err),
+      suggestedAction: 'Check Exotel API connectivity and Postgres health.',
+      notifySlack: true,
+    });
     return NextResponse.json(
       { success: false, error: err.message || 'Unknown sync error' },
       { status: 500 }
