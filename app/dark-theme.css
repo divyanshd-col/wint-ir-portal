@@ -14,7 +14,7 @@
   color-scheme: dark;
   /* Chat Evaluation reference dark scheme: deep green-black ground, green-tinted surface steps, brighter green accent.
      Surface steps: page #121512 < sunk #151815 < card #1a1e1a < raised #1e231e < fill #222722 < hover #272d27. Lines #2b312b / #3c443c.
-     Green = pass, red = breach, blue = focus outlines and change markers only. */
+     Green = pass, red = breach, blue = change markers only; focus outlines use the accent. */
   --page-bg: #121512;
   --tb-bg: #1a1e1a; --tb-border: #2b312b; --tb-capsule: #222722; --tb-pill: #2f362f;
   --sb-bg: #151815; --sb-border: #ffffff1a;
