@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { SCORING_MODELS, DEFAULT_GEMINI_MODEL } from '@/lib/models';
 import UsersManager, { type User } from './settings/UsersManager';
 import PcgUsersManager from './settings/PcgUsersManager';
 import SecuritySection from './settings/SecuritySection';
@@ -17,6 +18,7 @@ import { type CsatBifurcationEntry } from '@/lib/csat-bifurcation';
 interface SafeConfig {
   llmProvider?: string;
   geminiModel?: string;
+  scoringModel?: string;
   hasGeminiKey?: boolean;
   hasGeminiKey2?: boolean;
   hasGeminiKey3?: boolean;
@@ -301,6 +303,12 @@ export default function SettingsClient({
     await patchConfig({ llmProvider: provider });
   };
 
+  const [scoringModel, setScoringModel] = useState(config.scoringModel || DEFAULT_GEMINI_MODEL);
+  const switchScoringModel = async (model: string) => {
+    setScoringModel(model);
+    await patchConfig({ scoringModel: model });
+  };
+
   const switchGeminiModel = async (model: string) => {
     setGeminiModel(model);
     await patchConfig({ geminiModel: model });
@@ -553,6 +561,16 @@ export default function SettingsClient({
         {activeSection === 'general' && (
           <div className="space-y-8">
             <h2 className="text-2xl font-semibold text-gray-900">General</h2>
+
+            {/* QA scoring model */}
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-3">
+              <h3 className="text-sm font-bold text-gray-900">QA Scoring Model</h3>
+              <select value={scoringModel} onChange={e => switchScoringModel(e.target.value)}
+                className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30 min-w-[240px]">
+                {SCORING_MODELS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+              </select>
+              <p className="text-xs text-gray-400">Used for chat QA (IQS) scoring. Claude models need an Anthropic key; without one scoring falls back to Gemini 3.6 Flash.</p>
+            </div>
 
             {/* LLM Provider */}
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">

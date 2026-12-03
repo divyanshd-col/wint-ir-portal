@@ -7,7 +7,30 @@ export interface ModelPricing {
 
 export const USD_TO_INR_RATE = 86.5; // Estimated conversion rate
 
+// Google doubles the 3.6/3.8 Flash prices on 2027-01-01 (aistudio.google.com/docs/pricing, read 2026-12-02).
+const afterJan2027 = () => Date.now() >= Date.UTC(2027, 0, 1);
+const flashPricing = (displayName: string): ModelPricing => ({
+  get inputPer1M() { return afterJan2027() ? 1.50 : 0.75; },
+  get outputPer1M() { return afterJan2027() ? 7.50 : 3.75; },
+  provider: 'gemini',
+  displayName,
+});
+
 export const MODEL_PRICING_MAP: Record<string, ModelPricing> = {
+  // Prices below verified against the official pricing pages on 2026-12-02. gemini-3.5-flash is not on the Gemini
+  // page: Google routes it to gemini-3.6-flash, so it is billed at that price. The 3.5-flash entry further down
+  // is the old figure and is kept so past usage rows keep their cost.
+  'gemini-3.6-flash': flashPricing('Gemini 3.6 Flash'),
+  'gemini-3.8-flash': flashPricing('Gemini 3.8 Flash'),
+  'gemini-3.5-flash-lite': { inputPer1M: 0.30, outputPer1M: 2.50, provider: 'gemini', displayName: 'Gemini 3.5 Flash-Lite' },
+  // 3.1 Pro doubles above 200k-token prompts (4.00 / 18.00); that tier is not modelled. Taken from a summary of the page.
+  'gemini-3.1-pro-preview': { inputPer1M: 2.00, outputPer1M: 12.00, provider: 'gemini', displayName: 'Gemini 3.1 Pro (preview)' },
+  'gemini-4-hydrogen': { inputPer1M: 1.50, outputPer1M: 7.50, provider: 'gemini', displayName: 'Gemini 4 Hydrogen' },
+  'gemini-4-neon': { inputPer1M: 3.00, outputPer1M: 15.00, provider: 'gemini', displayName: 'Gemini 4 Neon' },
+  'gemini-4-argon': { inputPer1M: 4.00, outputPer1M: 20.00, provider: 'gemini', displayName: 'Gemini 4 Argon' },
+  'gemini-4-carbon': { inputPer1M: 4.00, outputPer1M: 20.00, provider: 'gemini', displayName: 'Gemini 4 Carbon' },
+  'claude-haiku-4-5-20251001': { inputPer1M: 1.00, outputPer1M: 5.00, provider: 'anthropic', displayName: 'Claude Haiku 4.5' },
+
   // Gemini 3.5 Flash: $1.50 input / $9.00 output per 1M tokens
   'gemini-3.5-flash': {
     inputPer1M: 1.50,

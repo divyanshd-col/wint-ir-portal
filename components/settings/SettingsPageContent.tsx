@@ -1,4 +1,5 @@
 import { getServerSession } from 'next-auth';
+import { resolveScoringModel } from '@/lib/models';
 import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
 import { readConfig } from '@/lib/config';
@@ -48,6 +49,7 @@ export default async function SettingsPageContent({ inModal = false }: { inModal
   const safeConfig = {
     llmProvider: config.llmProvider,
     geminiModel: config.geminiModel || 'gemini-3.5-flash',
+    scoringModel: resolveScoringModel(config).id,
     hasGeminiKey: !!config.geminiApiKey,
     hasGeminiKey2: !!config.geminiApiKey2,
     hasGeminiKey3: !!config.geminiApiKey3,

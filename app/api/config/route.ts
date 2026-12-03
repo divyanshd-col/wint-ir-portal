@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { readConfig, writeConfig, PortalConfig } from '@/lib/config';
+import { resolveScoringModel, isScoringModel } from '@/lib/models';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import bcrypt from 'bcryptjs';
@@ -33,6 +34,7 @@ export async function GET() {
     anthropicApiKey: config.anthropicApiKey ? '••••' + config.anthropicApiKey.slice(-4) : '',
     llmProvider: config.llmProvider || 'gemini',
     geminiModel: config.geminiModel || 'gemini-3.5-flash',
+    scoringModel: resolveScoringModel(config).id,
     knowledgeBaseUrls: config.knowledgeBaseUrls,
     knowledgeBaseDocNames: config.knowledgeBaseDocNames || {},
     systemPrompt: config.systemPrompt || '',
@@ -96,6 +98,7 @@ export async function PATCH(req: NextRequest) {
     ...config,
     ...(body.llmProvider && { llmProvider: body.llmProvider }),
     ...(body.geminiModel && { geminiModel: body.geminiModel }),
+    ...(isScoringModel(body.scoringModel) && { scoringModel: body.scoringModel }),
     ...(body.activeGeminiKey && { activeGeminiKey: body.activeGeminiKey }),
     ...(body.anthropicApiKey && !body.anthropicApiKey.startsWith('••••') && { anthropicApiKey: body.anthropicApiKey }),
     ...(body.geminiApiKey && !body.geminiApiKey.startsWith('••••') && { geminiApiKey: body.geminiApiKey }),

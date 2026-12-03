@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { query } from '@/lib/cx/db';
 import { readConfig } from '@/lib/config';
+import { resolveScoringModel, DEFAULT_GEMINI_MODEL } from '@/lib/models';
 import { PASCAL_TO_DB } from '@/lib/param-keys';
 import { geminiGenerate, callGeminiForCall, getIQSGeminiKeys, fetchAndTranscribeAudio } from '@/lib/gemini';
 import { fetchKnowledgeChunks, retrieveRelevantChunks } from '@/lib/drive';
@@ -145,7 +146,7 @@ export async function scoreLinkedCallsForChat(
       const iqsSystemPrompt = getSystemPrompt('agent', config.iqsScoringPrompt);
       const raw = await geminiGenerate(
         geminiKeys,
-        'gemini-3.5-flash',
+        (m => m.provider === 'gemini' ? m.id : DEFAULT_GEMINI_MODEL)(resolveScoringModel(config)),
         [{ role: 'user', parts: [{ text: iqsSystemPrompt + '\n\n' + scoringPrompt }] }],
         {},
         60_000,
@@ -169,7 +170,7 @@ export async function scoreLinkedCallsForChat(
         isJunkDisposition(call.call_disposition, call.call_sub_disposition)
       );
 
-      await updateCallIQSScore({ chatId, callIqsScore: isJunkChat ? null : parsed.iqs, callParameters: parameters, callModelVersion: 'gemini-3.5-flash' });
+      await updateCallIQSScore({ chatId, callIqsScore: isJunkChat ? null : parsed.iqs, callParameters: parameters, callModelVersion: DEFAULT_GEMINI_MODEL });
       await updateCallRecordingStatus(call.id, 'scored');
       console.log(`[scoring-engine] Scored combined chat+call for ${chatId} → IQS ${isJunkChat ? 'NIL' : parsed.iqs}`);
 
@@ -261,7 +262,8 @@ export async function executeScoring(
     : transcriptText;
 
   const config       = await readConfig();
-  const provider     = config.llmProvider || 'gemini';
+  const scoringModel = resolveScoringModel(config);
+  const provider     = scoringModel.provider;
   const geminiKeys   = getIQSGeminiKeys(config);
   const anthropicKey = config.iqsAnthropicApiKey || config.anthropicApiKey;
 
@@ -288,7 +290,7 @@ export async function executeScoring(
       const startTime = Date.now();
       const client = new Anthropic({ apiKey: anthropicKey });
       const resp = await client.messages.create({
-        model: 'claude-sonnet-4-6', max_tokens: 2000,
+        model: scoringModel.id, max_tokens: 2000,
         system, messages: [{ role: 'user', content: user }],
       });
       const latencyMs = Date.now() - startTime;
@@ -297,7 +299,7 @@ export async function executeScoring(
           const { recordTokenUsage } = await import('@/lib/tokens/tracker');
           recordTokenUsage({
             provider: 'anthropic',
-            model: 'claude-sonnet-4-6',
+            model: scoringModel.id,
             feature: 'quality_scoring',
             inputTokens: resp.usage.input_tokens,
             outputTokens: resp.usage.output_tokens,
@@ -308,7 +310,7 @@ export async function executeScoring(
       raw = resp.content[0].type === 'text' ? resp.content[0].text : '';
     } else if (geminiKeys.length) {
       raw = await geminiGenerate(
-        geminiKeys, 'gemini-3.5-flash',
+        geminiKeys, scoringModel.provider === 'gemini' ? scoringModel.id : DEFAULT_GEMINI_MODEL,
         [{ role: 'user', parts: [{ text: system + '\n\n' + user }] }],
         { feature: 'quality_scoring' }, 60000,
       );
@@ -335,7 +337,7 @@ export async function executeScoring(
     return null;
   }
 
-  const modelVersion = provider === 'claude' ? 'claude-sonnet-4-6' : 'gemini-3.5-flash';
+  const modelVersion = provider === 'claude' && anthropicKey ? scoringModel.id : (provider === 'gemini' ? scoringModel.id : DEFAULT_GEMINI_MODEL);
 
   const convertParameters = (parsed: any): Record<string, IQSParameterResult> => {
     if (!parsed || !parsed.parameters) return {};
