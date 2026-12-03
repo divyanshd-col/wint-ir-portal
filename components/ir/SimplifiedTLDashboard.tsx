@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
+import ViewHeader from '@/components/ir/ViewHeader';
 import QualityChatsPage from '@/components/tl/QualityChatsPage';
 import TLQualityCallsPage from '@/components/tl/TLQualityCallsPage';
 import TLEmailQualityPage from '@/components/tl/TLEmailQualityPage';
@@ -216,46 +217,7 @@ export default function SimplifiedTLDashboard({
           {section === 'performance' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">View:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setPerfSubTab('team_analytics')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        perfSubTab === 'team_analytics'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Team Analytics
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPerfSubTab('member_analytics')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        perfSubTab === 'member_analytics'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Member Analytics
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPerfSubTab('scorecard')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        perfSubTab === 'scorecard'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Scorecard
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard']] }]} />
 
               {/* Render Selected View */}
               <div className="p-6">
@@ -284,46 +246,7 @@ export default function SimplifiedTLDashboard({
           {section === 'quality' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Channel:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('calls')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        qualityChannel === 'calls'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Calls
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('chats')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        qualityChannel === 'chats'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Chats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('emails')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        qualityChannel === 'emails'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Emails
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Quality Evaluation Panel */}
               <div className="p-6">
@@ -347,46 +270,7 @@ export default function SimplifiedTLDashboard({
           {section === 'disputes' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Channel:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setDisputeChannel('chats')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        disputeChannel === 'chats'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Chats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDisputeChannel('calls')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        disputeChannel === 'calls'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Calls
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDisputeChannel('emails')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${
-                        disputeChannel === 'emails'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                      }`}
-                    >
-                      Emails
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Disputes */}
               <div className="p-6">

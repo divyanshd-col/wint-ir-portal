@@ -51,14 +51,18 @@ export async function getKbContextForScoring(
   requireDisposition = false
 ): Promise<string> {
   try {
-    const searchQuery = disposition
-      ? `${disposition} ${subDisposition}`.trim()
-      : (requireDisposition ? '' : extractQueryFromTranscript(transcriptText));
-
-    if (!searchQuery) return '';
+    if (requireDisposition && !disposition) return '';
+    // The disposition finds the main topic; the transcript finds anything else stated on the call (e.g. Form 121 on a payout call),
+    // so facts are checked against the KB instead of the model's own, possibly outdated, knowledge.
+    const topicQuery = `${disposition || ''} ${subDisposition || ''}`.trim();
+    const talkQuery  = extractQueryFromTranscript(transcriptText || '');
+    if (!topicQuery && !talkQuery) return '';
 
     const allChunks = await fetchKnowledgeChunks();
-    const relevant  = retrieveRelevantChunks(allChunks, searchQuery, 5);
+    const relevant  = [...new Set([
+      ...(topicQuery ? retrieveRelevantChunks(allChunks, topicQuery, 5) : []),
+      ...(talkQuery ? retrieveRelevantChunks(allChunks, talkQuery, 3) : []),
+    ])];
     if (!relevant.length) return '';
 
     const docNames = config.knowledgeBaseDocNames || {};

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
-import { calculateIQS, isV4Evaluation, hasJunkTag } from '@/lib/quality';
+import { calculateIQS, isV4Evaluation, hasJunkTag, tlMayRescore } from '@/lib/quality';
 import type { ParamScore } from '@/lib/quality';
 import { storeUpdateIQSFlag, storeAppendAuditEntry } from '@/lib/store';
 import type { IQSAuditEntry } from '@/lib/store';
@@ -70,11 +70,14 @@ export async function PATCH(
        WHERE i.chat_id = $1`, [chatId]
     );
     // A TL may only resolve an open dispute of their own team, and only by 'resolve' (never a plain submit/override/reopen).
+    // The TL re-scores only the disputed parameters; the AI's reasons, gates, breaches and KB flag stay as stored.
+    let tlMay: ((key: string, tab: 'agent' | 'bot') => boolean) | null = null;
     if (role === 'tl') {
-      const denied = action !== 'resolve'
+      const allowed = action !== 'resolve'
         ? { status: 403, error: 'A TL can only resolve a dispute' }
         : await checkTlResolve({ role, email, flagId, agentName: beforeState[0]?.agent_name });
-      if (denied) return NextResponse.json({ error: denied.error }, { status: denied.status });
+      if ('error' in allowed) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
+      tlMay = (key, tab) => tlMayRescore(allowed.flag?.challengedParams, DB_TO_PASCAL[key] || key, tab);
     }
     const config = role === 'tl' ? await readConfig().catch(() => null) : null;
     // Only a TL edit keeps below-threshold chats in QA's audit queue; QA and admin edits mark the chat reviewed as before.
@@ -125,12 +128,17 @@ export async function PATCH(
           merged.__bot_parameters = { ...(merged.__bot_parameters || {}) };
           for (const [key, val] of Object.entries(parameters.__bot_parameters) as [string, any][]) {
             const prev = merged.__bot_parameters[key];
+            if (tlMay && !tlMay(key, 'bot')) continue;
+            if (tlMay) val.reasoning = prev?.reasoning ?? '';
             if (!prev || prev.score !== val.score || prev.reasoning !== val.reasoning) paramChanges++;
             merged.__bot_parameters[key] = { score: val.score, reasoning: val.reasoning };
           }
         }
 
         for (const [key, val] of Object.entries(parameters) as [string, any][]) {
+          if (tlMay && key.startsWith('__')) continue;
+          if (tlMay && !tlMay(key, 'agent')) continue;
+          if (tlMay) val.reasoning = (existingParams[key] ?? existingParams.__agent_parameters?.[key])?.reasoning ?? '';
           if (key === '__needs_kb_update') {
             merged['__needs_kb_update'] = val;
           } else if (key === '__gates') {

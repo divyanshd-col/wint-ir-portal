@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { normalizeScore } from '@/lib/quality';
+import { normalizeScore, tlMayRescore } from '@/lib/quality';
 import { DisputeThread } from './DisputeThread';
 import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
@@ -1110,6 +1110,9 @@ export default function CallEvalPanel({
   };
 
   const isReadOnly = mode === 'view';
+  // A TL resolving a dispute re-scores only the disputed parameters; the AI's reasons and the gates stay read-only (the API enforces the same).
+  const aiLocked = isReadOnly || (mode === 'resolve' && userRole === 'tl');
+  const canRescore = (p: string) => !isReadOnly && (!aiLocked || tlMayRescore(dispute?.challengedParams, p));
   const isReviewMode = mode === 'review' || mode === 'resolve';
   const effectiveChatId = chatId || fetchedChatId;
   const effectiveChatStatus = fetchedChatStatus || (mode === 'submit' ? 'pending' : mode === 'view' ? 'reviewed' : 'pending');
@@ -1745,8 +1748,8 @@ export default function CallEvalPanel({
                             <button
                               key={opt.val} type="button" data-v={opt.val}
                               aria-pressed={gItem.status === opt.val}
-                              disabled={isReadOnly}
-                              onClick={() => !isReadOnly && handleGateStatusChange(g.key, opt.val)}
+                              disabled={aiLocked}
+                              onClick={() => !aiLocked && handleGateStatusChange(g.key, opt.val)}
                             >
                               {opt.label}
                             </button>
@@ -1755,7 +1758,7 @@ export default function CallEvalPanel({
 
                         {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
                         {(gItem.status === 'fail' || (!hideBorderline && (gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')))) && (
-                          isReadOnly ? (
+                          aiLocked ? (
                             gItem.reasoning ? (
                               <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
                                 <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
@@ -1881,7 +1884,7 @@ export default function CallEvalPanel({
                                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
                                   {def.num}. {def.name} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({def.weightStr})</span>
                                 </span>
-                                {isReadOnly ? (
+                                {!canRescore(p) ? (
                                   <ScoreBadge score={item.score} />
                                 ) : (
                                   <div style={{ display: 'flex', gap: 4 }}>
@@ -1917,7 +1920,7 @@ export default function CallEvalPanel({
                               {(() => {
                                 const isOpen = isReasonOpen(p, item.score);
                                 const hasReasonContent = Boolean(item.reasoning && item.reasoning.trim());
-                                if (isReadOnly && !hasReasonContent) return null;
+                                if (aiLocked && !hasReasonContent) return null;
 
                                 return (
                                   <>
@@ -1960,7 +1963,7 @@ export default function CallEvalPanel({
                                     </div>
 
                                     {isOpen && (
-                                      isReadOnly ? (
+                                      aiLocked ? (
                                         item.reasoning ? (
                                           <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4, padding: '4px 6px', background: 'var(--qa-card, #fff)', borderRadius: 4, border: '1px solid var(--qa-border-sub)' }}>
                                             {item.reasoning}
@@ -2014,7 +2017,7 @@ export default function CallEvalPanel({
                             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
                               {PARAM_NAMES[p]} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({CALL_IQS_WEIGHTS[p]}%)</span>
                             </span>
-                            {isReadOnly ? (
+                            {!canRescore(p) ? (
                               <ScoreBadge score={item.score} />
                             ) : (
                               <div style={{ display: 'flex', gap: 4 }}>
@@ -2050,7 +2053,7 @@ export default function CallEvalPanel({
                           {(() => {
                             const isOpen = isReasonOpen(p, item.score);
                             const hasReasonContent = Boolean(item.reasoning && item.reasoning.trim());
-                            if (isReadOnly && !hasReasonContent) return null;
+                            if (aiLocked && !hasReasonContent) return null;
 
                             return (
                               <>
@@ -2093,7 +2096,7 @@ export default function CallEvalPanel({
                                 </div>
 
                                 {isOpen && (
-                                  isReadOnly ? (
+                                  aiLocked ? (
                                     item.reasoning ? (
                                       <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4, padding: '4px 6px', background: 'var(--qa-card, #fff)', borderRadius: 4, border: '1px solid var(--qa-border-sub)' }}>
                                         {item.reasoning}

@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { query } from '@/lib/cx/db';
 import { computeCallIQS, finalVerdict } from '@/lib/scoring/call-pipeline';
-import { isJunkDisposition } from '@/lib/quality';
+import { isJunkDisposition, tlMayRescore } from '@/lib/quality';
 import { checkTlResolve, tlEditStatus } from '@/lib/dispute-owner';
 import { readConfig } from '@/lib/config';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -31,10 +31,12 @@ async function _PATCH(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const { callId, scores, reasoning, gates: incomingGates, callGateResult, call_gate_result, note, flagId } = body;
-  if (!callId?.trim() || !scores) {
+  const { callId, note, flagId } = body;
+  let { reasoning, gates: incomingGates, callGateResult, call_gate_result } = body;
+  if (!callId?.trim() || !body.scores) {
     return NextResponse.json({ error: 'callId and scores are required' }, { status: 400 });
   }
+  let scores: Record<string, unknown> = body.scores;
 
   const evalRows = await query(`
     SELECT * FROM call_evaluations WHERE call_id = $1 OR chat_id = $1
@@ -54,8 +56,15 @@ async function _PATCH(req: NextRequest): Promise<NextResponse> {
     const agentRows = existingEval.agent_id != null
       ? await query<{ name: string }>(`SELECT name FROM agents WHERE id = $1`, [existingEval.agent_id])
       : [];
-    const denied = await checkTlResolve({ role, email, flagId, agentName: agentRows[0]?.name });
-    if (denied) return NextResponse.json({ error: denied.error }, { status: denied.status });
+    const allowed = await checkTlResolve({ role, email, flagId, agentName: agentRows[0]?.name });
+    if ('error' in allowed) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
+    // The TL re-scores only the disputed parameters. The AI's reasons and the gates stay as stored.
+    const stored = existingEval.iqs_scores?.scores || {};
+    const disputed = Object.entries(scores).filter(([k]) => tlMayRescore(allowed.flag?.challengedParams, k));
+    scores = { ...stored, ...Object.fromEntries(disputed) };
+    reasoning = undefined;
+    incomingGates = undefined;
+    callGateResult = call_gate_result = undefined;
   }
 
   // Merge gates
@@ -120,7 +129,9 @@ async function _PATCH(req: NextRequest): Promise<NextResponse> {
     // Construct new iqs_scores payload structure
     const newIqsScoresPayload = {
       scores,
-      evidence: reasoning ? Object.entries(reasoning).reduce((acc, [k, v]) => ({ ...acc, [k]: [{ note: v }] }), {}) : {},
+      evidence: reasoning
+        ? Object.entries(reasoning).reduce((acc, [k, v]) => ({ ...acc, [k]: [{ note: v }] }), {})
+        : existingEval.iqs_scores?.evidence || {},
       summary: existingEval.iqs_scores?.summary || ''
     };
 

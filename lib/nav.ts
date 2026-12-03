@@ -17,7 +17,7 @@ export function hasNavSkill(role: string | undefined, skills: string[] | undefin
 }
 
 const TABS: (NavTab & { skill: string | string[] })[] = [
-  { key: 'chat',      label: 'Chat',      href: '/chat',      skill: 'chat:access' },
+  { key: 'chat',      label: 'AI Chat',   href: '/chat',      skill: 'chat:access' },
   { key: 'analytics', label: 'MCP', href: '/analytics', skill: 'analytics:access' },
   { key: 'quality',   label: 'Quality',   href: '/quality',   skill: 'quality:analytics:access' },
   { key: 'roster',    label: 'Roster',    href: '/roster',    skill: 'roster:view:access' },

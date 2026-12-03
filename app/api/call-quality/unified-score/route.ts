@@ -19,7 +19,6 @@ import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { geminiGenerate, callGeminiForCall, getIQSGeminiKeys } from '@/lib/gemini';
 import { withApiErrorLogging } from '@/lib/system-health/logger';
-import { fetchKnowledgeChunks, retrieveRelevantChunks } from '@/lib/drive';
 import {
   getConversation,
   getAllCallRecordingsByChatId,
@@ -28,7 +27,7 @@ import {
   linkCallToChat,
 } from '@/lib/robylon/db';
 import { query } from '@/lib/cx/db';
-import { scoreLinkedCallsForChat } from '@/lib/scoring/engine';
+import { getKbContextForScoring, scoreLinkedCallsForChat } from '@/lib/scoring/engine';
 import {
   CALL_DISPOSITION_PROMPT,
   CALL_IQS_SYSTEM_PROMPT,
@@ -371,28 +370,8 @@ async function _POST(req: NextRequest): Promise<NextResponse> {
   }
 
   // ── KB chunks (shared for both scorers) ──────────────────────────────────
-  // Use the best available signal: call disposition > chat disposition > first 400 chars of call transcript
-  let kbContext = '';
-  const kbQuery = callDisposition || chatDisposition || callTranscriptText.slice(0, 400);
-  if (kbQuery) {
-    try {
-      const allChunks = await fetchKnowledgeChunks();
-      const relevant  = retrieveRelevantChunks(allChunks, kbQuery, 5);
-      if (relevant.length) {
-        const docNames = config.knowledgeBaseDocNames || {};
-        const chunkLabel = (c: { fileName: string; content: string }) => {
-          const driveId = c.fileName.trim();
-          if (docNames[driveId]) return docNames[driveId];
-          if (/^[A-Za-z0-9_-]{25,}$/.test(driveId)) {
-            const firstLine = c.content.split('\n')[0].trim();
-            return firstLine.length > 3 ? firstLine : 'KB Document';
-          }
-          return c.fileName;
-        };
-        kbContext = relevant.map(c => `[${chunkLabel(c)}]\n${c.content}`).join('\n---\n');
-      }
-    } catch {}
-  }
+  // Disposition (call, else chat) for the main topic plus the call transcript for anything else stated on it
+  const kbContext = await getKbContextForScoring(callDisposition || chatDisposition, '', callTranscriptText, config);
 
   // ── Score BOTH in parallel ────────────────────────────────────────────────
   const tScore = Date.now();

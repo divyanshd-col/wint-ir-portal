@@ -415,6 +415,20 @@ export function hasJunkTag(tagsOrDispo?: any, subDispo?: any): boolean {
   return false;
 }
 
+/**
+ * Whether a TL resolving a dispute may change this parameter's score: only the parameters the dispute names.
+ * The AI's reasons and the compliance gates are never the TL's to change. A dispute that names no parameter leaves every score open.
+ * Chat disputes name "agent:Accuracy" / "bot:Accuracy"; call disputes and older chat disputes name the bare key (agent side).
+ */
+export function tlMayRescore(challenged: { param: string }[] | null | undefined, key: string, tab: 'agent' | 'bot' = 'agent'): boolean {
+  if (!challenged?.length) return true;
+  const k = key.toLowerCase();
+  return challenged.some(({ param }) => {
+    const p = (param || '').toLowerCase();
+    return p === `${tab}:${k}` || (tab === 'agent' && p === k);
+  });
+}
+
 export function isJunkDisposition(disposition?: any, subDisposition?: any): boolean {
   return hasJunkTag(disposition, subDisposition);
 }

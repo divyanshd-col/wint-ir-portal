@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, isJunkDisposition,
   BOT_PARAM_ORDER, BOT_PARAM_NAMES, BOT_WEIGHTS, ParamScore, normalizeScore,
-  V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel,
+  V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel, tlMayRescore,
 } from '@/lib/quality';
 import { CallTranscriptCard } from '@/components/CallTranscriptCard';
 import { maskText, renderMasked } from './mask';
@@ -271,6 +271,8 @@ export default function EvalPanel({
   }, [userRole]);
 
   const isQA = (userRole || reviewerRole || '').toLowerCase() === 'quality';
+  // A TL resolving a dispute re-scores only the disputed parameters; the AI's reasons and the gates stay read-only (the API enforces the same).
+  const aiLocked = isReadOnly || (mode === 'resolve' && (userRole || reviewerRole || '').toLowerCase() === 'tl');
   const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
   const [auditValid, setAuditValid] = useState(false);
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
@@ -1300,8 +1302,8 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                               <button
                                 key={opt.val} type="button" data-v={opt.val}
                                 aria-pressed={gItem.status === opt.val}
-                                disabled={isReadOnly}
-                                onClick={() => !isReadOnly && handleGateStatusChange(g.key, opt.val)}
+                                disabled={aiLocked}
+                                onClick={() => !aiLocked && handleGateStatusChange(g.key, opt.val)}
                               >
                                 {opt.label}
                               </button>
@@ -1310,7 +1312,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
 
                           {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
                           {(gItem.status === 'fail' || gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && (
-                            isReadOnly ? (
+                            aiLocked ? (
                               gItem.reasoning ? (
                                 <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
                                   <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
@@ -1398,7 +1400,8 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                 const disputed = (dispute?.challengedParams ?? []).find(c =>
                   c.param === pickKey || (activeTab === 'agent' && c.param === pascal) || c.param.toLowerCase() === pickKey.toLowerCase()
                 );
-                const paramReadOnly = isReadOnly;
+                const paramReadOnly = aiLocked;
+                const scoreLocked = isReadOnly || (aiLocked && !tlMayRescore(dispute?.challengedParams, pascal, activeTab));
                 return (
                   <div key={pascal} style={{
                     padding: '14px 16px',
@@ -1436,7 +1439,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                         {([1.0, 0.5, 0.0, null] as const).map((val, i) => {
                           const label = val === 1.0 ? 'Yes' : val === 0.5 ? 'Half' : val === 0.0 ? 'No' : 'NA';
                           return (
-                            <button key={i} type="button" aria-pressed={st.score === val} disabled={paramReadOnly} onClick={() => !paramReadOnly && setScore(pascal, val)}>
+                            <button key={i} type="button" aria-pressed={st.score === val} disabled={scoreLocked} onClick={() => !scoreLocked && setScore(pascal, val)}>
                               {label}
                             </button>
                           );
