@@ -489,7 +489,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
     },
     {
       id: 'chats',
-      title: 'Chats',
+      title: 'AI Chat',
       subtitle: 'IR Chat Support Queue',
       status: 'Active queue',
       href: '/chat',

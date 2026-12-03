@@ -36,11 +36,12 @@ function isRetryable(err: any): boolean {
 }
 
 // Fallback chain: follow links until no next entry or a cycle is detected.
-// gemini-3.5-flash → gemini-3-flash-preview → gemini-3.5-flash → gemini-3.5-pro
+// gemini-3.5-flash (retired, Google routes it to 3.6) → gemini-3.6-flash → gemini-3.8-flash → gemini-3.1-pro-preview
+// gemini-3.5-pro and gemini-1.5-pro are not offered any more, so they are no longer in the chain.
 const FALLBACK_MODEL: Record<string, string> = {
-  'gemini-3.6-flash': 'gemini-3.5-flash',
-  'gemini-3.5-flash': 'gemini-3.5-pro',
-  'gemini-3.5-pro': 'gemini-1.5-pro',
+  'gemini-3.5-flash': 'gemini-3.6-flash',
+  'gemini-3.6-flash': 'gemini-3.8-flash',
+  'gemini-3.8-flash': 'gemini-3.1-pro-preview',
 };
 
 function buildModelChain(model: string): string[] {

@@ -100,12 +100,13 @@ export async function getTlAgentNames(email: string): Promise<string[]> {
 /**
  * Gate for a TL changing a dispute's scores. Returns an error {status, error} or null when allowed.
  * Admins pass. A TL needs: TL ownership switched on, an open dispute (the flag), not one they raised, and an agent on their team.
+ * When allowed, returns the flag (for a TL) so the caller can limit the edit to the disputed parameters (tlMayRescore).
  */
 export async function checkTlResolve(opts: {
   role: string; email: string; flagId: string | undefined; agentName: string | null | undefined;
-}): Promise<{ status: number; error: string } | null> {
+}): Promise<Denial | { flag?: IQSFlag }> {
   const { role, email, flagId, agentName } = opts;
-  if (role !== 'tl') return null;
+  if (role !== 'tl') return {};
   const owner = await getDisputeOwner();
   if (owner !== 'tl') return { status: 403, error: 'Disputes are resolved by QA' };
   if (!flagId) return { status: 400, error: 'flagId required: a TL can only change scores to resolve a dispute' };
@@ -118,5 +119,16 @@ export async function checkTlResolve(opts: {
   if ((flag.agentEmail || '').toLowerCase() === email.toLowerCase()) return { status: 403, error: 'You cannot resolve a dispute you raised' };
   const team = await getTlAgentNames(email);
   if (!agentInTeam(team, agentName ?? flag.agentName)) return { status: 403, error: 'Forbidden: this dispute is not for your team' };
-  return null;
+  return { flag };
+}
+
+/** The email parameter scores a TL may write when resolving a dispute: the challenged ones. With no challenged params (legacy / whole-email
+ *  disputes) every parameter is open, as in the chat rule (tlMayRescore). `__reasoning`, `__gates` and any other `__*` key are always dropped. */
+export function tlEmailParamScores(
+  incoming: Record<string, unknown> | null | undefined,
+  challenged: { param: string }[] | null | undefined,
+): Record<string, unknown> {
+  const open = new Set((challenged ?? []).map(c => c?.param));
+  const all = open.size === 0;
+  return Object.fromEntries(Object.entries(incoming ?? {}).filter(([k]) => !k.startsWith('__') && (all || open.has(k))));
 }

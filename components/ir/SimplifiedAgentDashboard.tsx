@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
+import ViewHeader from '@/components/ir/ViewHeader';
 import MyQualityChatsPage from '@/components/ir/MyQualityChatsPage';
 import MyQualityCallsPage from '@/components/ir/MyQualityCallsPage';
 import MyQualityEmailsPage from '@/components/ir/MyQualityEmailsPage';
@@ -168,47 +169,7 @@ export default function SimplifiedAgentDashboard({
           {section === 'quality' && (
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Channel:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('chats')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${qualityChannel === 'chats'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Chats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('calls')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${qualityChannel === 'calls'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Calls
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setQualityChannel('emails')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${qualityChannel === 'emails'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Emails
-                    </button>
-                  </div>
-                </div>
-
-                <div className="text-xs text-gray-400 font-medium">
-                  Quality Evaluation &bull; {agentName}
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Quality Evaluation &bull; {agentName}</>} />
 
               {/* Render Selected Channel Evaluation Panel */}
               <div className="p-6">
@@ -231,37 +192,7 @@ export default function SimplifiedAgentDashboard({
           {section === 'performance' && (
             <div className="flex flex-col min-h-full">
               {/* Sub-toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">View:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setPerfSubTab('scorecard')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${perfSubTab === 'scorecard'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Scorecard
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPerfSubTab('analytics')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${perfSubTab === 'analytics'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Analytics
-                    </button>
-                  </div>
-                </div>
-
-                <div className="text-xs text-gray-400 font-medium">
-                  Performance &bull; {agentName}
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['scorecard', 'Scorecard'], ['analytics', 'Analytics']] }]} right={<>Performance &bull; {agentName}</>} />
 
               {/* Render Scorecard or Analytics */}
               <div className="p-6">
@@ -281,47 +212,7 @@ export default function SimplifiedAgentDashboard({
           {section === 'disputes' && (
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
-              <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Disputes Channel:</span>
-                  <div className="inline-flex p-1 bg-gray-100/90 rounded-xl text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setDisputeChannel('chats')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${disputeChannel === 'chats'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Chats
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDisputeChannel('calls')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${disputeChannel === 'calls'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Calls
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDisputeChannel('emails')}
-                      className={`px-4 py-1.5 rounded-lg transition cursor-pointer ${disputeChannel === 'emails'
-                          ? 'bg-white text-gray-900 shadow-xs font-bold'
-                          : 'text-gray-500 hover:text-gray-900'
-                        }`}
-                    >
-                      Emails
-                    </button>
-                  </div>
-                </div>
-
-                <div className="text-xs text-gray-400 font-medium">
-                  Dispute Status & Tracking &bull; {agentName}
-                </div>
-              </div>
+              <ViewHeader groups={[{ label: 'Disputes Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Dispute Status &amp; Tracking &bull; {agentName}</>} />
 
               {/* Render Channel's Disputes View */}
               <div className="p-6">

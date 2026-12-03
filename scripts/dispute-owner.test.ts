@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentInTeam, disputeOwnerOf, emailReviewDenial, isTlActionable, parseDisputeOwner, tlEditStatus, tlEmailDenial } from '../lib/dispute-owner';
+import { agentInTeam, disputeOwnerOf, emailReviewDenial, isTlActionable, parseDisputeOwner, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '../lib/dispute-owner';
 import { diffTrackedSettings, restoreToConfigPatch } from '../lib/settings-history-keys';
 
 test('the owner comes from the saved config: only "tl" means TL, anything else (or no config) is QA', () => {
@@ -77,4 +77,28 @@ test('email scoring by a TL: needs TL ownership, an open dispute, not their own,
   assert.equal(tlEmailDenial({ ...ok, flagAgentEmail: 'TL@x.com' })?.status, 403);        // their own dispute, any case
   assert.equal(tlEmailDenial({ ...ok, inTeam: false })?.status, 403);                     // not their team (or a TL with no agents)
   for (const role of ['admin', 'quality']) assert.equal(tlEmailDenial({ ...ok, role, owner: 'qa', inTeam: false, disputeStatus: 'None' }), null, role); // never restricts QA / admin
+});
+
+test('a TL resolving a dispute may re-score only the disputed parameters', async () => {
+  const { tlMayRescore } = await import('../lib/quality');
+  const call = [{ param: 'P6' }, { param: 'P9' }];
+  assert.equal(tlMayRescore(call, 'P6'), true);
+  assert.equal(tlMayRescore(call, 'P1'), false);                          // case: Vedant could edit P1 on a P6/P8/P9 dispute
+  const chat = [{ param: 'agent:Accuracy' }];
+  assert.equal(tlMayRescore(chat, 'Accuracy'), true);
+  assert.equal(tlMayRescore(chat, 'Accuracy', 'bot'), false);             // the agent's dispute does not open the bot side
+  assert.equal(tlMayRescore([{ param: 'Accuracy' }], 'accuracy'), true);  // older chat disputes: bare key, any case
+  assert.equal(tlMayRescore([], 'P1'), true);                             // a dispute naming no parameter leaves scores open
+  assert.equal(tlMayRescore(undefined, 'P1'), true);
+});
+
+test('a TL resolving an email dispute writes only the challenged parameter scores', () => {
+  const incoming = { tone: 'yes', accuracy: 'no', __reasoning: { tone: 'x' }, __gates: { G1: 'fail' } };
+  const ch = [{ param: 'accuracy', note: 'n' }];
+  assert.deepEqual(tlEmailParamScores(incoming, ch), { accuracy: 'no' });   // tone is undisputed
+  assert.deepEqual(tlEmailParamScores(incoming, [{ param: '__reasoning' }, { param: '__gates' }]), {});   // __* keys never pass even when named
+  assert.deepEqual(tlEmailParamScores(incoming, [{ param: '__gates' }, { param: 'tone' }]), { tone: 'yes' });
+  assert.deepEqual(tlEmailParamScores(incoming, []), { tone: 'yes', accuracy: 'no' });   // no challenged params: all open
+  assert.deepEqual(tlEmailParamScores(incoming, undefined), { tone: 'yes', accuracy: 'no' });
+  assert.deepEqual(tlEmailParamScores(undefined, ch), {});
 });
