@@ -18,6 +18,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { geminiGenerate, callGeminiForCall, getIQSGeminiKeys } from '@/lib/gemini';
+import { withApiErrorLogging } from '@/lib/system-health/logger';
 import { fetchKnowledgeChunks, retrieveRelevantChunks } from '@/lib/drive';
 import {
   getConversation,
@@ -145,7 +146,7 @@ function buildMergedTimeline(
   return items.map(({ source, ts, data }) => ({ source, ts, data }));
 }
 
-export async function POST(req: NextRequest): Promise<NextResponse> {
+async function _POST(req: NextRequest): Promise<NextResponse> {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
   const user = session.user as any;
@@ -521,3 +522,5 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     totalMs: Date.now() - t0,
   });
 }
+
+export const POST = withApiErrorLogging('api:call-quality/unified-score', 'cx', _POST);

@@ -14,6 +14,7 @@ import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
 import { randomUUID } from 'crypto';
 import { getDefinedDispositions, findDefinedTopic } from '@/lib/qa-topics';
+import { withApiErrorLogging } from '@/lib/system-health/logger';
 import {
   storeAppendIQSFlag,
   storeUpdateIQSFlag,
@@ -204,7 +205,7 @@ async function getScopedDispositionsForUser(
   return { scopedDispositions: null, allDispositions };
 }
 
-export async function GET(req: NextRequest) {
+async function _GET(req: NextRequest) {
   const pendingSql = pendingReviewSql(reviewThreshold(await readPortalConfig().catch(() => null), 'email'));
   try {
     const { searchParams } = new URL(req.url);
@@ -834,7 +835,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-export async function POST(req: NextRequest) {
+async function _POST(req: NextRequest) {
   try {
     const body = await req.json();
     const action = body?.action;
@@ -1453,3 +1454,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: err?.message || String(err) }, { status: 500 });
   }
 }
+
+export const GET = withApiErrorLogging('api:email-evaluations', 'email', _GET);
+export const POST = withApiErrorLogging('api:email-evaluations', 'email', _POST);

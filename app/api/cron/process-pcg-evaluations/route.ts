@@ -3,6 +3,13 @@ import { query } from '@/lib/cx/db';
 import { readConfig } from '@/lib/config';
 import { runPcgCallPipeline, resolvePcgAgent, resolvePcgAgentAsync, PCG_QUALITY_PARAMETERS } from '@/lib/scoring/pcg-pipeline';
 import { isPcgExcludedInternalPhone } from '@/lib/pcg/excluded-numbers';
+import {
+  ensureSystemHealthTables,
+  recordItemFailure,
+  recordItemSuccess,
+  createTimeBudget,
+  logFailure,
+} from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300; // 5 minutes max duration on Vercel
@@ -90,64 +97,110 @@ export async function GET(req: NextRequest) {
   const defaultFrom = new Date(Date.now() - 7 * 86400000).toISOString();
   const fromDate = searchParams.get('from') || defaultFrom;
 
+  const budget = createTimeBudget(240_000);
+  await ensureSystemHealthTables().catch(() => {});
+
   console.log(`[cron/process-pcg-evaluations] Starting PCG evaluation batch from ${fromDate}, limit=${limit}`);
 
-  // Step 1: Immediately populate short / unrecorded calls as NOT_SCOREABLE (0 LLM cost)
-  const shortCount = await syncShortCalls(fromDate, minDuration);
+  try {
+    // Step 1: Immediately populate short / unrecorded calls as NOT_SCOREABLE (0 LLM cost)
+    const shortCount = await syncShortCalls(fromDate, minDuration);
 
-  // Step 2: Fetch candidate conversation calls needing AI evaluation
-  const pendingCalls = await query<any>(`
-    SELECT r.call_id, r.called_by, r.duration_seconds, r.start_time, r.recording_url
-    FROM pcg_call_recordings r
-    LEFT JOIN pcg_call_evaluations e ON r.call_id = e.call_id
-    WHERE (r.start_time >= $1 OR r.created_at >= $1)
-      AND r.duration_seconds >= $2
-      AND r.recording_url IS NOT NULL
-      AND e.call_id IS NULL
-    ORDER BY r.start_time DESC
-    LIMIT $3
-  `, [fromDate, minDuration, limit]);
+    // Step 2: Fetch candidate conversation calls needing AI evaluation (excluding permanently failed items)
+    const pendingCalls = await query<any>(`
+      SELECT r.call_id, r.called_by, r.duration_seconds, r.start_time, r.recording_url
+      FROM pcg_call_recordings r
+      LEFT JOIN pcg_call_evaluations e ON r.call_id = e.call_id
+      WHERE (r.start_time >= $1 OR r.created_at >= $1)
+        AND r.duration_seconds >= $2
+        AND r.recording_url IS NOT NULL
+        AND e.call_id IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM system_item_retries sir
+          WHERE sir.entity_type = 'pcg_call'
+            AND sir.entity_id = r.call_id
+            AND sir.status = 'failed'
+        )
+      ORDER BY r.start_time DESC
+      LIMIT $3
+    `, [fromDate, minDuration, limit]);
 
-  console.log(`[cron/process-pcg-evaluations] Found ${pendingCalls.length} candidate calls needing AI evaluation.`);
+    console.log(`[cron/process-pcg-evaluations] Found ${pendingCalls.length} candidate calls needing AI evaluation.`);
 
-  if (pendingCalls.length === 0) {
+    if (pendingCalls.length === 0) {
+      return NextResponse.json({
+        success: true,
+        message: 'No pending PCG calls to evaluate',
+        shortCallsMarked: shortCount,
+        evaluatedCount: 0,
+      });
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+    let stoppedEarly = false;
+    const results: Array<{ callId: string; status: string; iqs?: number; error?: string; markedFailed?: boolean }> = [];
+
+    // Step 3: Run pipeline with controlled concurrency & safe time-budgeting
+    for (let i = 0; i < pendingCalls.length; i += concurrency) {
+      if (!budget.hasTimeRemaining(15_000)) {
+        stoppedEarly = true;
+        console.log(`[cron/process-pcg-evaluations] Time budget reached (${budget.elapsedMs()}ms); pausing cleanly.`);
+        break;
+      }
+      const chunk = pendingCalls.slice(i, i + concurrency);
+      await Promise.all(
+        chunk.map(async (c) => {
+          try {
+            const res = await runPcgCallPipeline(c.call_id);
+            await recordItemSuccess('pcg_call', c.call_id);
+            successCount++;
+            results.push({ callId: c.call_id, status: 'scored', iqs: res?.iqs });
+          } catch (err: any) {
+            failCount++;
+            console.error(`[cron/process-pcg-evaluations] Failed evaluating call ${c.call_id}:`, err?.message || err);
+            const rec = await recordItemFailure({
+              source: 'cron:process-pcg-evaluations',
+              domain: 'pcg',
+              entityType: 'pcg_call',
+              entityId: c.call_id,
+              err,
+            });
+            results.push({
+              callId: c.call_id,
+              status: rec.markedFailed ? 'failed' : 'error',
+              error: err?.message || String(err),
+              markedFailed: rec.markedFailed,
+            });
+          }
+        })
+      );
+    }
+
     return NextResponse.json({
       success: true,
-      message: 'No pending PCG calls to evaluate',
       shortCallsMarked: shortCount,
-      evaluatedCount: 0,
+      totalCandidateCalls: pendingCalls.length,
+      successCount,
+      failCount,
+      stoppedEarly,
+      elapsedMs: budget.elapsedMs(),
+      results,
     });
+  } catch (err: any) {
+    await logFailure({
+      source: 'cron:process-pcg-evaluations',
+      domain: 'pcg',
+      category: 'cron_job',
+      severity: 'critical',
+      entityType: 'cron',
+      entityId: 'process-pcg-evaluations',
+      errorCode: 'CRON_CRASHED',
+      errorMessage: err?.message || String(err),
+      suggestedAction: 'Check process-pcg-evaluations cron logs and database health.',
+      notifySlack: true,
+    });
+    return NextResponse.json({ success: false, error: err?.message || 'Unknown error' }, { status: 500 });
   }
-
-  let successCount = 0;
-  let failCount = 0;
-  const results: Array<{ callId: string; status: string; iqs?: number; error?: string }> = [];
-
-  // Step 3: Run pipeline with controlled concurrency
-  for (let i = 0; i < pendingCalls.length; i += concurrency) {
-    const chunk = pendingCalls.slice(i, i + concurrency);
-    await Promise.all(
-      chunk.map(async (c) => {
-        try {
-          const res = await runPcgCallPipeline(c.call_id);
-          successCount++;
-          results.push({ callId: c.call_id, status: 'scored', iqs: res?.iqs });
-        } catch (err: any) {
-          failCount++;
-          console.error(`[cron/process-pcg-evaluations] Failed evaluating call ${c.call_id}:`, err?.message || err);
-          results.push({ callId: c.call_id, status: 'error', error: err?.message || String(err) });
-        }
-      })
-    );
-  }
-
-  return NextResponse.json({
-    success: true,
-    shortCallsMarked: shortCount,
-    totalCandidateCalls: pendingCalls.length,
-    successCount,
-    failCount,
-    results,
-  });
 }
 
