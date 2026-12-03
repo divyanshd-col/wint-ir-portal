@@ -19,6 +19,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
+import { logFailure, recordItemFailure } from '@/lib/system-health/logger';
 
 export const maxDuration = 300;
 import { readConfig } from '@/lib/config';
@@ -615,6 +616,13 @@ async function handleCallComplete(body: any): Promise<NextResponse> {
       }
     } catch (err: any) {
       console.error(`[webhook] CC_VOICE_CALL_COMPLETE transcription failed for call ${callId}:`, err.message);
+      await recordItemFailure({
+        source: 'webhook:chat',
+        domain: 'cx',
+        entityType: 'cx_call',
+        entityId: callId,
+        err,
+      });
       await recordCallPipelineFailure(callId, err.message).catch(dbErr => {
         console.error(`[webhook] Failed to record call failure for ${callId}:`, dbErr.message);
       });
@@ -635,6 +643,16 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
+    await logFailure({
+      source: 'webhook:chat',
+      domain: 'cx',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_JSON',
+      errorMessage: 'Robylon chat webhook received invalid JSON body.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
   }
 
@@ -650,6 +668,17 @@ export async function POST(req: NextRequest) {
     });
   } catch (err: any) {
     console.error('[webhook] Failed to store chat payload:', err?.message || err);
+    await logFailure({
+      source: 'webhook:chat',
+      domain: 'cx',
+      category: 'webhook_save',
+      severity: 'critical',
+      entityType: 'chat',
+      entityId: body?.chat_id ? String(body.chat_id) : (body?.conversation_id ? String(body.conversation_id) : undefined),
+      errorCode: 'WEBHOOK_SAVE_FAILED',
+      errorMessage: `Failed to store Robylon chat payload: ${err?.message || err}`,
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Failed to store payload' }, { status: 500 });
   }
 

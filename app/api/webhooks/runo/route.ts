@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import { savePcgWebhookPayload } from '@/lib/pcg/db';
 import { query } from '@/lib/cx/db';
 import { isPcgExcludedInternalPhone } from '@/lib/pcg/excluded-numbers';
+import { logFailure, recordItemFailure, recordItemSuccess } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -165,15 +166,47 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
+    await logFailure({
+      source: 'webhook:runo',
+      domain: 'pcg',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_JSON',
+      errorMessage: 'Runo webhook received invalid or empty JSON body.',
+      suggestedAction: 'Check Runo webhook configuration.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Invalid or empty JSON body' }, { status: 400 });
   }
 
   if (!body || typeof body !== 'object') {
+    await logFailure({
+      source: 'webhook:runo',
+      domain: 'pcg',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_PAYLOAD',
+      errorMessage: 'Runo webhook payload must be a JSON object.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Payload must be a JSON object' }, { status: 400 });
   }
 
   const callId = String(body.callId || body.call_id || body.id || '').trim();
   if (!callId) {
+    await logFailure({
+      source: 'webhook:runo',
+      domain: 'pcg',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'call',
+      errorCode: 'MISSING_CALL_ID',
+      errorMessage: 'Runo webhook payload is missing required field: callId.',
+      suggestedAction: 'Check Runo webhook field mapping for callId.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Missing required field: callId' }, { status: 400 });
   }
 
@@ -196,6 +229,18 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     // Not stored: answer 500 so Runo can retry rather than lose the call event.
     console.error('[runo-webhook] Failed to store raw payload:', err?.message || err);
+    await logFailure({
+      source: 'webhook:runo',
+      domain: 'pcg',
+      category: 'webhook_save',
+      severity: 'critical',
+      entityType: 'call',
+      entityId: callId,
+      errorCode: 'WEBHOOK_SAVE_FAILED',
+      errorMessage: `Failed to store Runo payload: ${err?.message || err}`,
+      suggestedAction: 'Check Postgres connectivity and pcg_webhook_payloads table.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Failed to store payload' }, { status: 500 });
   }
 
@@ -337,14 +382,38 @@ export async function POST(req: NextRequest) {
       console.log(`[runo-webhook] Call event (${callType}) stored for PCG call ${callId}`);
     }
 
+    // Flag incomplete webhook data (missing agent name on answered/recorded call)
+    if (!calledBy && !agentName && (duration > 0 || recordingUrl)) {
+      await logFailure({
+        source: 'webhook:runo',
+        domain: 'pcg',
+        category: 'webhook_payload',
+        severity: 'warn',
+        entityType: 'call',
+        entityId: callId,
+        errorCode: 'MISSING_AGENT_NAME',
+        errorMessage: `Runo call ${callId} arrived without calledBy or agent_name.`,
+        suggestedAction: 'Verify agent mapping in Runo / PCG RM directory.',
+        notifySlack: true,
+      });
+    }
+
     // Automatically trigger AI evaluation in the background without blocking Runo webhook response
     after(async () => {
       try {
         const { runPcgCallPipeline } = await import('@/lib/scoring/pcg-pipeline');
         await runPcgCallPipeline(callId);
+        await recordItemSuccess('pcg_call', callId);
         console.log(`[runo-webhook] Auto-evaluation finished for call ${callId}`);
       } catch (pipeErr: any) {
         console.error(`[runo-webhook] Auto-evaluation failed for call ${callId}:`, pipeErr?.message || pipeErr);
+        await recordItemFailure({
+          source: 'webhook:runo',
+          domain: 'pcg',
+          entityType: 'pcg_call',
+          entityId: callId,
+          err: pipeErr,
+        });
       }
     });
 
@@ -358,6 +427,18 @@ export async function POST(req: NextRequest) {
 
   } catch (err: any) {
     console.error(`[runo-webhook] Error processing PCG call ${callId}:`, err?.message || err);
+    await logFailure({
+      source: 'webhook:runo',
+      domain: 'pcg',
+      category: 'webhook_save',
+      severity: 'error',
+      entityType: 'call',
+      entityId: callId,
+      errorCode: 'RUNO_PROCESS_FAILED',
+      errorMessage: `Failed to process Runo call ${callId}: ${err?.message || err}`,
+      suggestedAction: 'Check pcg_call_recordings schema and Runo payload.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Failed to process Runo call payload' }, { status: 500 });
   }
 }

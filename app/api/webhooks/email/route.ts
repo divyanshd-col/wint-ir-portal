@@ -17,6 +17,7 @@ import { evaluateSingleReplySync } from '@/lib/email/gemini-batch-evaluator';
 import { evaluatePcgEmailReplySync } from '@/lib/scoring/pcg-email-pipeline';
 import { emailInboxOf, getPcgEmailInboxes, isPcgInbox } from '@/lib/email/inbox';
 import { adoptCxEmailTicketIntoPcg, ingestPcgEmailEvent, isKnownPcgEmailTicket, savePcgEmailEvent } from '@/lib/pcg/db';
+import { logFailure, recordItemFailure, recordItemSuccess } from '@/lib/system-health/logger';
 
 // ── Auth ────────────────────────────────────────────────────────────────────────────
 function isAuthorised(req: NextRequest): boolean {
@@ -42,6 +43,16 @@ export async function POST(req: NextRequest) {
   try {
     body = await req.json();
   } catch {
+    await logFailure({
+      source: 'webhook:email',
+      domain: 'email',
+      category: 'webhook_payload',
+      severity: 'error',
+      entityType: 'webhook',
+      errorCode: 'INVALID_JSON',
+      errorMessage: 'Email webhook received invalid JSON.',
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
@@ -110,6 +121,17 @@ export async function POST(req: NextRequest) {
     saved = await saveRobylonWebhookPayload({ source: 'email', eventType, eventId, chatId, payload: body });
   } catch (err: any) {
     console.error(`[email-webhook] Failed to store ${eventType} ${eventId ?? ''} for ticket ${chatId}:`, err?.message || err);
+    await logFailure({
+      source: 'webhook:email',
+      domain: 'email',
+      category: 'webhook_save',
+      severity: 'critical',
+      entityType: 'email',
+      entityId: ticketId,
+      errorCode: 'WEBHOOK_SAVE_FAILED',
+      errorMessage: `Failed to store email payload (${eventType}): ${err?.message || err}`,
+      notifySlack: true,
+    });
     return NextResponse.json({ error: 'Failed to store payload' }, { status: 500 });
   }
   if (saved === 'duplicate') {
@@ -146,12 +168,22 @@ export async function POST(req: NextRequest) {
       messageId = ingestRes.messageId;
 
       if (ingestRes.inserted && ingestRes.messageId) {
+        const cxMsgId = ingestRes.messageId;
         // Automatically evaluate in the background without holding the webhook HTTP response
         try {
           waitUntil(
-            evaluateSingleReplySync(ingestRes.messageId).catch(err => {
-              console.error(`[email-webhook] Error during auto-evaluation of reply ${ingestRes.messageId}:`, err);
-            })
+            evaluateSingleReplySync(cxMsgId)
+              .then(() => recordItemSuccess('email', cxMsgId))
+              .catch(async (err) => {
+                console.error(`[email-webhook] Error during auto-evaluation of reply ${cxMsgId}:`, err);
+                await recordItemFailure({
+                  source: 'webhook:email',
+                  domain: 'email',
+                  entityType: 'email',
+                  entityId: cxMsgId,
+                  err,
+                });
+              })
           );
         } catch (wErr: any) {
           console.warn(`[email-webhook] waitUntil not available, reply queued for batch:`, wErr.message);
@@ -178,6 +210,17 @@ export async function POST(req: NextRequest) {
     }
   } catch (err: any) {
     console.error(`[email-webhook] Error updating email tables for ticket ${ticketId}:`, err);
+    await logFailure({
+      source: 'webhook:email',
+      domain: 'email',
+      category: 'webhook_save',
+      severity: 'error',
+      entityType: 'email',
+      entityId: ticketId,
+      errorCode: 'EMAIL_INGEST_FAILED',
+      errorMessage: `Error updating email tables for ticket ${ticketId}: ${err?.message || err}`,
+      notifySlack: true,
+    });
   }
 
   // An event with no inbox was just processed as CX. If a PCG event of the same ticket landed while we did that (both can be in
