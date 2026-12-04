@@ -400,18 +400,9 @@ export async function logFailure(input: LogFailureInput): Promise<void> {
     isTransient: input.isTransient ?? false,
   });
 
-  let slackAlerted = false;
-  if (!input.skipSlack && (input.notifySlack || severity === 'critical')) {
-    slackAlerted = await notifySlackThrottled({
-      source: input.source,
-      errorCode,
-      errorMessage: input.errorMessage,
-      entityType: input.entityType,
-      entityId: input.entityId,
-      suggestedAction: input.suggestedAction,
-      severity,
-    }).catch(() => false);
-  }
+  // Real-time Slack alerts are disabled so only the single 10:00 PM IST
+  // #system-health-report digest posts to Slack.
+  const slackAlerted = false;
 
   try {
     await ensureSystemHealthTables();
@@ -437,17 +428,8 @@ export async function logFailure(input: LogFailureInput): Promise<void> {
       ],
     );
   } catch (dbErr: any) {
-    // Never throw from logger; fallback to stderr + direct Slack if DB is down
+    // Never throw from logger; fallback to stderr
     console.error('[system-health] Failed to write system_failure_logs:', dbErr?.message || dbErr);
-    if (!input.skipSlack && !slackAlerted) {
-      await notifySlackThrottled({
-        source: input.source,
-        errorCode: 'DB_LOGBOOK_UNREACHABLE',
-        errorMessage: `Logbook write failed (${dbErr?.message || 'DB error'}) while logging ${errorCode}: ${input.errorMessage}`,
-        severity: 'critical',
-        suggestedAction: 'Check Postgres/Neon connectivity immediately.',
-      }).catch(() => {});
-    }
   }
 }
 
