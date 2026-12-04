@@ -1189,3 +1189,9 @@
   --dk-fg-6d28d9: #b28eeb;
   --dk-fg-ffffff: var(--ink-fg);
 }
+
+/* Transcript pills in dark */
+[data-theme="dark"] {
+  --tx-cust-bg: rgba(255,255,255,.09); --tx-cust-fg: var(--color-text-primary);
+  --tx-note-bg: rgba(201,183,138,.12); --tx-note-bd: rgba(201,183,138,.45); --tx-note-fg: var(--color-text-primary); --tx-note-label: #D9BE7A;
+}

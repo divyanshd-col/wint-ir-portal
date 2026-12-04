@@ -8,6 +8,8 @@ import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
 import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox from './AiEvaluationAuditBox';
+import { END_REASONS } from '@/components/CallTranscriptCard';
+import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
 
 // Parameter weights for call IQS (v3.1 Spec)
 const CALL_IQS_WEIGHTS: Record<string, number> = {
@@ -646,6 +648,8 @@ export default function CallEvalPanel({
   const [fetchedChatId, setFetchedChatId] = useState<string | null>(null);
   const [fetchedChatStatus, setFetchedChatStatus] = useState<string | null>(null);
   const [fetchedMobileNumber, setFetchedMobileNumber] = useState<string | null>(null);
+  const [endReason, setEndReason] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   // Load call transcript segments and fallback evaluation details
   useEffect(() => {
@@ -671,6 +675,7 @@ export default function CallEvalPanel({
         if (d.chatId) setFetchedChatId(d.chatId);
         if (d.chatStatus) setFetchedChatStatus(d.chatStatus);
         if (d.mobileNumber) setFetchedMobileNumber(d.mobileNumber);
+        if (d.endReason) setEndReason(d.endReason);
         if (d.hasReevaluated || (d.reevalCount && d.reevalCount > 0)) {
           setHasReevaluated(true);
         }
@@ -1266,11 +1271,13 @@ export default function CallEvalPanel({
         </div>
       )}
 
-      <div className="eval-wrap" style={panelWrap}>
+      {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
+      <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
         <div className="eval-pane">
           <div style={{ height: 52, padding: '0 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, minWidth: 0 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)', flexShrink: 0 }}>Transcript</span>
             {!hideShowChat && effectiveChatId && <TicketLinkButton id={effectiveChatId} label={`Chat ${effectiveChatId}`} />}
+            <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
             <div style={{ flex: 1 }} />
             {allowRaiseDispute && mode === 'view' && !dispute && !raisingDispute && (
               <button
@@ -1434,7 +1441,7 @@ export default function CallEvalPanel({
                 {segments.map((seg, idx) => {
                   if (seg.type === 'interruption') {
                     return (
-                      <div key={idx} style={{ padding: '6px 12px', background: 'var(--fail-soft)', color: 'var(--fail)', borderRadius: 8, fontSize: 12, border: '1px solid var(--fail-soft)' }}>
+                      <div key={idx} style={{ alignSelf: 'center', padding: '2px 10px', background: 'var(--fail-soft)', color: 'var(--fail)', borderRadius: 999, fontSize: 11, lineHeight: '16px', border: '1px solid var(--fail-soft)' }}>
                         <b>{seg.interrupted_speaker || (isPcg ? 'RM' : 'IR EXECUTIVE')}</b> interrupted by <b>{seg.interrupted_by || 'INVESTOR'}</b>
                       </div>
                     );
@@ -1502,9 +1509,9 @@ export default function CallEvalPanel({
                       </div>
                       <div style={{
                         padding: '10px 14px',
-                        borderRadius: 12,
-                        background: isSopTurn ? '#FFF1F2' : (isIR ? 'var(--bubble-self-bg)' : 'var(--qa-fill-light)'),
-                        color: isSopTurn ? '#991B1B' : (isIR ? 'var(--bubble-self-fg)' : 'var(--qa-text)'),
+                        borderRadius: 18,
+                        background: isSopTurn ? '#FFF1F2' : (isIR ? 'var(--tx-agent-bg)' : 'var(--tx-cust-bg)'),
+                        color: isSopTurn ? '#991B1B' : (isIR ? 'var(--tx-agent-fg)' : 'var(--tx-cust-fg)'),
                         border: isSopTurn ? '2px solid #EF4444' : undefined,
                         boxShadow: isSopTurn ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
                         fontSize: 13,
@@ -1515,6 +1522,16 @@ export default function CallEvalPanel({
                     </div>
                   );
                 })}
+                {endReason && (() => {
+                  const r = END_REASONS[endReason] ?? { label: endReason, cls: 'text-slate-600 bg-white border-slate-300' };
+                  return (
+                    <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
+                      <span className={`text-[11px] font-bold border px-3 py-1 rounded-full ${r.cls}`} title={`call_end_reason: ${endReason}`}>
+                        Call ended · {r.label}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

@@ -1140,6 +1140,7 @@ export interface CallRecordingRow {
   call_sub_disposition?: string | null;
   mobile_number?: string | null;
   raw_payload?: any;
+  end_reason?: string | null;
 }
 
 export async function insertCallRecording(data: {
@@ -1153,12 +1154,13 @@ export async function insertCallRecording(data: {
   language?: string | null;
   transcript?: any;
   rawPayload?: any;
+  endReason?: string | null;
 }): Promise<void> {
   await query(`
     INSERT INTO call_recordings (
       id, chat_id, agent_id, contact_id, recording_url,
-      duration_seconds, called_at, language, transcript, raw_payload, status
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'transcribed')
+      duration_seconds, called_at, language, transcript, raw_payload, end_reason, status
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'transcribed')
     ON CONFLICT (id) DO UPDATE SET
       chat_id          = COALESCE(EXCLUDED.chat_id, call_recordings.chat_id),
       agent_id         = COALESCE(EXCLUDED.agent_id, call_recordings.agent_id),
@@ -1169,6 +1171,7 @@ export async function insertCallRecording(data: {
       language         = COALESCE(EXCLUDED.language, call_recordings.language),
       transcript       = COALESCE(EXCLUDED.transcript, call_recordings.transcript),
       raw_payload      = COALESCE(EXCLUDED.raw_payload, call_recordings.raw_payload),
+      end_reason       = COALESCE(EXCLUDED.end_reason, call_recordings.end_reason),
       updated_at       = NOW()
   `, [
     data.id,
@@ -1181,6 +1184,7 @@ export async function insertCallRecording(data: {
     data.language ?? null,
     data.transcript ? JSON.stringify(data.transcript) : null,
     data.rawPayload ? JSON.stringify(data.rawPayload) : null,
+    data.endReason ?? null,
   ]);
 }
 

@@ -57,6 +57,7 @@ interface CallRec {
   segments: any[];
   interruptionCount: number;
   deadAirCount: number;
+  endReason?: string | null;
 }
 
 export function formatTranscriptDate(ts?: string | number | null): string {
@@ -116,6 +117,7 @@ export default function TranscriptBubbles({
                   segments: rec.segments || [],
                   interruptionCount: rec.interruptionCount || 0,
                   deadAirCount: rec.deadAirCount || 0,
+                  endReason: rec.endReason,
                 }}
                 index={idx}
               />

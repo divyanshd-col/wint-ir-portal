@@ -22,7 +22,14 @@ export interface CallTranscriptRec {
   segments: any[];
   interruptionCount: number;
   deadAirCount: number;
+  endReason?: string | null;
 }
+
+// Robylon call_end_reason → who cut the call
+export const END_REASONS: Record<string, { label: string; cls: string }> = {
+  CUSTOMER_HANGUP: { label: 'Customer hung up', cls: 'text-slate-600 bg-white border-slate-300' },
+  INTERNAL_ERROR: { label: 'Dropped: system error', cls: 'text-red-600 bg-red-50 border-red-200' },
+};
 
 export function CallTranscriptCard({
   rec, index, defaultOpen,
@@ -139,7 +146,7 @@ export function CallTranscriptCard({
               if (seg.type === 'interruption') {
                 return (
                   <div key={i} className="flex justify-center my-2">
-                    <span className="text-[11px] text-red-500 bg-red-50 border border-red-100 rounded-full px-3 py-1 font-sans italic text-center">
+                    <span className="text-[10px] leading-4 text-red-500 bg-red-50 border border-red-100 rounded-full px-2 py-0 font-sans italic text-center">
                       <strong>{seg.interrupted_speaker}</strong> interrupted by <strong>{seg.interrupted_by}</strong>{seg.words_spoken != null ? ` · ${seg.words_spoken} words` : ''}
                     </span>
                   </div>
@@ -183,7 +190,7 @@ export function CallTranscriptCard({
                       <p className="text-[9px] font-semibold text-slate-400 mb-0.5">
                         Investor{timeOffset && ` · ${timeOffset}`}
                       </p>
-                      <div className="bg-white border border-slate-150 text-slate-800 px-3.5 py-2 rounded-2xl rounded-tl-sm text-[12.5px] leading-relaxed font-sans shadow-sm">
+                      <div className="text-[12.5px] leading-relaxed font-sans px-4 py-2 rounded-[18px]" style={{ background: 'var(--tx-cust-bg)', color: 'var(--tx-cust-fg)' }}>
                         {textContent}
                         {seg.translated && (
                           <span className="ml-2 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-semibold bg-blue-50 text-blue-500 border border-blue-100">
@@ -203,7 +210,7 @@ export function CallTranscriptCard({
                     <p className="text-[9px] font-semibold text-slate-500 text-right mb-0.5 pr-1">
                       IR Executive{timeOffset && ` · ${timeOffset}`}
                     </p>
-                    <div className="bg-[#2d3139] dark:bg-[var(--qa-gray-700)] text-white px-3.5 py-2 rounded-2xl rounded-tr-sm text-[12.5px] leading-relaxed font-sans shadow-sm">
+                    <div className="text-[12.5px] leading-relaxed font-sans px-4 py-2 rounded-[18px]" style={{ background: 'var(--tx-agent-bg)', color: 'var(--tx-agent-fg)' }}>
                       {textContent}
                       {seg.translated && (
                         <span className="ml-2 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-semibold bg-white/10 text-white/90 border border-white/10">
@@ -223,6 +230,14 @@ export function CallTranscriptCard({
             <span className="text-[10px] font-bold text-slate-500 bg-slate-50 border border-slate-200 px-3 py-0.5 rounded-full whitespace-nowrap">
               {rec.label} ended
             </span>
+            {rec.endReason && (() => {
+              const r = END_REASONS[rec.endReason] ?? { label: rec.endReason, cls: 'text-slate-600 bg-white border-slate-300' };
+              return (
+                <span className={`text-[10px] font-bold border px-3 py-0.5 rounded-full whitespace-nowrap ${r.cls}`} title={`call_end_reason: ${rec.endReason}`}>
+                  {r.label}
+                </span>
+              );
+            })()}
             <div className="flex-1 h-px bg-slate-200" />
           </div>
         </div>
