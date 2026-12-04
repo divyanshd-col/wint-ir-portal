@@ -187,3 +187,7 @@ test('next data: reads the embedded JSON and fails loudly when the layout change
   assert.deepEqual(extractNextData('<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"x":1}}}</script>').props?.pageProps, { x: 1 });
   assert.throws(() => extractNextData('<html></html>'), /layout changed/);
 });
+
+test('sanity flags: an index-linked product without a yield is expected, not flagged', () => {
+  assert.deepEqual(sanityFlags(row({ xirrPct: null, yieldLabel: 'Index-linked' })), []);
+});

@@ -11,6 +11,46 @@ export function pageProps(html: string): Record<string, unknown> {
   return props;
 }
 
+/**
+ * Next.js app-router pages stream their data as `self.__next_f.push([1,"…"])` string chunks ("flight" data).
+ * Returns those chunks decoded and joined.
+ */
+export function extractFlight(html: string): string {
+  const out: string[] = [];
+  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)) {
+    try { out.push(JSON.parse(`"${m[1]}"`)); } catch { /* a malformed chunk is skipped */ }
+  }
+  return out.join('');
+}
+
+/** Every JSON object in `text` that starts with `marker` (e.g. `{"productId":`), parsed. Unparseable ones are skipped. */
+export function jsonObjectsAt(text: string, marker: string): Record<string, unknown>[] {
+  const found: Record<string, unknown>[] = [];
+  let from = 0;
+  for (;;) {
+    const start = text.indexOf(marker, from);
+    if (start === -1) return found;
+    let depth = 0, inStr = false, esc = false, end = -1;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) { end = i + 1; break; }
+    }
+    if (end === -1) return found;
+    try {
+      found.push(JSON.parse(text.slice(start, end)));
+      from = end; // objects nested inside this one (e.g. a basket's components) are not separate listings
+    } catch {
+      from = start + marker.length;
+    }
+  }
+}
+
 export const num = (v: unknown): number | null => {
   const n = typeof v === 'string' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;

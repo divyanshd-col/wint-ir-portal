@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FLAG_TEXT, toCsv } from '@/lib/bonds/derive';
-import { PLATFORMS, PLATFORM_LABEL, type BondStatus, type BondView, type HistoryPoint, type Platform, type PlatformView, type TrackerData } from '@/lib/bonds/types';
+import { COMPETITORS, SOURCES, PLATFORM_LABEL, type BondStatus, type BondView, type Competitor, type HistoryPoint, type Platform, type PlatformView, type TrackerData } from '@/lib/bonds/types';
+import { compareWithWint, competitorOnly, RESULT_ORDER, type WintComparison } from '@/lib/bonds/compare';
+import { NotOnWintTable, WintSummary, WintVsMarketTable, notOnWintCsv, wintCsv } from './WintVsMarket';
 
-type Tab = 'all' | 'isin' | 'changes';
+type Tab = 'wint' | 'missing' | 'all' | 'isin' | 'changes';
+type WintFilter = 'listed' | 'losing' | 'all' | 'only_wint' | 'different_tenure';
 type SortKey = 'platform' | 'issuer' | 'isin' | 'xirrPct' | 'deltaXirrPct' | 'tenureMonths' | 'status' | 'rating' | 'minInvestment';
 
 const C = {
@@ -127,8 +130,10 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
   const [loading, setLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('all');
-  const [platforms, setPlatforms] = useState<Set<Platform>>(new Set(PLATFORMS));
+  const [tab, setTab] = useState<Tab>('wint');
+  const [platforms, setPlatforms] = useState<Set<Platform>>(new Set(SOURCES));
+  const [wintFilter, setWintFilter] = useState<WintFilter>('listed');
+  const [competitor, setCompetitor] = useState<Competitor | 'any'>('any');
   const [status, setStatus] = useState<BondStatus | 'all'>('live');
   const [search, setSearch] = useState('');
   const [minYtm, setMinYtm] = useState('');
@@ -193,11 +198,11 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
     [base],
   );
 
-  /** Same ISIN live on two or more platforms. Auto-sell and IPO offers are left out: they are different products. */
+  /** Same ISIN live on two or more competitors (Wint has its own tab). Auto-sell offers are left out: they are different products. */
   const byIsin = useMemo(() => {
     const groups = new Map<string, BondView[]>();
     for (const b of base) {
-      if (!b.isin || b.status !== 'live' || b.instrumentType === 'Auto-sell') continue;
+      if (b.platform === 'wint' || !b.isin || b.status !== 'live' || b.instrumentType === 'Auto-sell') continue;
       groups.set(b.isin, [...(groups.get(b.isin) ?? []), b]);
     }
     return [...groups.entries()]
@@ -209,9 +214,35 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
       .sort((a, b) => b.spread - a.spread);
   }, [base]);
 
+  /** Wint vs market: computed from every row (not the platform chips), then narrowed by search, competitor and result. */
+  const comparisons = useMemo(() => compareWithWint(data?.bonds ?? []), [data]);
+  const wintRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const has = (r: WintComparison) => competitor === 'any' ? r.listedOn > 0 : r.competitors[competitor].result !== 'not_listed';
+    const resultOf = (r: WintComparison) => competitor === 'any' ? r.result : r.competitors[competitor].result;
+    return comparisons
+      .filter((r) => r.wint.status !== 'not_listed')
+      .filter((r) => !q || r.wint.issuer.toLowerCase().includes(q) || (r.wint.isin ?? '').toLowerCase().includes(q) || (r.wint.name ?? '').toLowerCase().includes(q))
+      .filter((r) => wintFilter === 'all' ? true : wintFilter === 'only_wint' ? r.listedOn === 0 : wintFilter === 'listed' ? has(r) : has(r) && resultOf(r) === wintFilter)
+      .sort((a, b) => {
+        const ga = competitor === 'any' ? a.best?.gapBps : a.competitors[competitor].gapBps;
+        const gb = competitor === 'any' ? b.best?.gapBps : b.competitors[competitor].gapBps;
+        if (ga != null && gb != null) return gb - ga;
+        if (ga != null) return -1;
+        if (gb != null) return 1;
+        return RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result) || a.wint.issuer.localeCompare(b.wint.issuer);
+      });
+  }, [comparisons, search, competitor, wintFilter]);
+  const missing = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return competitorOnly(data?.bonds ?? []).filter((r) =>
+      (competitor === 'any' || r.platforms.includes(competitor)) &&
+      (!q || r.issuer.toLowerCase().includes(q) || r.isin.toLowerCase().includes(q)));
+  }, [data, search, competitor]);
+
   const exportCsv = () => {
     const rows = tab === 'changes' ? changes : allRows;
-    const csv = toCsv(
+    const csv = tab === 'wint' ? wintCsv(wintRows) : tab === 'missing' ? notOnWintCsv(missing) : toCsv(
       ['Platform', 'Issuer', 'Name', 'ISIN', 'Status', 'Sold out %', 'YTM %', 'YTM label', 'Top-tier YTM %', 'Change in YTM (pp)', 'Tenure (months)', 'Maturity date', 'Maturity estimated', 'Rating', 'Min investment (INR)', 'Type', 'New', 'Stale', 'Flags', 'Fetched at (IST)', 'URL'],
       rows.map((b) => [PLATFORM_LABEL[b.platform], b.issuer, b.name, b.isin, STATUS_TEXT[b.status], b.soldOutPct, b.xirrPct, b.yieldLabel, b.xirrMaxPct, b.deltaXirrPct,
         b.tenureMonths, b.maturityDate, b.maturityEstimated, b.rating, b.minInvestment, b.instrumentType, b.isNew, b.stale,
@@ -220,13 +251,13 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `competitor-bonds-${tab}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${tab === 'wint' ? 'wint-vs-market' : tab === 'missing' ? 'not-on-wint' : `bonds-${tab}`}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const togglePlatform = (p: Platform) =>
-    setPlatforms((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n.size ? n : new Set(PLATFORMS); });
+    setPlatforms((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n.size ? n : new Set(SOURCES); });
   const sortBy = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : key === 'xirrPct' ? -1 : 1 }));
   const th = (key: SortKey, label: string, right = false) => (
     <th className={`py-2 px-2 font-medium cursor-pointer select-none whitespace-nowrap ${right ? 'text-right' : 'text-left'}`} onClick={() => sortBy(key)}>
@@ -234,7 +265,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
     </th>
   );
 
-  const counts = { all: allRows.length, isin: byIsin.length, changes: changes.length };
+  const counts: Record<Tab, number> = { wint: wintRows.length, missing: missing.length, all: allRows.length, isin: byIsin.length, changes: changes.length };
 
   return (
     <div className="min-h-[calc(100vh-var(--topbar-h,56px))] bg-[var(--color-background-secondary)] text-[var(--color-text-primary)]">
@@ -242,11 +273,11 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
         <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Bond Tracker</h1>
-            <p className={`text-sm ${C.sub}`}>Bonds on sale at Stable Money, Groww and Grip. Refreshed at 9:00 AM and 6:00 PM IST. Last run: {fmtIst(data?.lastRunAt ?? null)}</p>
+            <p className={`text-sm ${C.sub}`}>Wint&apos;s bonds against Stable Money, Groww and Grip. Refreshed at 9:00 AM and 6:00 PM IST. Last run: {fmtIst(data?.lastRunAt ?? null)}</p>
           </div>
           <div className="flex gap-2">
             <button className={C.btn} onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
-            <button className={C.btn} onClick={exportCsv} disabled={!data || tab === 'isin'} title={tab === 'isin' ? 'Switch to "All bonds" or "Changes" to export' : 'Download what you see as CSV'}>Export CSV</button>
+            <button className={C.btn} onClick={exportCsv} disabled={!data || tab === 'isin'} title={tab === 'isin' ? 'This view has no export; the other tabs do' : 'Download what you see as CSV'}>Export CSV</button>
             {canRun && <button className={`${C.btn} !bg-[var(--accent)] !text-white !border-transparent`} onClick={runNow} disabled={running}>{running ? 'Running… (about a minute)' : 'Run now'}</button>}
           </div>
         </header>
@@ -264,19 +295,34 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
           <section className={`${C.card} overflow-hidden`}>
             <div className="flex flex-wrap items-center gap-2 p-3 border-b border-[var(--color-border-tertiary)]">
               <div className="flex rounded-xl bg-[var(--color-background-tertiary)] p-1 text-xs font-semibold">
-                {([['all', 'All bonds'], ['isin', 'Same ISIN on 2+ platforms'], ['changes', 'Changes since last run']] as [Tab, string][]).map(([k, l]) => (
+                {([['wint', 'Wint vs market'], ['missing', 'Not on Wint'], ['all', 'All bonds'], ['isin', 'Same ISIN on 2+ competitors'], ['changes', 'Changes since last run']] as [Tab, string][]).map(([k, l]) => (
                   <button key={k} onClick={() => setTab(k)} className={`px-3 py-1.5 rounded-lg transition ${tab === k ? 'bg-[var(--color-background-primary)] shadow-sm text-[var(--color-text-primary)]' : C.sub}`}>
                     {l} <span className={C.muted}>{counts[k]}</span>
                   </button>
                 ))}
               </div>
-              <div className="flex gap-1">
-                {PLATFORMS.map((p) => (
+              {(tab === 'wint' || tab === 'missing') && (
+                <select value={competitor} onChange={(e) => setCompetitor(e.target.value as Competitor | 'any')} className={C.input} aria-label="Competitor">
+                  <option value="any">All competitors</option>
+                  {COMPETITORS.map((c) => <option key={c} value={c}>{PLATFORM_LABEL[c]}</option>)}
+                </select>
+              )}
+              {tab === 'wint' && (
+                <select value={wintFilter} onChange={(e) => setWintFilter(e.target.value as WintFilter)} className={C.input} aria-label="Show">
+                  <option value="listed">Also sold by a competitor</option>
+                  <option value="losing">Competitor pays more than Wint</option>
+                  <option value="different_tenure">Same ISIN, different tenure</option>
+                  <option value="only_wint">Only on Wint</option>
+                  <option value="all">All Wint bonds</option>
+                </select>
+              )}
+              {(tab === 'all' || tab === 'changes' || tab === 'isin') && <div className="flex gap-1">
+                {(tab === 'isin' ? COMPETITORS : SOURCES).map((p) => (
                   <button key={p} onClick={() => togglePlatform(p)} className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition ${platforms.has(p) ? 'border-[var(--accent)] text-[var(--accent)] bg-[var(--color-background-success)]' : `border-[var(--color-border-tertiary)] ${C.muted}`}`}>
                     {PLATFORM_LABEL[p]}
                   </button>
                 ))}
-              </div>
+              </div>}
               {tab === 'all' && (
                 <select value={status} onChange={(e) => setStatus(e.target.value as BondStatus | 'all')} className={C.input} aria-label="Status">
                   <option value="live">Live (buyable now)</option>
@@ -287,12 +333,17 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
                 </select>
               )}
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Issuer or ISIN" className={`${C.input} w-44`} />
-              <input value={minYtm} onChange={(e) => setMinYtm(e.target.value)} placeholder="Min YTM %" inputMode="decimal" className={`${C.input} w-24`} />
-              <input value={maxTenure} onChange={(e) => setMaxTenure(e.target.value)} placeholder="Max tenure (mo)" inputMode="decimal" className={`${C.input} w-32`} />
+              {tab !== 'wint' && tab !== 'missing' && <>
+                <input value={minYtm} onChange={(e) => setMinYtm(e.target.value)} placeholder="Min YTM %" inputMode="decimal" className={`${C.input} w-24`} />
+                <input value={maxTenure} onChange={(e) => setMaxTenure(e.target.value)} placeholder="Max tenure (mo)" inputMode="decimal" className={`${C.input} w-32`} />
+              </>}
             </div>
 
+            {tab === 'wint' && <WintSummary rows={comparisons.filter((r) => r.wint.status !== 'not_listed')} />}
             <div className="overflow-x-auto">
-              {tab !== 'isin' && (
+              {tab === 'wint' && <WintVsMarketTable rows={wintRows} onOpen={setOpen} />}
+              {tab === 'missing' && <NotOnWintTable rows={missing} onOpen={setOpen} />}
+              {(tab === 'all' || tab === 'changes') && (
                 <table className="w-full text-xs">
                   <thead className={`${C.muted} bg-[var(--color-background-secondary)]`}>
                     <tr>
@@ -344,7 +395,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
                   <thead className={`${C.muted} bg-[var(--color-background-secondary)]`}>
                     <tr className="text-left">
                       <th className="py-2 px-2 font-medium">ISIN</th><th className="py-2 px-2 font-medium">Issuer</th>
-                      {PLATFORMS.map((p) => <th key={p} className="py-2 px-2 font-medium text-right">{PLATFORM_LABEL[p]}</th>)}
+                      {COMPETITORS.map((p) => <th key={p} className="py-2 px-2 font-medium text-right">{PLATFORM_LABEL[p]}</th>)}
                       <th className="py-2 px-2 font-medium text-right">Spread</th>
                     </tr>
                   </thead>
@@ -353,7 +404,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
                       <tr key={g.isin} className="border-t border-[var(--color-border-tertiary)] hover:bg-[var(--color-background-secondary)] cursor-pointer" onClick={() => setOpen(g.rows[0])}>
                         <td className="py-2 px-2 font-mono">{g.isin}</td>
                         <td className="py-2 px-2">{g.issuer}</td>
-                        {PLATFORMS.map((p) => {
+                        {COMPETITORS.map((p) => {
                           const r = g.rows.find((x) => x.platform === p);
                           return (
                             <td key={p} className={`py-2 px-2 text-right tabular-nums ${r && r.xirrPct === g.best ? 'font-semibold text-[var(--color-text-success)]' : ''}`}>
@@ -373,6 +424,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
         )}
 
         <footer className={`text-xs ${C.muted} space-y-1`}>
+          <p><b>Wint vs market:</b> offers are compared only when the ISIN matches and tenures are within 1 month, so a 90-day Wint flexi is never set against a bond held to maturity. Gap = competitor YTM − Wint YTM; positive means the competitor pays more. Wint&apos;s figure is the <b>base</b> YTM a logged-out visitor sees: on ISINs boosted for competitor-app users (extra YTM in Strapi, not read yet), those users see more than this.</p>
           <p>YTM is shown exactly as each platform displays it, not recalculated. Grip&apos;s headline is its base rate where its public pages show it; &quot;Top tier&quot; is the higher rate for larger investments. Stable Money says its YTM and XIRR are the same thing.</p>
           <p>Tenure is months from the fetch date to maturity (or to the auto-sell date for auto-sell offers). &quot;~&quot; marks a maturity date worked out from a rounded tenure. Data older than 24 hours is marked stale.</p>
         </footer>

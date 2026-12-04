@@ -2,7 +2,7 @@
 import { query, withTransaction } from '@/lib/cx/db';
 import { deriveViews, isStale } from './derive';
 import {
-  PLATFORMS, PLATFORM_LABEL,
+  SOURCES, PLATFORM_LABEL,
   type BondRow, type BondView, type HistoryPoint, type Platform, type PlatformRunSummary, type PlatformView, type TrackerData,
 } from './types';
 
@@ -172,7 +172,7 @@ export async function getTrackerData(now = new Date()): Promise<TrackerData> {
     `SELECT started_at, finished_at, platform_status FROM bond_scrape_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`);
   const platforms: PlatformView[] = [];
   const bonds: BondView[] = [];
-  for (const p of PLATFORMS) {
+  for (const p of SOURCES) {
     const runs = await successfulRuns(p);
     const latest = runs[0] ? await snapshot(runs[0].id, p) : [];
     const previous = runs[1] ? await snapshot(runs[1].id, p) : null;

@@ -1,9 +1,13 @@
-/** Bond Tracker: competitor bond listings (PRD Competitor YTM, V4 competitor side). */
+/** Bond Tracker: competitor bond listings compared with Wint's own (PRD Competitor YTM, V4). */
 
-export const PLATFORMS = ['stable_money', 'groww', 'grip'] as const;
-export type Platform = (typeof PLATFORMS)[number];
+export const COMPETITORS = ['stable_money', 'groww', 'grip'] as const;
+export type Competitor = (typeof COMPETITORS)[number];
+/** Every source the scraper reads: Wint's own public catalogue first, then the competitors. */
+export const SOURCES = ['wint', ...COMPETITORS] as const;
+export type Platform = (typeof SOURCES)[number];
 
 export const PLATFORM_LABEL: Record<Platform, string> = {
+  wint: 'Wint',
   stable_money: 'Stable Money',
   groww: 'Groww',
   grip: 'Grip',
@@ -14,7 +18,8 @@ export type ListingStatus = 'live' | 'sold_out' | 'coming_soon';
 /** Shown on the page: a listing status, or `not_listed` when a bond seen last run is gone now (PRD V4 rule 7). */
 export type BondStatus = ListingStatus | 'not_listed';
 
-export type InstrumentType = 'Corporate bond' | 'NCD' | 'G-Sec' | 'NCD IPO' | 'Auto-sell';
+/** `Auto-sell` (Stable) and `Flexi` (Wint) are early-exit offers: their tenure and YTM run to the exit date, not maturity. */
+export type InstrumentType = 'Corporate bond' | 'NCD' | 'G-Sec' | 'NCD IPO' | 'Auto-sell' | 'Flexi' | 'MLD';
 
 export interface BondRow {
   platform: Platform;

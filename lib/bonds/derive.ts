@@ -17,7 +17,7 @@ export const FLAG_TEXT: Record<string, string> = {
 /** Flags are shown next to a row and never cause it to be dropped. */
 export function sanityFlags(row: BondRow, prev?: Pick<BondRow, 'xirrPct'> | null): string[] {
   const f: string[] = [];
-  if (row.xirrPct === null) f.push('ytm_missing');
+  if (row.xirrPct === null) { if (row.yieldLabel !== 'Index-linked') f.push('ytm_missing'); }
   else if (row.xirrPct < YTM_RANGE[0] || row.xirrPct > YTM_RANGE[1]) f.push('ytm_out_of_range');
   if (row.tenureMonths !== null && row.tenureMonths <= 0) f.push('tenure_not_positive');
   if (prev?.xirrPct != null && row.xirrPct !== null && Math.abs(row.xirrPct - prev.xirrPct) > YTM_JUMP_PP) f.push('ytm_jump');

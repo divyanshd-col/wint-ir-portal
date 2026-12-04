@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSkillCheck } from '@/lib/api-guard';
 import { getHistory, getTrackerData, lastRunStartedAt, ensureBondTables } from '@/lib/bonds/store';
 import { runBondScrape } from '@/lib/bonds/run';
-import { PLATFORMS, type Platform } from '@/lib/bonds/types';
+import { SOURCES, type Platform } from '@/lib/bonds/types';
 import { ISIN_RE } from '@/lib/bonds/next-data';
 
 export const dynamic = 'force-dynamic';
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
     const platform = sp.get('platform') as Platform | null;
     const id = sp.get('id');
     if (platform || id) {
-      if (!platform || !PLATFORMS.includes(platform) || !id) return NextResponse.json({ error: 'platform and id are both required' }, { status: 400 });
+      if (!platform || !SOURCES.includes(platform) || !id) return NextResponse.json({ error: 'platform and id are both required' }, { status: 400 });
       return NextResponse.json({ history: await getHistory({ platform, platformBondId: id }) });
     }
     return NextResponse.json(await getTrackerData());

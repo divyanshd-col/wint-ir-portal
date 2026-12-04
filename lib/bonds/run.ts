@@ -1,7 +1,7 @@
 /**
- * One scrape run: the three platforms in parallel, each on its own (one failing never stops the others).
- * A platform that fails, is blocked, or returns nothing keeps its last good data on the page; the next good run replaces it.
- * Kill switch: BOND_SCRAPER_DISABLED=grip,stable_money,groww (any subset) skips those platforms with no deploy.
+ * One scrape run: Wint and the three competitors in parallel, each on its own (one failing never stops the others).
+ * A source that fails, is blocked, or returns nothing keeps its last good data on the page; the next good run replaces it.
+ * Kill switch: BOND_SCRAPER_DISABLED=wint,grip,stable_money,groww (any subset) skips those sources with no deploy.
  */
 import { logFailure } from '@/lib/system-health/logger';
 import { todayIST } from '@/lib/ist';
@@ -9,8 +9,9 @@ import { parseDisabled, rowKey, sanityFlags, settle } from './derive';
 import { scrapeGroww } from './sources/groww';
 import { scrapeStableBonds } from './sources/stablebonds';
 import { scrapeGrip, type GripScrape } from './sources/grip';
+import { scrapeWint } from './sources/wint';
 import { createRun, ensureBondTables, finishRun, latestSuccessfulRows, loadIsinMap, upsertIsinMap } from './store';
-import { PLATFORMS, PLATFORM_LABEL, type BondRow, type Platform, type PlatformResult, type PlatformRunSummary } from './types';
+import { SOURCES, PLATFORM_LABEL, type BondRow, type Platform, type PlatformResult, type PlatformRunSummary } from './types';
 
 export interface RunSummary { runId: number; platforms: Partial<Record<Platform, PlatformRunSummary>> }
 
@@ -27,16 +28,17 @@ export async function runBondScrape(trigger: 'cron' | 'manual', now = new Date()
   const gripMap = await loadIsinMap('grip');
 
   const jobs: Record<Platform, () => Promise<Omit<PlatformResult, 'status'>>> = {
+    wint: () => scrapeWint(runDate),
     stable_money: () => scrapeStableBonds(runDate),
     groww: () => scrapeGroww(runDate, now),
     grip: () => scrapeGrip(gripMap, runDate, { fullSweep: morningIst(now) }),
   };
-  const active = PLATFORMS.filter((p) => !disabled.has(p));
+  const active = SOURCES.filter((p) => !disabled.has(p));
   const outcomes = await Promise.allSettled(active.map((p) => jobs[p]()));
 
   const summary: Partial<Record<Platform, PlatformRunSummary>> = {};
   const toSave: BondRow[] = [];
-  for (const p of PLATFORMS) {
+  for (const p of SOURCES) {
     if (disabled.has(p)) { summary[p] = { status: 'disabled', count: 0, warnings: [], requests: 0 }; continue; }
     const outcome = outcomes[active.indexOf(p)];
     const res = settle(p, outcome);
