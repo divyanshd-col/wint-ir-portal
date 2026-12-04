@@ -7,6 +7,7 @@ import {
   V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel, tlMayRescore,
 } from '@/lib/quality';
 import { CallTranscriptCard } from '@/components/CallTranscriptCard';
+import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
 import { maskText, renderMasked } from './mask';
 import { isActivityEvent } from './transcript-events';
 import { PASCAL_TO_DB, resolveParamCell } from '@/lib/param-keys';
@@ -238,6 +239,7 @@ export default function EvalPanel({
 
   const [history,        setHistory]        = useState<HistoryEntry[] | null>(null);
   const [historyOpen,    setHistoryOpen]    = useState(false);
+  const [expanded,       setExpanded]       = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const initialNeedsKbUpdate = Boolean(
@@ -823,7 +825,8 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
   return (
     <tr className="eval-panel-row">
       <td colSpan={colSpan} className="eval-panel-cell" style={{ ...td, maxWidth: 0, overflow: 'hidden' }}>
-        <div className="eval-wrap" style={panelWrap}>
+        {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
+        <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
 
           {/* ── TRANSCRIPT ── */}
           <div className="eval-pane">
@@ -855,6 +858,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                 </svg>
                 History
               </button>
+              <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
               {/* Reset button (only for editing modes) */}
               {!isReadOnly && (
                 <button onClick={reset} title="Reset to original" style={{
@@ -1015,6 +1019,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                               segments: rec.segments || [],
                               interruptionCount: rec.interruptionCount || 0,
                               deadAirCount: rec.deadAirCount || 0,
+                              endReason: rec.endReason,
                             }}
                             index={idx}
                           />
@@ -1083,11 +1088,10 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                       }}>
                         <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginBottom: 4 }}>{label}</span>
                         <div style={{
-                          padding: '10px 14px', borderRadius: 8, fontSize: 13, lineHeight: 1.5,
+                          padding: '10px 16px', borderRadius: 18, fontSize: 13, lineHeight: 1.5,
                           wordBreak: 'break-word', overflowWrap: 'anywhere',
-                          ...(type === 'agent' ? { background: 'var(--bubble-self-bg)', color: 'var(--bubble-self-fg)' }
-                            : type === 'bot'   ? { background: 'var(--qa-gray-100)', color: 'var(--qa-text)' }
-                            : { background: 'var(--qa-card)', border: '1px solid var(--qa-border)', color: 'var(--qa-text)' }),
+                          ...(isRight ? { background: 'var(--tx-agent-bg)', color: 'var(--tx-agent-fg)' }
+                            : { background: 'var(--tx-cust-bg)', color: 'var(--tx-cust-fg)' }),
                         }}>
                           {renderContentWithLinks(msg.content, type === 'agent')}
                         </div>

@@ -526,6 +526,7 @@ async function handleCallComplete(body: any): Promise<NextResponse> {
     language: null,
     transcript: null,
     rawPayload: body,
+    endReason: body.data?.call_end_reason ?? null,
   });
 
   // Keep the function alive after responding so Vercel doesn't kill the background work
@@ -555,6 +556,7 @@ async function handleCallComplete(body: any): Promise<NextResponse> {
         language,
         transcript: segments,
         rawPayload: body,
+        endReason: body.data?.call_end_reason ?? null,
       });
       await updateCallRecordingMetrics({ id: callId, interruptionCount, deadAirCount, status: 'pending_link' });
 

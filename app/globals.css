@@ -41,6 +41,10 @@ html { zoom: var(--ui-zoom); }
   --qa-on-text:      #FFFFFF;  /* text on a filled --qa-text surface (active pills, primary buttons) */
   --bubble-self-bg:  var(--ink);    /* agent / RM side of transcripts; dark mode softens it (dark-theme.css) */
   --bubble-self-fg:  var(--ink-fg);
+  /* chat/call transcript pills (match Robylon): customer grey, agent/bot blue, private note beige */
+  --tx-cust-bg: #F0F0F2;  --tx-cust-fg: #20242C;
+  --tx-agent-bg: #5878D2; --tx-agent-fg: #FFFFFF;
+  --tx-note-bg: #EEEBE4;  --tx-note-bd: #C9B78A; --tx-note-fg: #2B2A26; --tx-note-label: #8A6A16;
 
   /* ── Design system tokens ─────────────────────────────────────────── */
   --color-background-primary:   #ffffff;
@@ -375,14 +379,22 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 }
 
 /* Internal notes: collapsed, neutral, secrets masked */
-.eval-note { align-self: stretch; margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--sunk); font-size: 12.5px; color: var(--qa-text-2); }
+.eval-note { align-self: stretch; margin-top: 12px; border: 1px dashed var(--tx-note-bd); border-radius: 14px; background: var(--tx-note-bg); font-size: 12.5px; color: var(--tx-note-label); }
 .eval-note summary { display: flex; align-items: center; gap: 10px; padding: 7px 12px; list-style: none; cursor: pointer; }
 .eval-note summary::-webkit-details-marker { display: none; }
 .eval-note summary::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
 .eval-note[open] summary::before { transform: rotate(45deg); }
 .eval-note .preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--faint); }
-.eval-note pre { margin: 0; padding: 4px 12px 10px 28px; font-family: ui-monospace, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; color: var(--qa-text); }
+.eval-note pre { margin: 0; padding: 4px 12px 10px 28px; font-family: ui-monospace, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; color: var(--tx-note-fg); }
 .eval-mask { padding: 0 4px; border-radius: 3px; background: var(--line); color: var(--qa-text-2); }
+
+/* Expanded (modal) chat/call transcript + score card */
+.eval-backdrop { position: fixed; inset: 0; z-index: 999; background: rgba(15, 18, 25, .55); }
+.eval-wrap.is-expanded { --ez: 1.12; --tz: calc(var(--ui-zoom) * var(--ez)); /* total zoom: page zoom x modal zoom, so vw/vh must be divided by it */
+  zoom: var(--ez); position: fixed; z-index: 1000; margin: 0 !important; max-width: none !important;
+  top: calc(3vh / var(--tz)); left: calc(3vw / var(--tz)); width: calc(94vw / var(--tz)) !important; height: calc(94vh / var(--tz));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, .35); background: var(--qa-card); }
+.eval-wrap.is-expanded .eval-note { font-size: 13px; }
 
 @media (max-width: 980px) {
   .eval-panel-cell { overflow: visible !important; }
