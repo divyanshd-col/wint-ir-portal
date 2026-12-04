@@ -1015,6 +1015,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                               segments: rec.segments || [],
                               interruptionCount: rec.interruptionCount || 0,
                               deadAirCount: rec.deadAirCount || 0,
+                              endReason: rec.endReason,
                             }}
                             index={idx}
                           />

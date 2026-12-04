@@ -22,7 +22,14 @@ export interface CallTranscriptRec {
   segments: any[];
   interruptionCount: number;
   deadAirCount: number;
+  endReason?: string | null;
 }
+
+// Robylon call_end_reason → who cut the call
+const END_REASONS: Record<string, { label: string; cls: string }> = {
+  CUSTOMER_HANGUP: { label: 'Customer hung up', cls: 'text-slate-600 bg-white border-slate-300' },
+  INTERNAL_ERROR: { label: 'Dropped: system error', cls: 'text-red-600 bg-red-50 border-red-200' },
+};
 
 export function CallTranscriptCard({
   rec, index, defaultOpen,
@@ -223,6 +230,14 @@ export function CallTranscriptCard({
             <span className="text-[10px] font-bold text-slate-500 bg-slate-50 border border-slate-200 px-3 py-0.5 rounded-full whitespace-nowrap">
               {rec.label} ended
             </span>
+            {rec.endReason && (() => {
+              const r = END_REASONS[rec.endReason] ?? { label: rec.endReason, cls: 'text-slate-600 bg-white border-slate-300' };
+              return (
+                <span className={`text-[10px] font-bold border px-3 py-0.5 rounded-full whitespace-nowrap ${r.cls}`} title={`call_end_reason: ${rec.endReason}`}>
+                  {r.label}
+                </span>
+              );
+            })()}
             <div className="flex-1 h-px bg-slate-200" />
           </div>
         </div>

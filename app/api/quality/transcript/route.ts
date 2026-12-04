@@ -199,7 +199,7 @@ export async function GET(req: NextRequest) {
     const kvData = await storeGetTranscript(chatId);
     if (kvData?.timedMessages?.length || kvData?.rawTranscript) {
       const callRows = await query<any>(
-        `SELECT id, recording_url, duration_seconds, called_at, language, transcript, status, interruption_count, dead_air_count
+        `SELECT id, recording_url, duration_seconds, called_at, language, transcript, status, interruption_count, dead_air_count, end_reason
          FROM call_recordings WHERE chat_id = $1 ORDER BY called_at ASC`,
         [chatId]
       );
@@ -213,6 +213,7 @@ export async function GET(req: NextRequest) {
         status: r.status,
         interruptionCount: r.interruption_count || 0,
         deadAirCount: r.dead_air_count || 0,
+        endReason: r.end_reason ?? null,
       }));
       log.info(ROUTE, 'hit', { chatId, source: 'kv', messageCount: kvData.timedMessages?.length ?? 0, callCount: callRecordings.length, durationMs: Date.now() - t0 });
       return NextResponse.json({ ok: true, found: true, ...kvData, callRecordings });
@@ -303,7 +304,7 @@ export async function GET(req: NextRequest) {
     }
 
     const callRows = await query<any>(
-      `SELECT id, recording_url, duration_seconds, called_at, language, transcript, status, interruption_count, dead_air_count
+      `SELECT id, recording_url, duration_seconds, called_at, language, transcript, status, interruption_count, dead_air_count, end_reason
        FROM call_recordings WHERE chat_id = $1 ORDER BY called_at ASC`,
       [chatId]
     );
@@ -317,6 +318,7 @@ export async function GET(req: NextRequest) {
       status: r.status,
       interruptionCount: r.interruption_count || 0,
       deadAirCount: r.dead_air_count || 0,
+      endReason: r.end_reason ?? null,
     }));
 
     if (!messages.length && !callRecordings.length) {
