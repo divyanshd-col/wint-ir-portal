@@ -8,6 +8,7 @@ import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
 import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox from './AiEvaluationAuditBox';
+import { END_REASONS } from '@/components/CallTranscriptCard';
 
 // Parameter weights for call IQS (v3.1 Spec)
 const CALL_IQS_WEIGHTS: Record<string, number> = {
@@ -646,6 +647,7 @@ export default function CallEvalPanel({
   const [fetchedChatId, setFetchedChatId] = useState<string | null>(null);
   const [fetchedChatStatus, setFetchedChatStatus] = useState<string | null>(null);
   const [fetchedMobileNumber, setFetchedMobileNumber] = useState<string | null>(null);
+  const [endReason, setEndReason] = useState<string | null>(null);
 
   // Load call transcript segments and fallback evaluation details
   useEffect(() => {
@@ -671,6 +673,7 @@ export default function CallEvalPanel({
         if (d.chatId) setFetchedChatId(d.chatId);
         if (d.chatStatus) setFetchedChatStatus(d.chatStatus);
         if (d.mobileNumber) setFetchedMobileNumber(d.mobileNumber);
+        if (d.endReason) setEndReason(d.endReason);
         if (d.hasReevaluated || (d.reevalCount && d.reevalCount > 0)) {
           setHasReevaluated(true);
         }
@@ -1515,6 +1518,16 @@ export default function CallEvalPanel({
                     </div>
                   );
                 })}
+                {endReason && (() => {
+                  const r = END_REASONS[endReason] ?? { label: endReason, cls: 'text-slate-600 bg-white border-slate-300' };
+                  return (
+                    <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
+                      <span className={`text-[11px] font-bold border px-3 py-1 rounded-full ${r.cls}`} title={`call_end_reason: ${endReason}`}>
+                        Call ended · {r.label}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>

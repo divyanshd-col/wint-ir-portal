@@ -26,7 +26,7 @@ export interface CallTranscriptRec {
 }
 
 // Robylon call_end_reason → who cut the call
-const END_REASONS: Record<string, { label: string; cls: string }> = {
+export const END_REASONS: Record<string, { label: string; cls: string }> = {
   CUSTOMER_HANGUP: { label: 'Customer hung up', cls: 'text-slate-600 bg-white border-slate-300' },
   INTERNAL_ERROR: { label: 'Dropped: system error', cls: 'text-red-600 bg-red-50 border-red-200' },
 };

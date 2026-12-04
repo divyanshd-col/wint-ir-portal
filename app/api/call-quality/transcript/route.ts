@@ -127,6 +127,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     interruptionCount: row.interruption_count,
     deadAirCount: row.dead_air_count,
     durationSeconds,
+    endReason: row.end_reason ?? null,
     calledAt: row.called_at,
     recordingUrl: row.recording_url,
     segments,
