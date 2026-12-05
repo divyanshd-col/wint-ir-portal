@@ -37,7 +37,8 @@ async function safeCount(sql: string, params: any[] = []): Promise<number> {
   try {
     const rows = await query<{ cnt: string | number }>(sql, params);
     return Number(rows[0]?.cnt ?? 0);
-  } catch {
+  } catch (err: any) {
+    console.error('[system-health-report] safeCount query failed:', err?.message || err);
     return 0;
   }
 }
@@ -95,7 +96,7 @@ export async function GET(req: NextRequest) {
     ] = await Promise.all([
       // CX Calls
       safeCount(`SELECT COUNT(*) AS cnt FROM call_recordings WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
-      safeCount(`SELECT COUNT(*) AS cnt FROM call_evaluations WHERE (created_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM call_evaluations WHERE (scored_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
       safeCount(`
         SELECT COUNT(*) AS cnt FROM call_recordings cr
         LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
@@ -121,7 +122,7 @@ export async function GET(req: NextRequest) {
 
       // CX Emails
       safeCount(`SELECT COUNT(*) AS cnt FROM email_reply_evaluations WHERE (sent_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
-      safeCount(`SELECT COUNT(*) AS cnt FROM email_reply_evaluations WHERE (sent_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND evaluation_status = 'Evaluated'`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM email_reply_evaluations WHERE (sent_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND evaluation_status IN ('Completed', 'Evaluated')`),
       safeCount(`
         SELECT COUNT(*) AS cnt FROM email_reply_evaluations e
         WHERE e.evaluation_status = 'Pending'
@@ -158,7 +159,7 @@ export async function GET(req: NextRequest) {
 
       // PCG Emails
       safeCount(`SELECT COUNT(*) AS cnt FROM pcg_email_evaluations WHERE (sent_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
-      safeCount(`SELECT COUNT(*) AS cnt FROM pcg_email_evaluations WHERE (sent_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND evaluation_status = 'Evaluated'`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM pcg_email_evaluations WHERE (sent_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND evaluation_status IN ('Completed', 'Evaluated')`),
       safeCount(`
         SELECT COUNT(*) AS cnt FROM pcg_email_evaluations e
         WHERE e.evaluation_status = 'Pending'
@@ -290,6 +291,26 @@ export async function GET(req: NextRequest) {
         const more = failedItems.length > 6 ? ` (+${failedItems.length - 6} more)` : '';
         lines.push(`• *Marked Failed (3 strikes):* ${list}${more}`);
       }
+
+      // What to Do Next (deduplicated plain-English actions)
+      const actions = new Set<string>();
+      for (const f of groupedFailures) {
+        if (f.suggested_action) actions.add(f.suggested_action);
+      }
+      if (silentOutages.length > 0) {
+        actions.add('Check webhook delivery / API credentials for the sources reporting 0 events today.');
+      }
+      if (actions.size > 0) {
+        lines.push('');
+        lines.push('*What to Do Next:*');
+        for (const act of Array.from(actions).slice(0, 5)) {
+          lines.push(`• ${act}`);
+        }
+      }
+    } else if (totalWaiting4h > 0) {
+      lines.push('');
+      lines.push('*What to Do Next:*');
+      lines.push('• Some items have been waiting >4 hours for scheduled overnight scoring; monitor if still pending after the morning cron.');
     }
 
     const messageText = lines.join('\n');
