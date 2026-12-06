@@ -26,6 +26,12 @@
     },
     "app/api/cron/process-calls/route.ts": {
       "maxDuration": 300
+    },
+    "app/api/cron/scrape-bonds/route.ts": {
+      "maxDuration": 120
+    },
+    "app/api/bonds/route.ts": {
+      "maxDuration": 120
     }
   },
   "crons": [
@@ -80,6 +86,14 @@
     {
       "path": "/api/cron/system-health-report",
       "schedule": "30 16 * * *"
+    },
+    {
+      "path": "/api/cron/scrape-bonds",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/cron/scrape-bonds",
+      "schedule": "30 12 * * *"
     }
   ]
 }
