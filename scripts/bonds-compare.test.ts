@@ -8,7 +8,7 @@ import type { BondView, Platform } from '../lib/bonds/types';
 const v = (platform: Platform, over: Partial<BondView> = {}): BondView => ({
   platform, platformBondId: over.isin ?? 'INE000A00001', isin: 'INE000A00001', issuer: 'Alpha', name: null, status: 'live',
   soldOutPct: null, xirrPct: 11, xirrMaxPct: null, yieldLabel: 'YTM', yieldNote: null, tenureMonths: 20, maturityDate: '2028-08-04',
-  maturityEstimated: false, rating: 'A', minInvestment: 10000, instrumentType: 'Corporate bond', url: null, flags: [], extra: {},
+  maturityEstimated: false, rating: 'A', minInvestment: 10000, instrumentType: 'Corporate bond', url: null, position: null, interestFrequency: null, principalRepayment: null, flags: [], extra: {},
   fetchedAt: '2026-12-04T03:31:00Z', isNew: false, stale: false, prevXirrPct: null, deltaXirrPct: null, deltaSoldOutPct: null, ...over,
 });
 

@@ -1,13 +1,15 @@
 /**
  * Groww: read from its public pages only. Its robots.txt disallows /v1/api/*, and the public pages already carry
  * every field we need in the data Next.js embeds for the first render.
- *  - /bonds/corporate-bonds → `bonds` (ISIN, yield, months left), `totalCount`, `hasNext`
+ *  - /bonds/corporate-bonds → `bonds` (ISIN, yield, months left), `totalCount`, `hasNext`. The list comes in Groww's
+ *    default order (sort: popularity), which becomes each row's `position`.
  *  - /bonds               → `openData.dataList` (NCD IPOs and their series)
  */
 import type { BondRow, PlatformResult } from '../types';
 import { fetchText, sleep, type RequestCounter } from '../http';
 import { pageProps, num, str, isin as toIsin } from '../next-data';
 import { addMonths } from '../tenure';
+import { normFrequency } from '../repayment';
 
 const BASE = 'https://groww.in';
 
@@ -24,7 +26,7 @@ export function parseGrowwList(props: Record<string, unknown>, runDate: string):
   }
   const rows: BondRow[] = [];
   const seen = new Set<string>();
-  for (const b of bonds as Record<string, unknown>[]) {
+  for (const [index, b] of (bonds as Record<string, unknown>[]).entries()) {
     const id = toIsin(b.isin);
     if (!id) { warnings.push(`Groww bond without a valid ISIN skipped: ${String(b.name ?? b.searchId)}`); continue; }
     if (seen.has(id)) continue;
@@ -50,6 +52,9 @@ export function parseGrowwList(props: Record<string, unknown>, runDate: string):
       minInvestment: num(b.minInvestmentAmount),
       instrumentType: 'Corporate bond',
       url: `${BASE}/bonds/corporate-bonds/${id}`,
+      position: index + 1,
+      interestFrequency: normFrequency(b.payoutType),
+      principalRepayment: null,
       flags: [],
       extra: { payoutType: b.payoutType ?? null, searchId: b.searchId ?? null, vendorCode: b.vendorCode ?? null },
     });
@@ -93,6 +98,9 @@ export function parseGrowwIpos(props: Record<string, unknown>, now: Date, runDat
         minInvestment: face !== null && minQty !== null ? (face / 100) * minQty : null,
         instrumentType: 'NCD IPO',
         url: searchId ? `${BASE}/bonds/ipo/${searchId}` : null,
+        position: null, // IPOs sit outside the corporate-bonds listing
+        interestFrequency: normFrequency(s.interestPayoutType),
+        principalRepayment: null,
         flags: [],
         extra: { series: s.series ?? null, payout: s.interestPayoutType ?? null, biddingEnd: new Date(end).toISOString() },
       });
