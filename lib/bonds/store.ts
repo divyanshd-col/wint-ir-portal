@@ -6,7 +6,7 @@ import {
   type BondRow, type BondView, type HistoryPoint, type Platform, type PlatformRunSummary, type PlatformView, type TrackerData,
 } from './types';
 
-/** Same DDL as db/migrations/046_bond_tracker.sql, so the feature works before the migration is applied. */
+/** Same DDL as db/migrations/047_bond_tracker.sql, so the feature works before the migration is applied. */
 export const BOND_DDL = `
 CREATE TABLE IF NOT EXISTS bond_scrape_runs (
   id              BIGSERIAL PRIMARY KEY,
