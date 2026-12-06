@@ -238,8 +238,9 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
 
   // ── Fetch Evaluated Chats ──────────────────────────────────────────────────
 
-  const fetchEvaluatedChats = useCallback(async () => {
-    setLoadingEntries(true);
+  // silent = background refresh: keep rows mounted so an open dispute form isn't unmounted (and its typed text lost)
+  const fetchEvaluatedChats = useCallback(async (silent = false) => {
+    if (!silent) setLoadingEntries(true);
     try {
       const p = new URLSearchParams({
         agent: agentName,
@@ -269,8 +270,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
       if (data.availableDispositions) setDispositions(data.availableDispositions);
       if (data.dispositionSubMap) setDispositionSubMap(data.dispositionSubMap);
     } catch {
-      setEntries([]);
-      setTotalEntries(0);
+      if (!silent) { setEntries([]); setTotalEntries(0); }
     } finally {
       setLoadingEntries(false);
     }
@@ -282,9 +282,8 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
 
   // ── Fetch Disputes ─────────────────────────────────────────────────────────
 
-  const fetchDisputes = useCallback(async () => {
-    setLoadingPending(true);
-    setLoadingReviewed(true);
+  const fetchDisputes = useCallback(async (silent = false) => {
+    if (!silent) { setLoadingPending(true); setLoadingReviewed(true); }
     try {
       const [pRes, rRes] = await Promise.all([
         fetch('/api/ir/disputes?status=pending&type=chats'),
@@ -294,8 +293,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
       setPendingDisputes(Array.isArray(pData.disputes) ? pData.disputes.filter((d: any) => !d.callId && !d.messageId) : []);
       setReviewedDisputes(Array.isArray(rData.disputes) ? rData.disputes.filter((d: any) => !d.callId && !d.messageId) : []);
     } catch {
-      setPendingDisputes([]);
-      setReviewedDisputes([]);
+      if (!silent) { setPendingDisputes([]); setReviewedDisputes([]); }
     } finally {
       setLoadingPending(false);
       setLoadingReviewed(false);
@@ -314,14 +312,14 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   // Auto-refresh when tab regains focus or every 45s so IRs see QA updates without manual reload
   useEffect(() => {
     const handleFocus = () => {
-      fetchEvaluatedChats();
-      fetchDisputes();
+      fetchEvaluatedChats(true);
+      fetchDisputes(true);
     };
     window.addEventListener('focus', handleFocus);
     const interval = setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
-        fetchEvaluatedChats();
-        fetchDisputes();
+        fetchEvaluatedChats(true);
+        fetchDisputes(true);
       }
     }, 45000);
     return () => {

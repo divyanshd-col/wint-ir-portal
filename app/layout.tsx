@@ -12,7 +12,6 @@ export const metadata: Metadata = {
   title: 'Wint Wealth – IR Portal',
   description: 'Investor Relations knowledge base and Q&A portal',
   applicationName: 'Wint IR Portal',
-  icons: { icon: '/favicon.ico' },
   openGraph: {
     title: 'Wint Wealth – IR Portal',
     description: 'Investor Relations knowledge base and Q&A portal',
