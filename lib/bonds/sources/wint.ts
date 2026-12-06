@@ -4,12 +4,15 @@
  * flexi-tenure fields, units left. A logged-out visitor sees base YTM (ytmBoostPercentage is 0), never the extra YTM
  * that competitor-app users get.
  *
- * Flexi products are listed at their default tenure: when `tenureNoOfDays` is set, the YTM shown is for that early
- * exit (e.g. 90 days), not for holding to maturity, and the row is typed `Flexi` with that tenure.
+ * The bond listing is one ordered array (`assetsData`). A flexi product appears there once per tenure option it offers
+ * a visitor: its default early exit (e.g. 90 days, `tenureNoOfDays` set, typed `Flexi`) and its maturity tenure
+ * (`isMaxTenure`), each with its own `productTenureId` and YTM. Every entry becomes a row; `position` is its place in
+ * that list, i.e. what a visitor sees first.
  */
 import type { BondRow, InstrumentType, PlatformResult } from '../types';
 import { fetchText, type RequestCounter } from '../http';
-import { extractFlight, jsonObjectsAt, num, str, isin as toIsin } from '../next-data';
+import { extractFlight, jsonArrayAfter, jsonObjectsAt, num, str, isin as toIsin } from '../next-data';
+import { normFrequency } from '../repayment';
 import { addYmd, isIsoDay, monthsBetween } from '../tenure';
 
 const HOME = 'https://www.wintwealth.com/';
@@ -22,6 +25,9 @@ export interface WintProduct {
   tenureNoOfDays?: number | null; tenureDisplay?: string | null; productTenureId?: number | null; isMaxTenure?: boolean;
   totalUnitsLeftInInventory?: number; percentSubscribed?: string | number; currentPrice?: number;
   minUnitsForBuyTransaction?: number; bondRating?: string; bondRatingAgency?: string;
+  interestRepayment?: string | null; principalRepayment?: string | null;
+  /** 1-based place in the listing (`assetsData`); set by parseWintProducts. */
+  listPosition?: number | null;
   mldDetails?: { mldType?: string | null; underlyingIndex?: string | null; multiplierDisplayText?: string | null } | null;
 }
 
@@ -41,15 +47,23 @@ export function mldYield(p: WintProduct): { ytm: number | null; label: string; n
   return { ytm, label, note: `Market-linked debenture on ${index}` };
 }
 
-/** Product objects embedded in the home page, one per productId. */
+/**
+ * Listing entries in the order a visitor sees them: one per product and tenure option. Falls back to scanning for
+ * product objects (one per product and tenure id, no position) if the listing array is ever renamed.
+ */
 export function parseWintProducts(html: string): WintProduct[] {
-  const byId = new Map<number, WintProduct>();
-  for (const o of jsonObjectsAt(extractFlight(html), '{"productId":')) {
-    const id = num(o.productId);
-    if (id !== null && !byId.has(id)) byId.set(id, o as unknown as WintProduct);
+  const flight = extractFlight(html);
+  const listing = jsonArrayAfter(flight, 'assetsData');
+  const entries = listing?.filter((o): o is WintProduct => !!o && typeof o === 'object' && num((o as WintProduct).productId) !== null);
+  if (entries?.length) return entries.map((p, i) => ({ ...p, listPosition: i + 1 }));
+  const seen = new Set<string>();
+  const out: WintProduct[] = [];
+  for (const o of jsonObjectsAt(flight, '{"productId":') as unknown as WintProduct[]) {
+    const k = `${o.productId}:${o.productTenureId ?? ''}`;
+    if (!seen.has(k)) { seen.add(k); out.push({ ...o, listPosition: null }); }
   }
-  if (!byId.size) throw new Error('Wint home page layout changed: no products in its page data');
-  return [...byId.values()];
+  if (!out.length) throw new Error('Wint home page layout changed: no products in its page data');
+  return out;
 }
 
 const wintType = (p: WintProduct, id: string, flexi: boolean): InstrumentType =>
@@ -58,6 +72,7 @@ const wintType = (p: WintProduct, id: string, flexi: boolean): InstrumentType =>
 export function buildWintRows(products: WintProduct[], runDate: string): { rows: BondRow[]; warnings: string[] } {
   const rows: BondRow[] = [];
   const warnings: string[] = [];
+  const keys = new Set<string>();
   for (const p of products) {
     // Only what a visitor can buy: current, public, shown to everyone.
     if (p.status !== 'CURRENT' || p.isPublic === false || (p.displayStatus && p.displayStatus !== 'ENABLED_FOR_ALL')) continue;
@@ -72,9 +87,12 @@ export function buildWintRows(products: WintProduct[], runDate: string): { rows:
     const minUnits = num(p.minUnitsForBuyTransaction) ?? 1;
     const boost = num(p.ytmBoostPercentage) ?? 0;
     const mld = mldYield(p);
+    const key = flexi ? `${id}:flexi:${days}d` : id;
+    if (keys.has(key)) continue; // the same offer listed twice keeps its first (highest) position
+    keys.add(key);
     rows.push({
       platform: 'wint',
-      platformBondId: flexi ? `${id}:flexi:${days}d` : id,
+      platformBondId: key,
       isin: id,
       issuer: str(p.entityDisplayName) ?? str(p.productName) ?? id,
       name: str(p.productName),
@@ -95,6 +113,9 @@ export function buildWintRows(products: WintProduct[], runDate: string): { rows:
       minInvestment: price !== null ? price * minUnits : null,
       instrumentType: wintType(p, id, flexi),
       url: null, // Wint's /bonds pages did not answer from the server when this was built
+      position: num(p.listPosition),
+      interestFrequency: normFrequency(p.interestRepayment),
+      principalRepayment: normFrequency(p.principalRepayment),
       flags: [],
       extra: {
         productId: p.productId, productType: p.productType ?? null, unitsLeft: units, maturityDate: maturity,

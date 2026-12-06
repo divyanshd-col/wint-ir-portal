@@ -46,6 +46,12 @@ export interface BondRow {
   minInvestment: number | null;
   instrumentType: InstrumentType;
   url: string | null;
+  /** 1-based rank in the platform's default listing order (what a visitor sees first); null when not in that listing. */
+  position: number | null;
+  /** How often interest is paid (Monthly, Quarterly, Half-yearly, Annually, At maturity…), where the platform shows it. */
+  interestFrequency: string | null;
+  /** How principal comes back (At maturity, Staggered…), where the platform shows it. */
+  principalRepayment: string | null;
   flags: string[];
   extra: Record<string, unknown>;
 }

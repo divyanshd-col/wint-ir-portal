@@ -128,7 +128,7 @@ test('Grip: only bond category pages are read, busiest first', () => {
 const row = (over: Partial<BondRow>): BondRow => ({
   platform: 'stable_money', platformBondId: 'INE000A00001', isin: 'INE000A00001', issuer: 'Alpha', name: null, status: 'live',
   soldOutPct: 40, xirrPct: 11, xirrMaxPct: null, yieldLabel: 'YTM', yieldNote: null, tenureMonths: 20, maturityDate: '2028-08-03',
-  maturityEstimated: true, rating: 'A', minInvestment: 10000, instrumentType: 'Corporate bond', url: null, flags: [], extra: {}, ...over,
+  maturityEstimated: true, rating: 'A', minInvestment: 10000, instrumentType: 'Corporate bond', url: null, position: null, interestFrequency: null, principalRepayment: null, flags: [], extra: {}, ...over,
 });
 
 test('sanity flags: out of range, non-positive tenure, big jump, missing ISIN; never drop the row', () => {
