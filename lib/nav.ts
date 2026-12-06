@@ -1,6 +1,6 @@
 /** Top-level navigation rules: which tabs a user sees, which one is active, where each role lands. Pure, so it is unit-tested. */
 
-export type TabKey = 'chat' | 'analytics' | 'quality' | 'roster' | 'leave' | 'settings' | 'pcg-calls' | 'pcg-scorecard' | 'pcg-disputes';
+export type TabKey = 'chat' | 'analytics' | 'quality' | 'roster' | 'leave' | 'settings' | 'pcg-calls' | 'pcg-scorecard' | 'pcg-disputes' | 'bonds';
 export interface NavTab { key: TabKey; label: string; href: string }
 
 // Same defaults the sidebars use when a session carries no explicit skills.
@@ -22,6 +22,7 @@ const TABS: (NavTab & { skill: string | string[] })[] = [
   { key: 'quality',   label: 'Quality',   href: '/quality',   skill: 'quality:analytics:access' },
   { key: 'roster',    label: 'Roster',    href: '/roster',    skill: 'roster:view:access' },
   { key: 'leave',     label: 'Leave',     href: '/leave',     skill: ['leave:use:access', 'leave:approve:access'] }, // off for everyone but admins (and TLs, to approve) until switched on in Settings > Skills
+  { key: 'bonds',     label: 'Bonds',     href: '/bonds',     skill: 'bonds:view:access' }, // competitor bond tracker: admins by default, grant in Settings > Skills
   { key: 'settings',  label: 'Settings',  href: '/settings',  skill: 'settings:manage:access' }, // shown by the top bar as an icon, not a tab
 ];
 
@@ -38,6 +39,7 @@ const AREAS: [TabKey, string[]][] = [
   ['quality', ['/quality', '/tl', '/agent']],
   ['roster', ['/roster']],
   ['leave', ['/leave']],
+  ['bonds', ['/bonds']],
   ['settings', ['/settings', '/tokens']],
   ['pcg-calls', ['/admin/pcg-calls', '/pcg']],
 ];
