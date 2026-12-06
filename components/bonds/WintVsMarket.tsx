@@ -140,6 +140,7 @@ export function NotOnWintTable({ rows, onOpen }: { rows: CompetitorOnly[]; onOpe
           <th className="py-2 px-2 font-medium">ISIN</th>
           <th className="py-2 px-2 font-medium">Sold on</th>
           <th className="py-2 px-2 font-medium text-right">Best YTM</th>
+          <th className="py-2 px-2 font-medium text-right" title="Place of the best offer in its platform's default listing">Pos.</th>
           <th className="py-2 px-2 font-medium text-right">Tenure</th>
           <th className="py-2 px-2 font-medium">Rating</th>
           <th className="py-2 px-2 font-medium text-right">Sold</th>
@@ -152,12 +153,13 @@ export function NotOnWintTable({ rows, onOpen }: { rows: CompetitorOnly[]; onOpe
             <td className="py-2 px-2 font-mono whitespace-nowrap">{r.isin}</td>
             <td className="py-2 px-2 whitespace-nowrap">{r.platforms.map((p) => PLATFORM_LABEL[p]).join(', ')}</td>
             <td className="py-2 px-2 text-right tabular-nums"><Link href={r.best.url}><span className="font-semibold">{pct(r.best.xirrPct)}</span></Link><div className={`text-[10px] ${muted}`}>{PLATFORM_LABEL[r.best.platform]}{r.best.instrumentType === 'Auto-sell' ? ' · auto-sell' : ''}</div></td>
+            <td className="py-2 px-2 text-right tabular-nums">{r.best.position !== null ? `#${r.best.position}` : '—'}</td>
             <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">{months(r.best.tenureMonths)}</td>
             <td className="py-2 px-2 whitespace-nowrap">{r.best.rating ?? '—'}</td>
             <td className="py-2 px-2 text-right tabular-nums">{r.best.soldOutPct !== null ? `${r.best.soldOutPct.toFixed(0)}%` : '—'}</td>
           </tr>
         ))}
-        {!rows.length && <tr><td colSpan={7} className={`py-10 text-center ${muted}`}>Every live competitor ISIN is also on Wint.</td></tr>}
+        {!rows.length && <tr><td colSpan={8} className={`py-10 text-center ${muted}`}>Every live competitor ISIN is also on Wint.</td></tr>}
       </tbody>
     </table>
   );
@@ -179,6 +181,6 @@ export function wintCsv(rows: WintComparison[]): string {
 }
 
 export function notOnWintCsv(rows: CompetitorOnly[]): string {
-  return toCsv(['ISIN', 'Issuer', 'Sold on', 'Best YTM %', 'Best on', 'Tenure (months)', 'Rating', '% sold'],
-    rows.map((r) => [r.isin, r.issuer, r.platforms.map((p) => PLATFORM_LABEL[p]).join('; '), r.best.xirrPct, PLATFORM_LABEL[r.best.platform], r.best.tenureMonths, r.best.rating, r.best.soldOutPct]));
+  return toCsv(['ISIN', 'Issuer', 'Sold on', 'Best YTM %', 'Best on', 'Position', 'Tenure (months)', 'Rating', '% sold'],
+    rows.map((r) => [r.isin, r.issuer, r.platforms.map((p) => PLATFORM_LABEL[p]).join('; '), r.best.xirrPct, PLATFORM_LABEL[r.best.platform], r.best.position, r.best.tenureMonths, r.best.rating, r.best.soldOutPct]));
 }

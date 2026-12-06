@@ -14,6 +14,7 @@ import type { BondRow, InstrumentType, PlatformResult } from '../types';
 import { fetchText, sleep, type RequestCounter } from '../http';
 import { pageProps, num, str, isin as toIsin } from '../next-data';
 import { isIsoDay, monthsBetween } from '../tenure';
+import { normFrequency } from '../repayment';
 
 const BASE = 'https://www.gripinvest.in';
 /** Pages that carried the most deals in testing go first, so the early stop comes as soon as it can. */
@@ -27,6 +28,8 @@ export interface GripExploreBond {
 
 export interface GripDeal {
   assetID: number; isin: string | null; baseYtm: number | null; slabYtm: number | null; tiered: boolean; irr: number | null;
+  /** How principal is repaid, from the deal's asset mapping (e.g. "At Maturity", "Multiple Payouts"). */
+  principal: string | null;
 }
 
 export function parseGripExplore(props: Record<string, unknown>): GripExploreBond[] {
@@ -48,6 +51,7 @@ export function parseGripDeals(props: Record<string, unknown>): GripDeal[] {
       slabYtm: num((x.slabPricing as Record<string, unknown> | null)?.ytm),
       tiered: x.isTieredPricing === true,
       irr: num(x.irr),
+      principal: normFrequency((x.assetMappingData as Record<string, unknown> | null)?.couponPrincipalPaymentFrequency),
     });
   };
   for (const tab of (Array.isArray(props.dealTabs) ? props.dealTabs : []) as { deals?: unknown }[]) {
@@ -71,7 +75,7 @@ export function buildGripRows(
   isinMap: Map<string, string | null>,
   runDate: string,
 ): BondRow[] {
-  return explore.map((b) => {
+  return explore.map((b, index) => {
     const deal = deals.get(b.assetID);
     const advertised = num(b.irr) ?? deal?.irr ?? null;
     let xirr = advertised;
@@ -106,6 +110,9 @@ export function buildGripRows(
       minInvestment: num(b.minInvestmentAmount),
       instrumentType: gripType(b),
       url: gripUrl(b),
+      position: index + 1, // /bonds/explore order, as a visitor sees it
+      interestFrequency: normFrequency(b.returnFrequency),
+      principalRepayment: deal?.principal ?? null,
       flags: [],
       extra: {
         assetID: b.assetID, badges: b.badges ?? [], closingDate: b.closingDate ?? null,

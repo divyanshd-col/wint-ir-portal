@@ -6,7 +6,7 @@ import {
   type BondRow, type BondView, type HistoryPoint, type Platform, type PlatformRunSummary, type PlatformView, type TrackerData,
 } from './types';
 
-/** Same DDL as db/migrations/047_bond_tracker.sql, so the feature works before the migration is applied. */
+/** Same DDL as db/migrations/047_bond_tracker.sql and 048_bond_tracker_position.sql, so the feature works before they are applied. */
 export const BOND_DDL = `
 CREATE TABLE IF NOT EXISTS bond_scrape_runs (
   id              BIGSERIAL PRIMARY KEY,
@@ -49,6 +49,16 @@ CREATE TABLE IF NOT EXISTS bond_isin_map (
   updated_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (platform, platform_bond_id)
 );
+ALTER TABLE bond_snapshots ADD COLUMN IF NOT EXISTS position INTEGER;
+ALTER TABLE bond_snapshots ADD COLUMN IF NOT EXISTS interest_frequency TEXT;
+ALTER TABLE bond_snapshots ADD COLUMN IF NOT EXISTS principal_repayment TEXT;
+CREATE TABLE IF NOT EXISTS bond_static (
+  platform           TEXT NOT NULL,
+  isin               TEXT NOT NULL,
+  interest_frequency TEXT,
+  fetched_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (platform, isin)
+);
 `;
 
 const SKILL_SQL = `
@@ -87,14 +97,16 @@ export async function finishRun(runId: number, status: Partial<Record<Platform, 
     if (rows.length) {
       await tx.query(
         `INSERT INTO bond_snapshots (run_id, platform, platform_bond_id, isin, issuer, name, status, sold_out_pct, xirr_pct, xirr_max_pct,
-           yield_label, yield_note, tenure_months, maturity_date, maturity_estimated, rating, min_investment, instrument_type, url, flags, extra)
+           yield_label, yield_note, tenure_months, maturity_date, maturity_estimated, rating, min_investment, instrument_type, url, flags, extra,
+           position, interest_frequency, principal_repayment)
          SELECT $1, x.platform, x."platformBondId", x.isin, x.issuer, x.name, x.status, x."soldOutPct", x."xirrPct", x."xirrMaxPct",
            x."yieldLabel", x."yieldNote", x."tenureMonths", x."maturityDate"::date, x."maturityEstimated", x.rating, x."minInvestment",
-           x."instrumentType", x.url, ARRAY(SELECT jsonb_array_elements_text(x.flags)), x.extra
+           x."instrumentType", x.url, ARRAY(SELECT jsonb_array_elements_text(x.flags)), x.extra,
+           x.position, x."interestFrequency", x."principalRepayment"
          FROM jsonb_to_recordset($2::jsonb) AS x(platform text, "platformBondId" text, isin text, issuer text, name text, status text,
            "soldOutPct" numeric, "xirrPct" numeric, "xirrMaxPct" numeric, "yieldLabel" text, "yieldNote" text, "tenureMonths" numeric,
            "maturityDate" text, "maturityEstimated" boolean, rating text, "minInvestment" numeric, "instrumentType" text, url text,
-           flags jsonb, extra jsonb)
+           flags jsonb, extra jsonb, position integer, "interestFrequency" text, "principalRepayment" text)
          ON CONFLICT DO NOTHING`,
         [runId, JSON.stringify(rows)],
       );
@@ -120,11 +132,29 @@ export async function upsertIsinMap(platform: Platform, updates: { platformBondI
   );
 }
 
+/** Cached per-ISIN facts that a platform shows only on a detail page (today: Stable's interest frequency). */
+export async function loadStatic(platform: Platform): Promise<Map<string, { interestFrequency: string | null; fetchedAt: number }>> {
+  const rows = await query<{ isin: string; interest_frequency: string | null; fetched_at: Date }>(
+    `SELECT isin, interest_frequency, fetched_at FROM bond_static WHERE platform = $1`, [platform]);
+  return new Map(rows.map((r) => [r.isin, { interestFrequency: r.interest_frequency, fetchedAt: new Date(r.fetched_at).getTime() }]));
+}
+
+export async function upsertStatic(platform: Platform, updates: { isin: string; interestFrequency: string | null }[]): Promise<void> {
+  if (!updates.length) return;
+  await query(
+    `INSERT INTO bond_static (platform, isin, interest_frequency, fetched_at)
+     SELECT $1, x.isin, x.freq, now() FROM jsonb_to_recordset($2::jsonb) AS x(isin text, freq text)
+     ON CONFLICT (platform, isin) DO UPDATE SET interest_frequency = EXCLUDED.interest_frequency, fetched_at = now()`,
+    [platform, JSON.stringify(updates.map((u) => ({ isin: u.isin, freq: u.interestFrequency })))],
+  );
+}
+
 type SnapRow = {
   platform: Platform; platform_bond_id: string; isin: string | null; issuer: string; name: string | null; status: BondRow['status'];
   sold_out_pct: string | null; xirr_pct: string | null; xirr_max_pct: string | null; yield_label: string; yield_note: string | null;
   tenure_months: string | null; maturity_date: Date | string | null; maturity_estimated: boolean; rating: string | null;
   min_investment: string | null; instrument_type: BondRow['instrumentType']; url: string | null; flags: string[]; extra: Record<string, unknown>;
+  position: number | null; interest_frequency: string | null; principal_repayment: string | null;
 };
 
 const n = (v: string | null) => (v === null ? null : Number(v));
@@ -136,13 +166,14 @@ const toRow = (r: SnapRow): BondRow => ({
   yieldNote: r.yield_note, tenureMonths: n(r.tenure_months), maturityDate: day(r.maturity_date),
   maturityEstimated: r.maturity_estimated, rating: r.rating, minInvestment: n(r.min_investment),
   instrumentType: r.instrument_type, url: r.url, flags: r.flags ?? [], extra: r.extra ?? {},
+  position: r.position ?? null, interestFrequency: r.interest_frequency ?? null, principalRepayment: r.principal_repayment ?? null,
 });
 
 async function snapshot(runId: number, platform: Platform): Promise<BondRow[]> {
   const rows = await query<SnapRow>(
     `SELECT platform, platform_bond_id, isin, issuer, name, status, sold_out_pct, xirr_pct, xirr_max_pct, yield_label, yield_note,
             tenure_months, to_char(maturity_date, 'YYYY-MM-DD') AS maturity_date, maturity_estimated, rating, min_investment,
-            instrument_type, url, flags, extra
+            instrument_type, url, flags, extra, position, interest_frequency, principal_repayment
        FROM bond_snapshots WHERE run_id = $1 AND platform = $2`,
     [runId, platform],
   );

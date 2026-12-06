@@ -7,10 +7,10 @@ import { logFailure } from '@/lib/system-health/logger';
 import { todayIST } from '@/lib/ist';
 import { parseDisabled, rowKey, sanityFlags, settle } from './derive';
 import { scrapeGroww } from './sources/groww';
-import { scrapeStableBonds } from './sources/stablebonds';
+import { scrapeStableBonds, type StableScrape } from './sources/stablebonds';
 import { scrapeGrip, type GripScrape } from './sources/grip';
 import { scrapeWint } from './sources/wint';
-import { createRun, ensureBondTables, finishRun, latestSuccessfulRows, loadIsinMap, upsertIsinMap } from './store';
+import { createRun, ensureBondTables, finishRun, latestSuccessfulRows, loadIsinMap, loadStatic, upsertIsinMap, upsertStatic } from './store';
 import { SOURCES, PLATFORM_LABEL, type BondRow, type Platform, type PlatformResult, type PlatformRunSummary } from './types';
 
 export interface RunSummary { runId: number; platforms: Partial<Record<Platform, PlatformRunSummary>> }
@@ -26,10 +26,11 @@ export async function runBondScrape(trigger: 'cron' | 'manual', now = new Date()
   const runDate = todayIST(now);
   const disabled = parseDisabled(process.env.BOND_SCRAPER_DISABLED);
   const gripMap = await loadIsinMap('grip');
+  const stableStatic = await loadStatic('stable_money');
 
   const jobs: Record<Platform, () => Promise<Omit<PlatformResult, 'status'>>> = {
     wint: () => scrapeWint(runDate),
-    stable_money: () => scrapeStableBonds(runDate),
+    stable_money: () => scrapeStableBonds(runDate, stableStatic, now.getTime()),
     groww: () => scrapeGroww(runDate, now),
     grip: () => scrapeGrip(gripMap, runDate, { fullSweep: morningIst(now) }),
   };
@@ -53,6 +54,9 @@ export async function runBondScrape(trigger: 'cron' | 'manual', now = new Date()
       toSave.push(...res.rows);
       if (p === 'grip' && outcome.status === 'fulfilled') {
         await upsertIsinMap('grip', (outcome.value as GripScrape).mapUpdates).catch((err) => res.warnings.push(`ISIN memory not saved: ${err.message}`));
+      }
+      if (p === 'stable_money' && outcome.status === 'fulfilled') {
+        await upsertStatic('stable_money', (outcome.value as StableScrape).staticUpdates).catch((err) => res.warnings.push(`Repayment cache not saved: ${err.message}`));
       }
     }
     summary[p] = { status: res.status, count: res.rows.length, warnings: res.warnings, error: res.error, requests: res.requests };

@@ -51,6 +51,27 @@ export function jsonObjectsAt(text: string, marker: string): Record<string, unkn
   }
 }
 
+/** The JSON array that follows the first `"<key>":[` in `text`, parsed; null when absent or unparseable. */
+export function jsonArrayAfter(text: string, key: string): unknown[] | null {
+  const at = text.indexOf(`"${key}":[`);
+  if (at === -1) return null;
+  const start = at + key.length + 3;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+    } else if (c === '"') inStr = true;
+    else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) {
+      try { const v = JSON.parse(text.slice(start, i + 1)); return Array.isArray(v) ? v : null; } catch { return null; }
+    }
+  }
+  return null;
+}
+
 export const num = (v: unknown): number | null => {
   const n = typeof v === 'string' ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
