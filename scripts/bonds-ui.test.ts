@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activeFilterCount, applyFilters, DEFAULT_FILTERS, offerType, ratingBand, sanitizeFilters, type FilterState } from '../lib/bonds/filters';
 import { moveColumn, resolveColumns, sanitizePrefs, sortRows } from '../lib/bonds/columnState';
+import { soldText } from '../lib/bonds/format';
 import type { BondView, Platform } from '../lib/bonds/types';
 
 const v = (platform: Platform, over: Partial<BondView> = {}): BondView => ({
@@ -101,4 +102,14 @@ test('moving columns, stored layouts sanitised, sorting puts empty values last',
   const rows = [{ v: 2 }, { v: null }, { v: 10 }, { v: 1 }];
   assert.deepEqual(sortRows(rows, (r) => r.v, -1).map((r) => r.v), [10, 2, 1, null]);
   assert.deepEqual(sortRows(rows, (r) => r.v, 1).map((r) => r.v), [1, 2, 10, null]);
+});
+
+test('sold percent never rounds up to 100% while units are left', () => {
+  assert.equal(soldText(99.89), '99.8%');
+  assert.equal(soldText(99.96), '99.9%');
+  assert.equal(soldText(99), '99.0%');
+  assert.equal(soldText(98.6), '99%');
+  assert.equal(soldText(100), '100%');
+  assert.equal(soldText(42.2), '42%');
+  assert.equal(soldText(null), '—');
 });

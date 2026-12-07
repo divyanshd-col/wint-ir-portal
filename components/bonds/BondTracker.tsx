@@ -15,6 +15,7 @@ import { CommonSummary, TenureOptions } from './CommonWithWint';
 import { GapSummary } from './WintVsMarket';
 import { bondColumns, commonColumns, gapColumns, missingColumns, sameIsinColumns, type SameIsinRow } from './columns';
 import { C, Muted, Popover, fmtIst, months, pct } from './ui';
+import { soldText } from '@/lib/bonds/format';
 
 const TABS = [['common', 'Common with Wint'], ['gaps', 'ISIN gaps'], ['missing', 'Not on Wint'], ['all', 'All bonds'], ['same', 'Same ISIN'], ['changes', 'Changes']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -85,7 +86,7 @@ function Panel({ bond, all, onClose }: { bond: BondView; all: BondView[]; onClos
                   <td className="whitespace-nowrap">{fmtIst(p.at)}</td>
                   <td>{PLATFORM_LABEL[p.platform]}{p.platformBondId.includes(':autosell:') || p.platformBondId.includes(':flexi:') ? <span className={C.muted}> · early exit</span> : null}</td>
                   <td className="text-right tabular-nums">{pct(p.xirrPct)}</td>
-                  <td className="text-right tabular-nums">{p.soldOutPct === null ? '—' : `${p.soldOutPct.toFixed(0)}%`}</td>
+                  <td className="text-right tabular-nums">{soldText(p.soldOutPct)}</td>
                   <td className="text-right tabular-nums">{months(p.tenureMonths)}</td>
                 </tr>
               ))}

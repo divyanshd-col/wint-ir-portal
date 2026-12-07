@@ -3,6 +3,7 @@
 import { SOURCES, PLATFORM_LABEL, type BondView, type Platform } from '@/lib/bonds/types';
 import { EARLY_EXIT, type IsinGroup, type IssuerGroup, type PlatformSummary } from '@/lib/bonds/entity';
 import { C, ExternalLink, Muted, inr, months, pct } from './ui';
+import { soldText } from '@/lib/bonds/format';
 
 /** Issuer level: best live YTM, then "live offers · best position". */
 export function SummaryCell({ s, best }: { s: PlatformSummary; best?: boolean }) {
@@ -70,13 +71,13 @@ export function TenureOptions({ bond, all }: { bond: BondView; all: BondView[] }
           const sellAnytime = Array.isArray(o.extra?.badges) && (o.extra.badges as string[]).includes('Sell Anytime');
           return (
             <tr key={`${o.platform}|${o.platformBondId}`} className="border-t border-[var(--color-border-tertiary)] align-top [&>td]:px-1.5 [&>td]:py-1.5">
-              <td className="whitespace-nowrap"><ExternalLink href={o.url}>{PLATFORM_LABEL[o.platform]}</ExternalLink></td>
+              <td className="whitespace-nowrap"><ExternalLink href={o.url}>{PLATFORM_LABEL[o.platform]}</ExternalLink>{o.platform === 'wint' && o.name && o.name !== o.issuer ? <Muted>{o.name}</Muted> : null}</td>
               <td className="whitespace-nowrap">{EARLY_EXIT.has(o.instrumentType) ? <span className="text-[var(--color-text-info)]">{o.instrumentType}</span> : 'Maturity'}{sellAnytime && <span className={C.muted} title="Grip: sell anytime"> · SA</span>}</td>
               <td className="text-right tabular-nums whitespace-nowrap">{months(o.tenureMonths)}<Muted>{o.maturityEstimated ? '~' : ''}{o.maturityDate ?? ''}</Muted></td>
               <td className="text-right tabular-nums" title={[o.yieldLabel, o.yieldNote].filter(Boolean).join(' · ')}><span className="font-semibold">{pct(o.xirrPct)}</span>{o.xirrMaxPct !== null && <Muted>top {pct(o.xirrMaxPct)}</Muted>}</td>
               <td className="whitespace-nowrap">{o.interestFrequency ?? '—'}{o.principalRepayment && o.principalRepayment !== 'At maturity' ? <Muted>principal {o.principalRepayment.toLowerCase()}</Muted> : null}</td>
               <td className="text-right tabular-nums">{o.position !== null ? `#${o.position}` : '—'}</td>
-              <td className="whitespace-nowrap">{o.status.replace('_', ' ')}{o.soldOutPct !== null ? <Muted>{o.soldOutPct.toFixed(0)}% sold</Muted> : null}</td>
+              <td className="whitespace-nowrap">{o.status.replace('_', ' ')}{o.soldOutPct !== null ? <Muted>{soldText(o.soldOutPct)} sold</Muted> : null}</td>
               <td className="text-right tabular-nums">{inr(o.minInvestment)}</td>
             </tr>
           );
