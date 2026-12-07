@@ -137,12 +137,9 @@ export async function POST(req: NextRequest) {
     try {
       const saved = await upsertDoubleTickCallRecording(target);
 
-      // Automatically trigger AI evaluation in the background when a call ends with a recording
-      // (or on missed/rejected calls so they are classified immediately), without blocking webhook response.
-      const shouldAutoEvaluate =
-        (saved.event === 'CALL_ENDED' && saved.hasRecording) ||
-        saved.event === 'CALL_MISSED' ||
-        saved.event === 'CALL_REJECTED';
+      // Automatically trigger AI evaluation in the background only when a connected call ends with a recording.
+      // Missed/rejected calls are still stored in `pcg_call_recordings` (with duration=0) for connect/pickup rate metrics.
+      const shouldAutoEvaluate = saved.event === 'CALL_ENDED' && saved.hasRecording;
 
       if (shouldAutoEvaluate) {
         try {

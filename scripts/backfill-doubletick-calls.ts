@@ -57,7 +57,7 @@ async function main() {
     process.exit(0);
   }
 
-  console.log('=== Step 2: Evaluating un-evaluated DoubleTick calls ===');
+  console.log('=== Step 2: Evaluating un-evaluated DoubleTick calls (recording present & >= 15s) ===');
   const pendingCalls = await query<{
     call_id: string;
     agent_name: string | null;
@@ -69,6 +69,8 @@ async function main() {
     LEFT JOIN pcg_call_evaluations e ON e.call_id = r.call_id
     WHERE r.source = 'doubletick'
       AND e.call_id IS NULL
+      AND r.recording_url IS NOT NULL
+      AND COALESCE(r.duration_seconds, 0) >= 15
     ORDER BY r.start_time DESC NULLS LAST, r.created_at DESC
   `);
 
