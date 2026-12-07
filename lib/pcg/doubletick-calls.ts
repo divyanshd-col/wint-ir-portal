@@ -40,7 +40,7 @@ export async function upsertDoubleTickCallRecording(body: any): Promise<{
   const callerIdRaw = body.channelNumber || body.wabaNumber || null;
   const callerId = callerIdRaw ? String(callerIdRaw).trim() : null;
   const processId = body.chatId ? String(body.chatId).trim() : null;
-  const calledBy = channel === 'PSTN' ? 'DoubleTick PSTN' : `DoubleTick ${channel}`;
+  const calledBy = agentName;
 
   const duration =
     body.durationInSeconds != null
@@ -97,7 +97,7 @@ export async function upsertDoubleTickCallRecording(body: any): Promise<{
       recording_url    = COALESCE(EXCLUDED.recording_url, pcg_call_recordings.recording_url),
       call_category    = CASE WHEN EXCLUDED.category_source = 'internal_number_rule' THEN 'internal_personal' ELSE COALESCE(EXCLUDED.call_category, pcg_call_recordings.call_category) END,
       caller_id        = COALESCE(EXCLUDED.caller_id, pcg_call_recordings.caller_id),
-      called_by        = COALESCE(EXCLUDED.called_by, pcg_call_recordings.called_by),
+      called_by        = COALESCE(EXCLUDED.called_by, CASE WHEN pcg_call_recordings.called_by LIKE 'DoubleTick %' THEN NULL ELSE pcg_call_recordings.called_by END),
       agent_name       = COALESCE(EXCLUDED.agent_name, pcg_call_recordings.agent_name),
       customer_id      = COALESCE(EXCLUDED.customer_id, pcg_call_recordings.customer_id),
       phone_number     = COALESCE(EXCLUDED.phone_number, pcg_call_recordings.phone_number),
