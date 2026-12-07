@@ -48,13 +48,14 @@ export function DataTable<T, Child = unknown>({ columns, rows, rowKey, sort, onS
   const span = columns.length + (expandable ? 1 : 0);
   return (
     <table className="w-full text-xs">
-      <thead className={`${C.muted} bg-[var(--color-background-secondary)]`}>
+      <thead className={`sticky top-0 z-10 bg-[var(--color-background-primary)] text-[11px] ${C.muted} shadow-[inset_0_-1px_0_var(--color-border-tertiary)]`}>
         <tr>
-          {expandable && <th className="w-5" />}
+          {expandable && <th className="w-6" />}
           {columns.map((c) => (
             <th key={c.id} title={c.title} onClick={c.sortValue ? () => onSort(c.id) : undefined}
-              className={`py-2 px-2 font-medium whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'} ${c.sortValue ? 'cursor-pointer select-none hover:text-[var(--color-text-primary)]' : ''}`}>
-              {c.label}{sort?.id === c.id ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+              aria-sort={sort?.id === c.id ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}
+              className={`py-2.5 px-3 font-medium whitespace-nowrap ${c.align === 'right' ? 'text-right' : 'text-left'} ${c.sortValue ? 'cursor-pointer select-none hover:text-[var(--color-text-primary)]' : ''}`}>
+              {c.label}{sort?.id === c.id && <span className="ml-0.5">{sort.dir === 1 ? '↑' : '↓'}</span>}
             </th>
           ))}
         </tr>
@@ -65,15 +66,15 @@ export function DataTable<T, Child = unknown>({ columns, rows, rowKey, sort, onS
           return (
             <Fragment key={rowKey(r)}>
               <tr onClick={() => (expandable ? expandable.toggle(r) : onRowClick?.(r))}
-                className={`border-t border-[var(--color-border-tertiary)] align-top hover:bg-[var(--color-background-secondary)] ${expandable || onRowClick ? 'cursor-pointer' : ''}`}>
-                {expandable && <td className={`py-2 pl-2 ${C.muted}`}>{open ? '▾' : '▸'}</td>}
-                {columns.map((c) => <td key={c.id} className={`py-2 px-2 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}>{c.render(r)}</td>)}
+                className={`border-t border-[var(--color-border-tertiary)] first:border-t-0 align-top transition-colors hover:bg-[var(--color-background-secondary)] ${expandable || onRowClick ? 'cursor-pointer' : ''}`}>
+                {expandable && <td className={`py-2.5 pl-3 text-[10px] ${C.muted}`}>{open ? '▼' : '▶'}</td>}
+                {columns.map((c) => <td key={c.id} className={`py-2.5 px-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}>{c.render(r)}</td>)}
               </tr>
               {open && expandable!.children(r).map((ch) => (
                 <tr key={expandable!.childKey(ch)} onClick={() => expandable!.onChildClick?.(ch, r)}
-                  className="border-t border-dashed border-[var(--color-border-tertiary)] bg-[var(--color-background-secondary)]/60 align-top hover:bg-[var(--color-background-tertiary)] cursor-pointer">
-                  <td />
-                  {columns.map((c) => <td key={c.id} className={`py-1.5 px-2 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}>{c.renderChild ? c.renderChild(ch, r) : null}</td>)}
+                  className="align-top transition-colors hover:bg-[var(--color-background-secondary)] cursor-pointer">
+                  <td className="pl-3"><div className="ml-1 h-full min-h-[36px] border-l border-[var(--color-border-secondary)]" /></td>
+                  {columns.map((c) => <td key={c.id} className={`py-2 px-3 ${c.align === 'right' ? 'text-right tabular-nums' : ''}`}>{c.renderChild ? c.renderChild(ch, r) : null}</td>)}
                 </tr>
               ))}
             </Fragment>

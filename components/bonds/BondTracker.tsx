@@ -34,20 +34,29 @@ function sanitizeView(raw: unknown): ViewState {
   return { tab, filters: sanitizeFilters(r.filters), columns, gapShow };
 }
 
-const DOT: Record<string, string> = { ok: 'bg-[var(--color-text-success)]', warn: 'bg-[var(--color-text-warning)]', bad: 'bg-[var(--color-text-danger)]', off: 'bg-[var(--color-border-secondary)]' };
-
-function SourceCard({ p, live }: { p: PlatformView; live: number }) {
-  const st = p.lastAttempt?.status;
-  const tone = st === 'ok' && !p.stale ? 'ok' : st === 'disabled' || !st ? 'off' : st === 'ok' || st === 'empty' ? 'warn' : 'bad';
-  const issues = [p.lastAttempt?.error, ...(p.lastAttempt?.warnings ?? []), p.stale ? 'Data older than 24 h' : null].filter(Boolean) as string[];
+/** One quiet line: live bonds per source and when data last arrived; a ⚠ (tooltip) only where a source had trouble. */
+function SourceLine({ data, bonds }: { data: TrackerData; bonds: BondView[] }) {
   return (
-    <div className={`${C.card} px-3 py-2 flex-1 min-w-[160px]`} title={st ? `Last run: ${st}` : 'Not run yet'}>
-      <div className="flex items-center gap-1.5 text-xs font-semibold">
-        <span className={`w-2 h-2 rounded-full ${DOT[tone]}`} />{p.label}
-        {issues.length > 0 && <span className="ml-auto text-[var(--color-text-warning)] cursor-help" title={issues.join('\n')}>⚠</span>}
-      </div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums">{live}<span className={`text-xs font-normal ${C.muted}`}> live · {p.count} listed</span></div>
-      <Muted>{fmtIst(p.lastSuccessAt)}</Muted>
+    <div className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${C.sub}`}>
+      {data.platforms.map((p: PlatformView) => {
+        const live = bonds.filter((b) => b.platform === p.platform && b.status === 'live').length;
+        const issues = [p.lastAttempt?.error, ...(p.lastAttempt?.warnings ?? []), p.stale ? 'Data older than 24 h' : null, p.lastAttempt?.status === 'disabled' ? 'Disabled' : null].filter(Boolean) as string[];
+        return (
+          <span key={p.platform} title={`${live} live · ${p.count} listed · ${fmtIst(p.lastSuccessAt)}`}>
+            {p.label} <span className="font-medium text-[var(--color-text-primary)] tabular-nums">{live}</span>
+            {issues.length > 0 && <span className={`ml-1 cursor-help ${C.muted}`} title={issues.join('\n')}>⚠</span>}
+          </span>
+        );
+      })}
+      <span className={C.muted}>Updated {fmtIst(data.lastRunAt)}</span>
+    </div>
+  );
+}
+
+function Skeleton() {
+  return (
+    <div className={`${C.card} p-4 space-y-3`} aria-busy="true" aria-label="Loading">
+      {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-4 rounded bg-[var(--color-background-tertiary)] animate-pulse" style={{ width: `${92 - (i % 3) * 14}%` }} />)}
     </div>
   );
 }
@@ -65,24 +74,25 @@ function Panel({ bond, all, onClose }: { bond: BondView; all: BondView[]; onClos
   }, [bond]);
   return (
     <div className="fixed inset-0 z-[60] flex justify-end bg-black/20" onClick={onClose}>
-      <aside className="h-full w-full max-w-3xl overflow-y-auto bg-[var(--color-background-primary)] border-l border-[var(--color-border-tertiary)] p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <aside className="h-full w-full max-w-3xl overflow-y-auto bg-[var(--color-background-primary)] border-l border-[var(--color-border-tertiary)] px-6 py-5 shadow-[0_0_32px_rgba(0,0,0,0.08)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold">{bond.issuer}</h2>
             <Muted>{bond.isin ?? PLATFORM_LABEL[bond.platform]}</Muted>
           </div>
-          <button onClick={onClose} className={C.btn}>✕</button>
+          <button onClick={onClose} className={C.btn} aria-label="Close">✕</button>
         </div>
+        <h3 className={`mt-6 text-xs font-medium ${C.sub}`}>Tenure options</h3>
         <TenureOptions bond={bond} all={all} />
-        <h3 className="mt-5 text-xs font-semibold">History</h3>
-        {err && <p className="mt-2 text-xs text-[var(--color-text-danger)]">{err}</p>}
+        <h3 className={`mt-8 text-xs font-medium ${C.sub}`}>History</h3>
+        {err && <p className={`mt-2 text-xs ${C.sub}`}>Couldn&apos;t load history: {err}</p>}
         {!points && !err && <p className={`mt-2 text-xs ${C.muted}`}>Loading…</p>}
         {points && (
           <table className="mt-2 w-full text-xs">
-            <thead className={C.muted}><tr className="text-left [&>th]:py-1 [&>th]:font-medium"><th>Run</th><th>Platform</th><th className="text-right">YTM</th><th className="text-right">Sold</th><th className="text-right">Tenure</th></tr></thead>
+            <thead className={C.muted}><tr className="text-left text-[11px] [&>th]:py-1.5 [&>th]:font-medium [&>th]:px-1.5"><th>Run</th><th>Platform</th><th className="text-right">YTM</th><th className="text-right">Sold</th><th className="text-right">Tenure</th></tr></thead>
             <tbody>
               {[...points].reverse().map((p, i) => (
-                <tr key={i} className="border-t border-[var(--color-border-tertiary)] [&>td]:py-1">
+                <tr key={i} className="border-t border-[var(--color-border-tertiary)] [&>td]:py-1.5 [&>td]:px-1.5">
                   <td className="whitespace-nowrap">{fmtIst(p.at)}</td>
                   <td>{PLATFORM_LABEL[p.platform]}{p.platformBondId.includes(':autosell:') || p.platformBondId.includes(':flexi:') ? <span className={C.muted}> · early exit</span> : null}</td>
                   <td className="text-right tabular-nums">{pct(p.xirrPct)}</td>
@@ -222,35 +232,45 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
 
   return (
     <div className="min-h-[calc(100vh-var(--topbar-h,56px))] bg-[var(--color-background-secondary)] text-[var(--color-text-primary)]">
-      <div className="max-w-[1400px] mx-auto p-5 space-y-4">
-        <header className="flex items-end justify-between gap-3">
+      <main className="max-w-[1400px] mx-auto px-6 py-6 space-y-4">
+        <header className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight">Bond Tracker</h1>
-            <Muted>Updated {fmtIst(data?.lastRunAt ?? null)}</Muted>
+            <h1 className="text-lg font-semibold tracking-tight">Bond Tracker</h1>
+            {data && <SourceLine data={data} bonds={bonds} />}
           </div>
-          <div className="flex gap-2">
-            <button className={C.btn} onClick={load} disabled={loading}>{loading ? '…' : 'Refresh'}</button>
-            <button className={C.btn} onClick={exportCsv} disabled={!data}>CSV</button>
-            {canRun && <button className={`${C.btn} !bg-[var(--accent)] !text-white !border-transparent`} onClick={runNow} disabled={running}>{running ? 'Running…' : 'Run now'}</button>}
+          <div className="flex items-center gap-1">
+            <button className={C.btn} onClick={load} disabled={loading}>{loading ? 'Loading…' : 'Refresh'}</button>
+            <button className={C.btn} onClick={exportCsv} disabled={!data}>Export CSV</button>
+            {canRun && <button className={`${C.btnPrimary} ml-1`} onClick={runNow} disabled={running}>{running ? 'Running…' : 'Run now'}</button>}
           </div>
         </header>
 
-        {notice && <div className={`${C.card} px-3 py-2 text-xs`}>{notice}</div>}
-        {error && <div className="rounded-xl bg-[var(--color-background-danger)] px-3 py-2 text-xs text-[var(--color-text-danger)]">{error}</div>}
-        {data && <div className="flex flex-wrap gap-2">{data.platforms.map((p) => <SourceCard key={p.platform} p={p} live={bonds.filter((b) => b.platform === p.platform && b.status === 'live').length} />)}</div>}
-        {data && !bonds.length && !loading && <div className={`${C.card} p-6 text-center text-xs ${C.sub}`}>No data yet{canRun ? ' — press Run now' : ''}.</div>}
+        {notice && <p className={`text-xs ${C.sub}`}>{notice}</p>}
+        {error && <p className={`text-xs ${C.sub}`}>⚠ {error}</p>}
+        {!data && loading && <Skeleton />}
+        {data && !bonds.length && !loading && <p className={`py-10 text-center text-xs ${C.sub}`}>No data yet{canRun ? '. Press Run now.' : '.'}</p>}
 
         {data && !!bonds.length && (
-          <section className={`${C.card}`}>
-            <div className="flex flex-wrap items-center gap-2 p-2.5 border-b border-[var(--color-border-tertiary)]">
-              <div className="flex rounded-xl bg-[var(--color-background-tertiary)] p-1 text-xs font-semibold">
-                {TABS.map(([k, l]) => (
-                  <button key={k} onClick={() => setView((v) => ({ ...v, tab: k }))} className={`px-2.5 py-1 rounded-lg transition ${tab === k ? 'bg-[var(--color-background-primary)] shadow-sm' : C.sub}`}>
-                    {l} <span className={C.muted}>{counts[k]}</span>
-                  </button>
-                ))}
+          <section className={C.card}>
+            <div className="flex items-center gap-5 px-4 border-b border-[var(--color-border-tertiary)]" role="tablist">
+              {TABS.map(([k, l]) => (
+                <button key={k} role="tab" aria-selected={tab === k} onClick={() => setView((v) => ({ ...v, tab: k }))}
+                  className={`relative h-11 text-[13px] whitespace-nowrap transition-colors focus:outline-none focus-visible:underline ${tab === k
+                    ? 'font-medium text-[var(--color-text-primary)] after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-[var(--accent)]'
+                    : `${C.sub} hover:text-[var(--color-text-primary)]`}`}>
+                  {l}<span className={`ml-1.5 text-[11px] tabular-nums ${C.muted}`}>{counts[k]}</span>
+                </button>
+              ))}
+              <div className="ml-auto flex items-center gap-1">
+                <ColumnPicker columns={cols.ordered} hidden={cols.hidden} onChange={(order, hidden) => setPrefs({ order, hidden })} onReset={resetColumns} />
+                <Popover align="right" button={() => <button className={`${C.chip} ${C.chipOff}`} aria-label="How to read this page">ⓘ</button>} className="w-80">
+                  <ul className="space-y-1.5 p-1">{LEGEND.map((l) => <li key={l}>{l}</li>)}</ul>
+                </Popover>
               </div>
-              <div className="ml-auto flex items-center gap-1.5">
+            </div>
+            <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-[var(--color-border-tertiary)]">
+              <FilterBar value={filters} onChange={(f) => setView((v) => ({ ...v, filters: f }))} interestOptions={interestOptions} showStatus={tab === 'all'} />
+              <div className="ml-auto">
                 {tab === 'gaps' && (
                   <select value={view.gapShow} onChange={(e) => setView((v) => ({ ...v, gapShow: e.target.value as GapShow }))} className={C.input} aria-label="Show">
                     <option value="listed">Also elsewhere</option>
@@ -260,21 +280,14 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
                     <option value="all">All</option>
                   </select>
                 )}
-                <ColumnPicker columns={cols.ordered} hidden={cols.hidden} onChange={(order, hidden) => setPrefs({ order, hidden })} onReset={resetColumns} />
-                <Popover align="right" button={() => <button className={`${C.chip} ${C.chipOff}`} aria-label="Legend">ⓘ</button>} className="w-80">
-                  <ul className="space-y-1">{LEGEND.map((l) => <li key={l}>{l}</li>)}</ul>
-                </Popover>
-              </div>
-              <div className="w-full">
-                <FilterBar value={filters} onChange={(f) => setView((v) => ({ ...v, filters: f }))} interestOptions={interestOptions} showStatus={tab === 'all'} />
               </div>
             </div>
             {tab === 'common' && <CommonSummary groups={common} />}
             {tab === 'gaps' && <GapSummary rows={comparisons} />}
-            <div className="overflow-x-auto">{table}</div>
+            <div className="overflow-auto max-h-[calc(100vh-230px)]">{table}</div>
           </section>
         )}
-      </div>
+      </main>
       {open && <Panel bond={open} all={bonds} onClose={() => setOpen(null)} />}
     </div>
   );

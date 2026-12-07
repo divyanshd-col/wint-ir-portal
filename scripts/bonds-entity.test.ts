@@ -1,7 +1,7 @@
 /** Issuer → ISIN → offers grouping, positions, repayment and the Wint listing fix, on synthetic fixtures. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commonWithWint, issuerGroups, issuerKeyFromIsin, nameAliases } from '../lib/bonds/entity';
+import { commonWithWint, distinctProductName, issuerGroups, issuerKeyFromIsin, nameAliases } from '../lib/bonds/entity';
 import { normFrequency } from '../lib/bonds/repayment';
 import { buildWintRows, parseWintProducts, type WintProduct } from '../lib/bonds/sources/wint';
 import { collectPasses, isinsToDetail, mergePasses, parseStableItems, parseStablePayout } from '../lib/bonds/sources/stablebonds';
@@ -211,4 +211,12 @@ test('carry forward: only rows missing from a short run, flagged, never carried 
   const carried = carryForward(cur as BondRow[], prev as BondRow[]);
   assert.deepEqual(carried.map((r) => [r.platformBondId, r.flags]), [['INE000B00002', ['carried']]]);
   assert.deepEqual(carryForward(prev as BondRow[], prev as BondRow[]), []);
+});
+
+test('product names shown only when they add something to the issuer name', () => {
+  assert.equal(distinctProductName('Kissht', 'Si Creva Capital Services Private Limited'), 'Kissht');
+  assert.equal(distinctProductName('Marwadi Series A MLD', 'MARWADI SHARES AND FINANCE LIMITED'), 'Marwadi Series A MLD');
+  assert.equal(distinctProductName('Marwadi Shares and Finance', 'MARWADI SHARES AND FINANCE LIMITED'), null);
+  assert.equal(distinctProductName('IIFL Samasta', 'IIFL Samasta'), null);
+  assert.equal(distinctProductName(null, 'X'), null);
 });

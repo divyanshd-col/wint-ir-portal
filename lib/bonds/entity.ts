@@ -28,6 +28,17 @@ export function nameAliases(name: string): string[] {
   return [...out];
 }
 
+/**
+ * A platform's product name when it tells you something the issuer name doesn't ("Kissht" for Si Creva Capital
+ * Services, "Marwadi Series A MLD"); null when it is just the issuer's name again ("Marwadi Shares and Finance").
+ */
+export function distinctProductName(name: string | null | undefined, issuer: string): string | null {
+  if (!name) return null;
+  const n = nameAliases(name)[0] ?? '';
+  const i = nameAliases(issuer)[0] ?? '';
+  return !n || !i || i.startsWith(n) || n.startsWith(i) ? null : name;
+}
+
 export interface PlatformSummary { offers: number; live: number; bestYtm: number | null; bestPosition: number | null }
 
 export interface IsinGroup {

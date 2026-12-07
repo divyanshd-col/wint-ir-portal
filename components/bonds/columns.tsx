@@ -1,7 +1,7 @@
 'use client';
 
 import { COMPETITORS, SOURCES, PLATFORM_LABEL, type BondStatus, type BondView, type Competitor, type Platform } from '@/lib/bonds/types';
-import { EARLY_EXIT, type IsinGroup, type IssuerGroup } from '@/lib/bonds/entity';
+import { EARLY_EXIT, distinctProductName, type IsinGroup, type IssuerGroup } from '@/lib/bonds/entity';
 import { RESULT_ORDER, type CompetitorOnly, type WintComparison } from '@/lib/bonds/compare';
 import { FLAG_TEXT } from '@/lib/bonds/derive';
 import { offerType } from '@/lib/bonds/filters';
@@ -9,14 +9,8 @@ import { soldText } from '@/lib/bonds/format';
 import type { ColumnDef } from './table/DataTable';
 import { IsinCell, SummaryCell } from './CommonWithWint';
 import { CompetitorCell, ResultTag, RESULT_TEXT, bestOn, gapTone } from './WintVsMarket';
-import { Badge, C, ExternalLink, Muted, bps, inr, months, pct } from './ui';
+import { C, Muted, bps, inr, months, pct } from './ui';
 
-const STATUS_STYLE: Record<BondStatus, string> = {
-  live: 'bg-[var(--color-background-success)] text-[var(--color-text-success)]',
-  sold_out: 'bg-[var(--color-background-tertiary)] text-[var(--color-text-secondary)]',
-  coming_soon: 'bg-[var(--color-background-info)] text-[var(--color-text-info)]',
-  not_listed: 'bg-[var(--color-background-danger)] text-[var(--color-text-danger)]',
-};
 export const STATUS_SHORT: Record<BondStatus, string> = { live: 'Live', sold_out: 'Sold out', coming_soon: 'Soon', not_listed: 'Gone' };
 const posText = (p: number | null | undefined) => (p === null || p === undefined ? '—' : `#${p}`);
 const R = 'right' as const;
@@ -34,7 +28,7 @@ export const commonColumns: ColumnDef<IssuerGroup, IsinGroup>[] = [
   {
     id: 'issuer', label: 'Issuer',
     render: (g) => <div title={g.names.length > 1 ? g.names.join(' · ') : undefined}><span className="font-medium">{g.name}</span><Muted>{g.isins.length} ISIN{g.isins.length > 1 ? 's' : ''}</Muted></div>,
-    renderChild: (i) => { const w = i.offers.find((o) => o.platform === 'wint' && o.name)?.name; return <div><span className="font-mono">{i.isin ?? 'no ISIN'}</span><Muted>{i.maturityDate ?? ''}{w ? ` · Wint: ${w}` : ''}</Muted></div>; },
+    renderChild: (i, g) => { const w = distinctProductName(i.offers.find((o) => o.platform === 'wint' && o.name)?.name, g.name); return <div><span className="font-mono">{i.isin ?? 'no ISIN'}</span><Muted>{i.maturityDate ?? ''}{w ? ` · Wint: ${w}` : ''}</Muted></div>; },
     sortValue: (g) => g.name, csvChild: (i, g) => `${g.name} ${i.isin ?? ''}`.trim(),
   },
   { id: 'rating', label: 'Rating', render: (g) => g.ratings.slice(0, 2).join(', ') || '—', renderChild: (i) => i.rating ?? '—', sortValue: (g) => g.ratings[0] ?? null, csvChild: (i) => i.rating },
@@ -58,7 +52,7 @@ export const commonColumns: ColumnDef<IssuerGroup, IsinGroup>[] = [
 /* ── ISIN gaps: one row per Wint offer ──────────────────────────────────────────────────────────── */
 
 export const gapColumns: ColumnDef<WintComparison>[] = [
-  { id: 'issuer', label: 'Issuer', render: (r) => <>{r.wint.issuer}{r.wint.name && r.wint.name !== r.wint.issuer && <span className={C.muted}> · {r.wint.name}</span>}{r.stale && <span className="text-[var(--color-text-warning)]" title="Older than 24 h"> ⏱</span>}</>, sortValue: (r) => r.wint.issuer },
+  { id: 'issuer', label: 'Issuer', render: (r) => <>{r.wint.issuer}{distinctProductName(r.wint.name, r.wint.issuer) && <span className={C.muted}> · {r.wint.name}</span>}{r.stale && <span className={C.muted} title="Older than 24 h"> ⏱</span>}</>, sortValue: (r) => r.wint.issuer },
   { id: 'isin', label: 'ISIN', render: (r) => <span className="font-mono">{r.wint.isin}</span>, sortValue: (r) => r.wint.isin },
   { id: 'wint', label: 'Wint', align: R, title: 'Base YTM (logged-out visitor)', render: (r) => <><span className="font-semibold">{pct(r.wintYtm)}</span>{r.basis === 'final' && <Muted>final</Muted>}</>, sortValue: (r) => r.wintYtm },
   { id: 'tenure', label: 'Tenure', align: R, render: (r) => <>{months(r.wint.tenureMonths)}<Muted>{r.wint.instrumentType === 'Flexi' ? 'flexi' : ''}</Muted></>, sortValue: (r) => r.wint.tenureMonths },
@@ -81,7 +75,7 @@ export const missingColumns: ColumnDef<CompetitorOnly>[] = [
   { id: 'issuer', label: 'Issuer', render: (r) => r.issuer, sortValue: (r) => r.issuer },
   { id: 'isin', label: 'ISIN', render: (r) => <span className="font-mono">{r.isin}</span>, sortValue: (r) => r.isin },
   { id: 'on', label: 'On', render: (r) => r.platforms.map((p) => PLATFORM_LABEL[p]).join(', '), sortValue: (r) => r.platforms.length, csv: (r) => r.platforms.map((p) => PLATFORM_LABEL[p]).join('; ') },
-  { id: 'ytm', label: 'Best YTM', align: R, render: (r) => <><ExternalLink href={r.best.url}><span className="font-semibold">{pct(r.best.xirrPct)}</span></ExternalLink><Muted>{PLATFORM_LABEL[r.best.platform]}</Muted></>, sortValue: (r) => r.best.xirrPct },
+  { id: 'ytm', label: 'Best YTM', align: R, render: (r) => <><span className="font-medium">{pct(r.best.xirrPct)}</span><Muted>{PLATFORM_LABEL[r.best.platform]}</Muted></>, sortValue: (r) => r.best.xirrPct },
   { id: 'pos', label: 'Pos', align: R, render: (r) => posText(r.best.position), sortValue: (r) => r.best.position },
   { id: 'tenure', label: 'Tenure', align: R, render: (r) => months(r.best.tenureMonths), sortValue: (r) => r.best.tenureMonths },
   { id: 'rating', label: 'Rating', render: (r) => r.best.rating ?? '—', sortValue: (r) => r.best.rating },
@@ -97,15 +91,15 @@ export const bondColumns: ColumnDef<BondView>[] = [
   { id: 'pos', label: 'Pos', align: R, render: (b) => posText(b.position), sortValue: (b) => b.position },
   {
     id: 'issuer', label: 'Issuer', sortValue: (b) => b.issuer,
-    render: (b) => <><ExternalLink href={b.url}>{b.issuer}</ExternalLink>{b.platform === 'wint' && b.name && b.name !== b.issuer && <span className={C.muted}> · {b.name}</span>}
-      {b.isNew && <Badge className="ml-1 bg-[var(--color-background-info)] text-[var(--color-text-info)]">New</Badge>}
-      {!!b.flags.length && <span className="ml-1 text-[var(--color-text-warning)]" title={b.flags.map((f) => FLAG_TEXT[f] ?? f).join('\n')}>⚠</span>}</>,
+    render: (b) => <>{b.issuer}{b.platform === 'wint' && distinctProductName(b.name, b.issuer) && <span className={C.muted}> · {b.name}</span>}
+      {b.isNew && <span className={`ml-1.5 text-[11px] ${C.muted}`}>new</span>}
+      {!!b.flags.length && <span className={`ml-1.5 cursor-help ${C.muted}`} title={b.flags.map((f) => FLAG_TEXT[f] ?? f).join('\n')}>⚠</span>}</>,
   },
   { id: 'isin', label: 'ISIN', render: (b) => <span className="font-mono">{b.isin ?? '—'}</span>, sortValue: (b) => b.isin },
-  { id: 'ytm', label: 'YTM', align: R, render: (b) => <span className="font-semibold" title={[b.yieldLabel, b.yieldNote].filter(Boolean).join(' · ')}>{pct(b.xirrPct)}</span>, sortValue: (b) => b.xirrPct },
-  { id: 'delta', label: 'Δ', align: R, title: 'Change since last run (pp)', render: (b) => (b.deltaXirrPct ? <span className={b.deltaXirrPct > 0 ? 'text-[var(--color-text-success)]' : 'text-[var(--color-text-danger)]'}>{b.deltaXirrPct > 0 ? '+' : ''}{b.deltaXirrPct.toFixed(2)}</span> : <span className={C.muted}>—</span>), sortValue: (b) => b.deltaXirrPct },
+  { id: 'ytm', label: 'YTM', align: R, render: (b) => <span className="font-medium" title={[b.yieldLabel, b.yieldNote].filter(Boolean).join(' · ')}>{pct(b.xirrPct)}</span>, sortValue: (b) => b.xirrPct },
+  { id: 'delta', label: 'Δ', align: R, title: 'Change since last run (pp)', render: (b) => (b.deltaXirrPct ? <span>{b.deltaXirrPct > 0 ? '+' : ''}{b.deltaXirrPct.toFixed(2)}</span> : <span className={C.muted}>—</span>), sortValue: (b) => b.deltaXirrPct },
   { id: 'tenure', label: 'Tenure', align: R, render: (b) => months(b.tenureMonths), sortValue: (b) => b.tenureMonths },
-  { id: 'status', label: 'Status', render: (b) => <><Badge className={STATUS_STYLE[b.status]}>{STATUS_SHORT[b.status]}{b.soldOutPct !== null && b.status !== 'not_listed' ? ` ${soldText(b.soldOutPct)}` : ''}</Badge>{b.stale && <span className="ml-1 text-[var(--color-text-warning)]" title="Older than 24 h">⏱</span>}</>, sortValue: (b) => b.status },
+  { id: 'status', label: 'Status', render: (b) => <span className={b.status === 'live' ? '' : C.muted}>{STATUS_SHORT[b.status]}{b.soldOutPct !== null && b.status !== 'not_listed' ? <span className={C.muted}> · {soldText(b.soldOutPct)}</span> : null}{b.stale && <span className={`ml-1 ${C.muted}`} title="Older than 24 h">⏱</span>}</span>, sortValue: (b) => b.status },
   { id: 'rating', label: 'Rating', render: (b) => b.rating ?? '—', sortValue: (b) => b.rating },
   { id: 'type', label: 'Type', defaultHidden: true, render: (b) => offerType(b), sortValue: (b) => offerType(b) },
   { id: 'top', label: 'Top tier', align: R, defaultHidden: true, render: (b) => pct(b.xirrMaxPct), sortValue: (b) => b.xirrMaxPct },
@@ -129,7 +123,7 @@ export const sameIsinColumns: ColumnDef<SameIsinRow>[] = [
     render: (g) => {
       const r = g.rows.find((x) => x.platform === p);
       if (!r) return <span className={C.muted}>—</span>;
-      return <><ExternalLink href={r.url}><span className={r.xirrPct === g.best ? 'font-semibold text-[var(--color-text-success)]' : ''}>{pct(r.xirrPct)}</span></ExternalLink><Muted>{months(r.tenureMonths)}{r.position !== null ? ` · #${r.position}` : ''}</Muted></>;
+      return <><span className={r.xirrPct === g.best ? 'font-semibold' : ''}>{pct(r.xirrPct)}</span><Muted>{months(r.tenureMonths)}{r.position !== null ? ` · #${r.position}` : ''}</Muted></>;
     },
     sortValue: (g) => g.rows.find((x) => x.platform === p)?.xirrPct ?? null,
   })),
