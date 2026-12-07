@@ -6,6 +6,7 @@ import { isDoubleTickCallPayload, upsertDoubleTickCallRecording } from '@/lib/pc
 import { logFailure } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 /**
  * DoubleTick Webhook / Ingestion Route
@@ -135,6 +136,35 @@ export async function POST(req: NextRequest) {
 
     try {
       const saved = await upsertDoubleTickCallRecording(target);
+
+      // Automatically trigger AI evaluation in the background when a call ends with a recording
+      // (or on missed/rejected calls so they are classified immediately), without blocking webhook response.
+      const shouldAutoEvaluate =
+        (saved.event === 'CALL_ENDED' && saved.hasRecording) ||
+        saved.event === 'CALL_MISSED' ||
+        saved.event === 'CALL_REJECTED';
+
+      if (shouldAutoEvaluate) {
+        try {
+          waitUntil(
+            (async () => {
+              try {
+                const { runPcgCallPipeline } = await import('@/lib/scoring/pcg-pipeline');
+                await runPcgCallPipeline(saved.callId);
+                console.log(`[doubletick-webhook] Auto-evaluation finished for call ${saved.callId}`);
+              } catch (pipeErr: any) {
+                console.error(`[doubletick-webhook] Auto-evaluation failed for call ${saved.callId}:`, pipeErr?.message || pipeErr);
+              }
+            })()
+          );
+        } catch {
+          // Fallback outside Vercel runtime
+          import('@/lib/scoring/pcg-pipeline')
+            .then(({ runPcgCallPipeline }) => runPcgCallPipeline(saved.callId))
+            .catch(() => {});
+        }
+      }
+
       return NextResponse.json({
         success: true,
         type: 'call',
@@ -142,6 +172,7 @@ export async function POST(req: NextRequest) {
         event: saved.event,
         callId: saved.callId,
         hasRecording: saved.hasRecording,
+        autoEvaluating: shouldAutoEvaluate,
         receivedAt: new Date().toISOString(),
       }, { status: 200 });
     } catch (err: any) {
