@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { waitUntil } from '@vercel/functions';
 import { savePcgWebhookPayload } from '@/lib/pcg/db';
 import { ingestDoubleTickPayload, closeInactivePcgConversations } from '@/lib/pcg/doubletick';
+import { isDoubleTickCallPayload, upsertDoubleTickCallRecording } from '@/lib/pcg/doubletick-calls';
 import { logFailure } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
@@ -96,12 +97,76 @@ export async function POST(req: NextRequest) {
   let eventId: string | null = null;
 
   const target = Array.isArray(body) ? (body[0] || {}) : body;
+  const headers = sanitizeHeaders(req);
+
+  // 0. Route DoubleTick Call Events (PSTN & WhatsApp Voice) to `pcg_call_recordings`
+  if (isDoubleTickCallPayload(target)) {
+    const callId = target.callId ? String(target.callId).trim() : null;
+    const callChatId = target.chatId ? String(target.chatId).trim() : callId;
+    const eventType = String(target.event || 'CALL_EVENT').toUpperCase();
+    const channelName = String(target.channel || 'call').toLowerCase();
+
+    try {
+      await savePcgWebhookPayload({
+        source: 'doubletick',
+        channel: channelName,
+        eventType,
+        eventId: callId,
+        chatId: callChatId,
+        payload: body,
+        headers,
+      });
+    } catch (err: any) {
+      console.error('[doubletick-webhook] Failed to store raw call payload:', err?.message || err);
+      await logFailure({
+        source: 'webhook:doubletick',
+        domain: 'pcg',
+        category: 'webhook_save',
+        severity: 'critical',
+        entityType: 'call',
+        entityId: callId || undefined,
+        errorCode: 'WEBHOOK_SAVE_FAILED',
+        errorMessage: `Failed to store DoubleTick call payload: ${err?.message || err}`,
+        suggestedAction: 'Check Postgres connectivity and pcg_webhook_payloads table.',
+        notifySlack: true,
+      });
+      return NextResponse.json({ error: 'Failed to store payload' }, { status: 500 });
+    }
+
+    try {
+      const saved = await upsertDoubleTickCallRecording(target);
+      return NextResponse.json({
+        success: true,
+        type: 'call',
+        source: 'doubletick',
+        event: saved.event,
+        callId: saved.callId,
+        hasRecording: saved.hasRecording,
+        receivedAt: new Date().toISOString(),
+      }, { status: 200 });
+    } catch (err: any) {
+      console.error('[doubletick-webhook] Failed to upsert DoubleTick call recording:', err?.message || err);
+      await logFailure({
+        source: 'webhook:doubletick',
+        domain: 'pcg',
+        category: 'db_error',
+        severity: 'error',
+        entityType: 'call',
+        entityId: callId || undefined,
+        errorCode: 'DOUBLETICK_CALL_UPSERT_FAILED',
+        errorMessage: `Failed to upsert DoubleTick call recording: ${err?.message || err}`,
+        suggestedAction: 'Inspect DoubleTick call payload and pcg_call_recordings schema.',
+        notifySlack: true,
+      });
+      return NextResponse.json({ error: 'Failed to save DoubleTick call recording' }, { status: 500 });
+    }
+  }
+
   chatId = target['Chat ID'] || target['chatId'] || target['chat_id'] || target.dtCustomerId || target.customerId || target.to || target.from || null;
   eventId = target['Message ID'] || target['messageId'] || target['message_id'] || target.dtMessageId || target.id || null;
 
   const safeChatId = chatId ? String(chatId).trim() : null;
   const safeEventId = eventId ? String(eventId).trim() : null;
-  const headers = sanitizeHeaders(req);
 
   // 1. Instantly store raw payload into pcg_webhook_payloads (data safety)
   try {

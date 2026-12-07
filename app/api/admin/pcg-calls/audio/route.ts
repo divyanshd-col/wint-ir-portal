@@ -72,8 +72,10 @@ export async function GET(req: NextRequest) {
     else if (lowerKeyOrUrl.includes('.m4a')) contentType = 'audio/mp4';
     else if (lowerKeyOrUrl.includes('.ogg')) contentType = 'audio/ogg';
 
-    // 3. Attempt S3 SDK fetch if credentials are configured
-    const s3 = getS3Client();
+    const isDoubleTickUrl = s3Url.includes('data-storage.doubletick.io');
+
+    // 3. Attempt S3 SDK fetch if credentials are configured (skip for DoubleTick URLs)
+    const s3 = !isDoubleTickUrl ? getS3Client() : null;
     if (s3 && bucket && key) {
       try {
         const rangeHeader = req.headers.get('range');
@@ -107,9 +109,16 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 4. Fallback: Direct HTTP fetch (works for public S3 URLs, pre-signed URLs, or third-party audio CDNs)
+    // 4. Fallback: Direct HTTP fetch (works for DoubleTick protected URLs, public S3 URLs, pre-signed URLs, or CDNs)
     try {
-      const directResponse = await fetch(s3Url);
+      const fetchHeaders: Record<string, string> = {};
+      const rangeHeader = req.headers.get('range');
+      if (rangeHeader) fetchHeaders['Range'] = rangeHeader;
+      if (isDoubleTickUrl) {
+        const dtKey = (process.env.DOUBLETICK_API_KEY || '').trim();
+        if (dtKey) fetchHeaders['Authorization'] = dtKey;
+      }
+      const directResponse = await fetch(s3Url, { headers: fetchHeaders });
       if (directResponse.ok && directResponse.body) {
         const headers = new Headers();
         headers.set('Content-Type', directResponse.headers.get('content-type') || contentType);
@@ -117,9 +126,11 @@ export async function GET(req: NextRequest) {
         headers.set('Cache-Control', 'private, max-age=3600');
         const len = directResponse.headers.get('content-length');
         if (len) headers.set('Content-Length', len);
+        const contentRange = directResponse.headers.get('content-range');
+        if (contentRange) headers.set('Content-Range', contentRange);
 
         return new NextResponse(directResponse.body, {
-          status: 200,
+          status: directResponse.status === 206 ? 206 : 200,
           headers,
         });
       }
