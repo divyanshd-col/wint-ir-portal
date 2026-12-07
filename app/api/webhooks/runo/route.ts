@@ -281,13 +281,14 @@ export async function POST(req: NextRequest) {
       // Audio Recording URL Payload (can also include duration, calledBy, etc.)
       await query(`
         INSERT INTO pcg_call_recordings (
-          call_id, recording_url, call_category, raw_payload,
+          call_id, source, recording_url, call_category, raw_payload,
           caller_id, called_by, agent_name, customer_id, phone_number,
           user_phone, process_id, call_type, tag, duration_seconds,
           start_time, created_at_time, call_nature, exclusion_reason, category_source
         )
-        VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        VALUES ($1, 'runo', $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
         ON CONFLICT (call_id) DO UPDATE SET
+          source           = 'runo',
           recording_url    = EXCLUDED.recording_url,
           call_category    = CASE WHEN EXCLUDED.category_source = 'internal_number_rule' THEN 'internal_personal' ELSE COALESCE(EXCLUDED.call_category, pcg_call_recordings.call_category) END,
           caller_id        = COALESCE(EXCLUDED.caller_id, pcg_call_recordings.caller_id),
@@ -334,12 +335,13 @@ export async function POST(req: NextRequest) {
       // Call Event Payload (Outgoing Answered, Unanswered, Incoming Missed, etc.)
       await query(`
         INSERT INTO pcg_call_recordings (
-          call_id, caller_id, called_by, agent_name, customer_id,
+          call_id, source, caller_id, called_by, agent_name, customer_id,
           phone_number, user_phone, process_id, call_type, tag,
           duration_seconds, start_time, created_at_time, call_category, raw_payload,
           call_nature, exclusion_reason, category_source
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18)
+        ) VALUES ($1, 'runo', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::jsonb, $16, $17, $18)
         ON CONFLICT (call_id) DO UPDATE SET
+          source           = 'runo',
           caller_id        = COALESCE(EXCLUDED.caller_id, pcg_call_recordings.caller_id),
           called_by        = COALESCE(EXCLUDED.called_by, pcg_call_recordings.called_by),
           agent_name       = COALESCE(EXCLUDED.agent_name, pcg_call_recordings.agent_name),
