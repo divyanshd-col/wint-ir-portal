@@ -223,8 +223,13 @@ async function fetchAudioBuffer(recordingUrl: string): Promise<Buffer> {
     }
   }
 
-  // 2. Direct fetch fallback
-  const audioRes = await fetch(recordingUrl);
+  // 2. Direct fetch fallback (with DoubleTick auth header when applicable)
+  const fetchHeaders: Record<string, string> = {};
+  if (recordingUrl.includes('data-storage.doubletick.io')) {
+    const dtKey = (process.env.DOUBLETICK_API_KEY || '').trim();
+    if (dtKey) fetchHeaders['Authorization'] = dtKey;
+  }
+  const audioRes = await fetch(recordingUrl, { headers: fetchHeaders });
   if (!audioRes.ok) {
     throw new Error(`Failed to download audio from ${recordingUrl}: HTTP ${audioRes.status}`);
   }
