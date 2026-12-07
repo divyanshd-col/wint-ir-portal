@@ -903,7 +903,11 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                                 </thead>
                                 <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
                                   {pageItems.map((ev, idx) => {
-                                    const evId = String(ev.chatId || ev.id || (startIdx + idx));
+                                    const evId = String(
+                                      ch === 'call'
+                                        ? (ev.id || ev.chatId || (startIdx + idx))
+                                        : (ev.chatId || ev.id || (startIdx + idx))
+                                    );
                                     const displayPrefix = ch === 'call' ? 'Call #' : ch === 'email' ? 'Ticket #' : 'Chat #';
                                     return (
                                       <tr
