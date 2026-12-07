@@ -45,7 +45,7 @@ function SourceCard({ p, live }: { p: PlatformView; live: number }) {
         <span className={`w-2 h-2 rounded-full ${DOT[tone]}`} />{p.label}
         {issues.length > 0 && <span className="ml-auto text-[var(--color-text-warning)] cursor-help" title={issues.join('\n')}>⚠</span>}
       </div>
-      <div className="mt-0.5 text-lg font-semibold tabular-nums">{live}<span className={`text-xs font-normal ${C.muted}`}> / {p.count}</span></div>
+      <div className="mt-0.5 text-lg font-semibold tabular-nums">{live}<span className={`text-xs font-normal ${C.muted}`}> live · {p.count} listed</span></div>
       <Muted>{fmtIst(p.lastSuccessAt)}</Muted>
     </div>
   );
