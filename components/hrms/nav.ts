@@ -32,9 +32,9 @@ export const SCREENS: Screen[] = [
   { key: 'people',        label: 'People management',        icon: 'userplus', group: 'Admin', href: '/leave/people',          access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
   { key: 'adjustments',   label: 'Adjustments and cash-outs', icon: 'scale',   group: 'Admin', href: '/leave/adjustments',     access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
   { key: 'payroll',       label: 'Payroll report',           icon: 'payroll',  group: 'Admin', href: '/leave/payroll',         access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
-  { key: 'credit-status', label: 'Credit status',            icon: 'refresh',  group: 'Admin', href: '/leave/credit-status',   access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
+  { key: 'credit-status', label: 'Credit status',            icon: 'refresh',  group: 'Admin', href: '/leave/credit-status',   access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'audit-log',     label: 'Audit log',                icon: 'shield',   group: 'Admin', href: '/leave/audit-log',       access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
-  { key: 'controls',      label: 'Controls',                 icon: 'sliders',  group: 'Admin', href: '/leave/controls',        access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
+  { key: 'controls',      label: 'Controls',                 icon: 'sliders',  group: 'Admin', href: '/leave/controls',        access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'permissions',   label: 'Permissions',              icon: 'lock',     group: 'Admin', href: '/leave/permissions',     access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
 ];
 

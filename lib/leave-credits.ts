@@ -15,6 +15,7 @@ const ELIGIBLE = `u.status = 'active' AND u.platform_domain <> 'pcg' AND u.role 
 const WAITING_OR_LIVE = [...LIVE_STATUSES, 'In process', 'Pending for approval'];
 const HELD_STATUSES = ['In process', 'Pending for approval', 'Auto-rejected'];
 const floorQuarter = (n: number) => Math.floor(n * 4 + 1e-9) / 4;
+const days = (n: number) => `${fmtQ(n)} ${Math.abs(n) === 1 ? 'day' : 'days'}`;
 
 // ── pure rules (unit-tested) ────────────────────────────────────────────────────────────────────────────────────────────
 /** The monthly credit: the yearly count divided by 12, in quarter days. */
@@ -215,9 +216,9 @@ export async function convertLop(userIds: number[] | null, t: Trigger): Promise<
         await tx.query(`INSERT INTO leave_days (leave_id, day, kind, half, state, charge) VALUES ($1,$2::date,'leave',$3,$4,$5) ON CONFLICT (leave_id, day, kind) DO UPDATE SET charge = leave_days.charge + EXCLUDED.charge`,
           [p.leave_id, p.day, line.half, line.state, p.amount]);
         if (p.live) await tx.query(`INSERT INTO leave_ledger (user_id, entry_type, amount, leave_id, description) VALUES ($1,'LOP converted to leave',$2,$3,$4)`,
-          [c.user_id, -p.amount, p.leave_id, `${fmtQ(p.amount)} day of LOP on ${fmtDayLong(p.day)} turned into leave, earliest date first`]);
+          [c.user_id, -p.amount, p.leave_id, `${days(p.amount)} of LOP on ${fmtDayLong(p.day)} turned into leave, earliest date first`]);
         await tx.query(`INSERT INTO leave_events (leave_id, actor_user_id, event, text) VALUES ($1, NULL, 'lop_converted', $2)`,
-          [p.leave_id, `${fmtQ(p.amount)} day of LOP on ${fmtDayLong(p.day)} turned into leave: new balance arrived.`]);
+          [p.leave_id, `${days(p.amount)} of LOP on ${fmtDayLong(p.day)} turned into leave: new balance arrived.`]);
         touched.add(p.leave_id); sum.days = quarter(sum.days + p.amount);
       }
       sum.people++;
@@ -234,8 +235,8 @@ export async function convertLop(userIds: number[] | null, t: Trigger): Promise<
     });
   }
   if (cands.length || t.by !== 'cron') {
-    await withTransaction(async tx => record(tx, { kind: 'conversion', period: toIstDate(new Date()), due: cands.length, done: sum.people, amount: null, status: 'ok',
-      note: sum.days > 0 ? `${fmtQ(sum.days)} days of LOP turned into leave for ${sum.people} ${sum.people === 1 ? 'person' : 'people'}, earliest date first.` : 'No LOP could be turned into leave: no balance to convert with.', missing: [] }, t, { people: sum.people, days: sum.days, rechecked: sum.requestsRechecked }));
+    await withTransaction(async tx => record(tx, { kind: 'conversion', period: toIstDate(new Date()), due: cands.length, done: cands.length, amount: null, status: 'ok',
+      note: sum.days > 0 ? `${days(sum.days)} of LOP turned into leave for ${sum.people} ${sum.people === 1 ? 'person' : 'people'}, earliest date first.` : 'No LOP could be turned into leave: no balance to convert with.', missing: [] }, t, { people: sum.people, days: sum.days, rechecked: sum.requestsRechecked }));
   }
   return sum;
 }
@@ -316,7 +317,7 @@ export interface CreditStatus {
   check: (RunOutcome & { run_at: string }) | null;
   runs: { monthly: (RunOutcome & { run_at: string }) | null; conversion: (RunOutcome & { run_at: string }) | null; holiday: (RunOutcome & { run_at: string; holidayName: string | null }) | null };
   holiday: { day: string; name: string } | null;
-  people: { userId: number; name: string; role: string; tlName: string | null; monthly: { state: 'credited' | 'missing'; amount: number | null }; holiday: { state: 'credited' | 'week-off' | 'leave' | 'missing' | 'none'; amount: number | null } | null }[];
+  people: { userId: number; name: string; role: string; tlName: string | null; monthly: { state: 'credited' | 'missing'; amount: number | null; at: string | null }; holiday: { state: 'credited' | 'week-off' | 'leave' | 'missing' | 'none'; amount: number | null } | null }[];
 }
 
 export async function creditStatus(db: Db): Promise<CreditStatus> {
@@ -329,10 +330,11 @@ export async function creditStatus(db: Db): Promise<CreditStatus> {
   const [monthly, conversion, holiday, check] = await Promise.all([latest('monthly'), latest('conversion'), latest('holiday'), latest('check')]);
   const period = monthly?.period ?? today.slice(0, 7);
   const hol = holiday ? (await db.query<{ day: string; name: string }>(`SELECT to_char(day,'YYYY-MM-DD') AS day, name FROM holidays WHERE day = $1::date`, [holiday.period]))[0] ?? null : null;
-  const people = await db.query<{ user_id: number; name: string; role: string; tl_name: string | null; m_amount: string | null; h_amount: string | null }>(
+  const people = await db.query<{ user_id: number; name: string; role: string; tl_name: string | null; m_amount: string | null; m_at: string | null; h_amount: string | null }>(
     `SELECT u.user_id, u.name, u.role,
             (SELECT t.name FROM reporting_lines l JOIN users t ON t.user_id = l.tl_user_id WHERE l.user_id = u.user_id ORDER BY l.effective_from DESC LIMIT 1) AS tl_name,
             (SELECT SUM(amount) FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $1) AS m_amount,
+            (SELECT MIN(entry_at) FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $1) AS m_at,
             (SELECT SUM(amount) FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $2) AS h_amount
        FROM users u WHERE ${ELIGIBLE} AND u.created_at::date <= $3::date ORDER BY u.name`, [`monthly:${period}`, hol ? `holiday:${hol.day}` : 'none', `${period}-01`]);
   const due = hol ? new Map((await holidayDue(db, hol.day)).map(r => [r.user_id, r])) : new Map<number, HolidayRow>();
@@ -344,7 +346,7 @@ export async function creditStatus(db: Db): Promise<CreditStatus> {
       const d = due.get(p.user_id);
       return {
         userId: p.user_id, name: p.name, role: p.role, tlName: p.tl_name,
-        monthly: p.m_amount === null ? { state: 'missing' as const, amount: null } : { state: 'credited' as const, amount: Number(p.m_amount) },
+        monthly: p.m_amount === null ? { state: 'missing' as const, amount: null, at: null } : { state: 'credited' as const, amount: Number(p.m_amount), at: p.m_at },
         holiday: !hol ? null : p.h_amount !== null ? { state: 'credited' as const, amount: Number(p.h_amount) } : d?.state === 'credit' ? { state: 'missing' as const, amount: null } : d?.state === 'week-off' ? { state: 'week-off' as const, amount: null } : d?.state === 'leave' ? { state: 'leave' as const, amount: null } : { state: 'none' as const, amount: null },
       };
     }),

@@ -60,7 +60,6 @@ const DEFAULT_PERSONA_SKILLS: Record<string, string[]> = {
 
 let cachedPersonaSkills: Record<string, string[]> = { ...DEFAULT_PERSONA_SKILLS };
 let cachedPersonaSkillsTime = 0;
-let isFetchingPersonaSkills = false;
 
 const userSkillsCache = new Map<number, { skills: { skill_id: string; granted: boolean }[]; time: number }>();
 
@@ -120,17 +119,19 @@ export async function refreshPersonaSkills(): Promise<void> {
   cachedPersonaSkillsTime = Date.now();
 }
 
+let refreshing: Promise<void> | null = null;
+/** One database read at a time, whoever asks. */
+const refreshOnce = (): Promise<void> => (refreshing ??= refreshPersonaSkills().finally(() => { refreshing = null; }));
+
 export async function getPersonaSkillsMap(): Promise<Record<string, string[]>> {
-  const now = Date.now();
-  if (now - cachedPersonaSkillsTime < CACHE_TTL_MS) {
+  if (cachedPersonaSkillsTime === 0) {
+    // Nothing from the database yet (a cold server, or a switch was just changed): wait for it once. Answering from the built-in
+    // defaults here would wrongly open or close pages for whoever makes the first request.
+    try { await refreshOnce(); } catch (err) { console.warn('[skills] Could not read the skills, using the built-in defaults:', (err as Error)?.message); }
     return cachedPersonaSkills;
   }
-  if (!isFetchingPersonaSkills) {
-    isFetchingPersonaSkills = true;
-    refreshPersonaSkills()
-      .catch((err) => { console.warn('[skills] Background fetch failed:', (err as Error)?.message); })
-      .finally(() => { isFetchingPersonaSkills = false; });
-  }
+  if (Date.now() - cachedPersonaSkillsTime < CACHE_TTL_MS) return cachedPersonaSkills;
+  void refreshOnce().catch(err => { console.warn('[skills] Background fetch failed:', (err as Error)?.message); }); // stale while refreshing: nobody waits
   return cachedPersonaSkills;
 }
 

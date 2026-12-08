@@ -131,3 +131,27 @@ test('leave permissions: off for agents and QA by default, TLs approve, admins b
   assert.match(mig, /\('tl', 'leave:approve:access', 'system'\)/);
   assert.ok(!/\('(agent|quality)', 'leave:/.test(mig));
 });
+
+// ── approval routing (Controls > Approval routing) ──────────────────────────────────────────────────────────────────────
+import { parseRouting } from '../lib/leave-rules';
+test('routing setting: anything but a clear choice is the default', () => {
+  assert.deepEqual(parseRouting(undefined), { routingBefore: 'tl', routingAfter: 'admin' });
+  assert.deepEqual(parseRouting('not json'), { routingBefore: 'tl', routingAfter: 'admin' });
+  assert.deepEqual(parseRouting('{"agent":{"before":"manager","after":"x"}}'), { routingBefore: 'tl', routingAfter: 'admin' });
+  assert.deepEqual(parseRouting('{"agent":{"before":"admin","after":"tl"}}'), { routingBefore: 'admin', routingAfter: 'tl' });
+});
+test('routing: agents can go to an admin before the date, or to the TL after it', () => {
+  const rules = { negativeLimit: -2, threshold1: 2, threshold2: 6, maxLength: 15, b1Len: 2, b1Days: 3, b2Len: 5, b2Days: 7, b3Days: 14 };
+  const base = { startDate: '2027-03-10', appliedDate: '2027-02-01', stretch: 3, rules, applicantHasTl: true, fullHalves: [], leave: 3, lop: 0 };
+  assert.equal((decide(base) as { level: string }).level, 'tl');
+  assert.equal((decide({ ...base, rules: { ...rules, routingBefore: 'admin' } }) as { level: string }).level, 'admin');
+  assert.equal((decide({ ...base, rules: { ...rules, routingBefore: 'admin' }, stretch: 1, leave: 0, lop: 1 }) as { level: string }).level, 'admin', 'LOP only goes to an admin too');
+  assert.equal((decide({ ...base, rules: { ...rules, routingBefore: 'admin' }, stretch: 1 }) as { outcome: string }).outcome, 'auto_approve', 'what the system approves is not routed');
+  const w = { applicantUserId: 1, withLevel: 'tl' as const, sentToTl: false, fullDay: false, stretch: 3, startDate: '2027-03-10', today: '2027-03-10', lop: 0 };
+  const tl = { userId: 2, role: 'tl', isTlOfApplicant: true };
+  assert.equal(actionsFor(tl, { ...w, startDate: '2027-03-20' }, rules, true).approve, true);
+  assert.equal(actionsFor(tl, { ...w, startDate: '2027-03-20' }, { ...rules, routingBefore: 'admin' }, true).approve, false);
+  assert.equal(actionsFor(tl, w, rules, true).approve, false, 'from the leave date only an admin decides');
+  assert.equal(actionsFor(tl, w, { ...rules, routingAfter: 'tl' }, true).approve, true, 'unless routing lets the TL decide after the date');
+  assert.equal(actionsFor(tl, { ...w, fullDay: true }, { ...rules, routingAfter: 'tl' }, true).approve, false, 'a full day still needs an admin');
+});

@@ -24,3 +24,8 @@ export function payrollOf(day: string): { key: string; label: string } {
 }
 /** '25 Oct – 24 Nov' for the payroll month key '2026-11'. */
 export const payrollSpan = (key: string) => { const mi = Number(key.slice(5, 7)) - 1; return `25 ${MON[(mi + 11) % 12]} – 24 ${MON[mi]}`; };
+
+/** A date plus some days, on YYYY-MM-DD strings. */
+export const addDaysIso = (iso: string, n: number) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+/** 'Tue, 8 Dec' from a YYYY-MM-DD string. */
+export const sdtIso = (iso: string) => sdt(iso);
