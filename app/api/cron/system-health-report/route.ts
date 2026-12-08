@@ -132,12 +132,13 @@ export async function GET(req: NextRequest) {
       `),
 
       // PCG Calls
-      safeCount(`SELECT COUNT(*) AS cnt FROM pcg_call_recordings WHERE (COALESCE(start_time, created_at) AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
+      safeCount(`SELECT COUNT(*) AS cnt FROM pcg_call_recordings WHERE COALESCE(category_source, '') != 'historical_import' AND (COALESCE(start_time, created_at) AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
       safeCount(`SELECT COUNT(*) AS cnt FROM pcg_call_evaluations WHERE (scored_at AT TIME ZONE 'Asia/Kolkata')::date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date`),
       safeCount(`
         SELECT COUNT(*) AS cnt FROM pcg_call_recordings r
         LEFT JOIN pcg_call_evaluations e ON r.call_id = e.call_id
         WHERE e.call_id IS NULL
+          AND COALESCE(r.category_source, '') != 'historical_import'
           AND r.duration_seconds >= 15
           AND r.recording_url IS NOT NULL
           AND COALESCE(r.start_time, r.created_at) < NOW() - INTERVAL '4 hours'

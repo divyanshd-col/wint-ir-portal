@@ -347,6 +347,7 @@ export async function generatePcgScorecard(input: PcgScorecardInput): Promise<Ge
     FROM pcg_call_recordings r
     LEFT JOIN pcg_call_evaluations e ON (e.call_id = r.call_id OR e.call_id = r.id::text)
     WHERE r.start_time >= $1 AND r.start_time < $2
+      AND COALESCE(r.category_source, '') != 'historical_import'
     ORDER BY r.start_time ASC`,
     [startTimeIso, endTimeIso]
   );
@@ -619,6 +620,7 @@ export async function generatePcgUnifiedScorecard(input: PcgScorecardInput): Pro
     FROM pcg_call_recordings r
     LEFT JOIN pcg_call_evaluations e ON (e.call_id = r.call_id OR e.call_id = r.id::text)
     WHERE r.start_time >= $1 AND r.start_time < $2
+      AND COALESCE(r.category_source, '') != 'historical_import'
     ORDER BY r.start_time ASC`,
     [startTimeIso, endTimeIso]
   );

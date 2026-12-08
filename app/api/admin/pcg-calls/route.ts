@@ -480,13 +480,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
         e.sop_triggers
       FROM pcg_call_recordings r
       FULL OUTER JOIN pcg_call_evaluations e ON r.call_id = e.call_id
-      WHERE r.call_id = $1 
+      WHERE COALESCE(r.category_source, '') != 'historical_import'
+        AND (r.call_id = $1 
          OR r.call_id = $2
          OR r.call_id = $3
          OR r.call_id LIKE $4
          OR e.call_id = $1
          OR e.call_id LIKE $4
-         OR r.id::text = $1
+         OR r.id::text = $1)
       LIMIT 1
     `;
     const rows = await query<any>(singleSql, [cleanId, `call-${cleanId}`, `runo-${cleanId}`, `%${cleanId}%`]);
@@ -728,7 +729,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const endDateIso = endDate.toISOString();
 
   // 1. Scope / Date Range conditions for overall summary & KPI cards (independent of table filters & pagination)
-  const scopeWhereClauses: string[] = ['r.start_time >= $1 AND r.start_time <= $2'];
+  const scopeWhereClauses: string[] = [
+    'r.start_time >= $1 AND r.start_time <= $2',
+    "COALESCE(r.category_source, '') != 'historical_import'",
+  ];
   const scopeQueryParams: any[] = [startDateIso, endDateIso];
 
   if (callerRoleParam === 'tl' || myCallsParam) {
@@ -1074,6 +1078,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
         COUNT(*)::int AS count
       FROM pcg_call_recordings r
       WHERE r.start_time >= $1 AND r.start_time <= $2
+        AND COALESCE(r.category_source, '') != 'historical_import'
       GROUP BY 1
       ORDER BY count DESC
     `;
@@ -1153,6 +1158,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       FROM pcg_call_recordings r
       LEFT JOIN pcg_call_evaluations e ON r.call_id = e.call_id
       WHERE r.start_time >= $1 AND r.start_time <= $3
+        AND COALESCE(r.category_source, '') != 'historical_import'
       GROUP BY 1
       HAVING COUNT(CASE WHEN r.start_time >= $2 AND r.start_time <= $3 THEN 1 END) > 0
       ORDER BY total_calls DESC
@@ -1178,6 +1184,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       FROM pcg_call_recordings r
       LEFT JOIN pcg_call_evaluations e ON r.call_id = e.call_id
       WHERE r.start_time >= $1 AND r.start_time <= $2
+        AND COALESCE(r.category_source, '') != 'historical_import'
     `;
 
     // Query parameter performance per RM and department (skipping NA parameters; supports both array and object JSONB)
@@ -1199,6 +1206,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
         )
       ) AS sub
       WHERE r.start_time >= $1 AND r.start_time <= $2
+        AND COALESCE(r.category_source, '') != 'historical_import'
         AND p->>'id' IS NOT NULL
         AND ${isValidClientCallSql}
       GROUP BY 1, 2

@@ -167,7 +167,8 @@ export async function GET(req: NextRequest) {
             e.iqs_score, e.human_override_score, e.compliance_tripwire, e.compliance_reason, e.parameters
            FROM pcg_call_recordings r
            LEFT JOIN pcg_call_evaluations e ON (e.call_id = r.call_id OR e.call_id = r.id::text)
-           WHERE r.start_time >= $1 AND r.start_time <= $2`,
+           WHERE r.start_time >= $1 AND r.start_time <= $2
+             AND COALESCE(r.category_source, '') != 'historical_import'`,
           [rangeStartIso, rangeEndIso]
         ).catch(() => []),
         query<any>(
@@ -331,6 +332,7 @@ export async function GET(req: NextRequest) {
        FROM pcg_call_recordings r
        LEFT JOIN pcg_call_evaluations e ON (e.call_id = r.call_id OR e.call_id = r.id::text)
        WHERE r.start_time >= $1 AND r.start_time < $2
+         AND COALESCE(r.category_source, '') != 'historical_import'
          AND COALESCE(NULLIF(e.rm_name, 'Unknown'), r.called_by, r.agent_name) IS NOT NULL
        GROUP BY 1`,
       [`${activeWeekStart}T00:00:00.000Z`, `${nextMonday}T00:00:00.000Z`]
