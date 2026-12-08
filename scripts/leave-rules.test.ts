@@ -155,3 +155,17 @@ test('routing: agents can go to an admin before the date, or to the TL after it'
   assert.equal(actionsFor(tl, w, { ...rules, routingAfter: 'tl' }, true).approve, true, 'unless routing lets the TL decide after the date');
   assert.equal(actionsFor(tl, { ...w, fullDay: true }, { ...rules, routingAfter: 'tl' }, true).approve, false, 'a full day still needs an admin');
 });
+
+// ── applying on someone's behalf ───────────────────────────────────────────────────────────────────────────────
+test('applied on behalf: only an admin can decide it, never the TL who applied, the person’s own TL or the person', () => {
+  const rules = { negativeLimit: -2, threshold1: 2, threshold2: 6, maxLength: 15, b1Len: 2, b1Days: 3, b2Len: 5, b2Days: 7, b3Days: 14 };
+  const w = { applicantUserId: 1, appliedByUserId: 2, withLevel: 'admin' as const, sentToTl: false, fullDay: false, stretch: 1, startDate: '2027-03-20', today: '2027-03-10', lop: 0 };
+  const none = { approve: false, reject: false, forward: false };
+  assert.deepEqual(actionsFor({ userId: 2, role: 'tl', isTlOfApplicant: true }, w, rules, true), none, 'the TL who applied');
+  assert.deepEqual(actionsFor({ userId: 3, role: 'tl', isTlOfApplicant: true }, w, rules, true), none, 'another TL of the person');
+  assert.deepEqual(actionsFor({ userId: 1, role: 'agent', isTlOfApplicant: false }, w, rules, true), none, 'the person');
+  assert.equal(actionsFor({ userId: 9, role: 'admin', isTlOfApplicant: false }, w, rules, true).approve, true, 'an admin');
+  assert.deepEqual(actionsFor({ userId: 2, role: 'admin', isTlOfApplicant: false }, w, rules, true), none, 'an admin who applied does not decide their own application');
+  // the same request not applied on behalf is the TL's to decide
+  assert.equal(actionsFor({ userId: 3, role: 'tl', isTlOfApplicant: true }, { ...w, appliedByUserId: null, withLevel: 'tl' }, rules, true).approve, true);
+});

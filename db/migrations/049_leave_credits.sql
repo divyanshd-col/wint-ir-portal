@@ -29,3 +29,6 @@ ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT;
 
 -- The reason typed for an adjustment, cash-out or FnF payout, kept apart from the description so Recent can show it in its own column.
 ALTER TABLE leave_ledger ADD COLUMN IF NOT EXISTS reason TEXT;
+
+-- Apply on behalf: who applied for the person when it was a TL or an admin and not the person themselves.
+ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS applied_by_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL;

@@ -120,8 +120,8 @@ export async function approvalsList(db: Db, viewer: Viewer, tab: 'waiting' | 'do
   if (tab === 'waiting') {
     const rows = await db.query<{ leave_id: string }>(
       `SELECT r.leave_id FROM leave_requests r WHERE r.status = 'Pending for approval' AND r.user_id <> $1
-         AND ($2 = 'admin' OR EXISTS (SELECT 1 FROM reporting_lines l WHERE l.user_id = r.user_id AND l.tl_user_id = $1 AND l.effective_from <= CURRENT_DATE
-                AND l.effective_from = (SELECT MAX(effective_from) FROM reporting_lines x WHERE x.user_id = r.user_id AND x.effective_from <= CURRENT_DATE)))
+         AND ($2 = 'admin' OR (r.applied_by_user_id IS NULL AND EXISTS (SELECT 1 FROM reporting_lines l WHERE l.user_id = r.user_id AND l.tl_user_id = $1 AND l.effective_from <= CURRENT_DATE
+                AND l.effective_from = (SELECT MAX(effective_from) FROM reporting_lines x WHERE x.user_id = r.user_id AND x.effective_from <= CURRENT_DATE))))
         ORDER BY r.with_since, r.leave_id`, [viewer.userId, viewer.role]);
     ids = rows.map(r => r.leave_id);
   } else {

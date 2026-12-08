@@ -153,16 +153,18 @@ export function decide(i: DecideInput): Decision {
 }
 
 export interface Approver { userId: number; role: string; isTlOfApplicant: boolean }
-export interface WaitingRequest { applicantUserId: number; withLevel: Level; sentToTl: boolean; fullDay: boolean; stretch: number; startDate: string; today: string; lop: number }
+export interface WaitingRequest { applicantUserId: number; appliedByUserId?: number | null; withLevel: Level; sentToTl: boolean; fullDay: boolean; stretch: number; startDate: string; today: string; lop: number }
 export interface Actions { approve: boolean; reject: boolean; forward: boolean; approveBlockedWhy?: string; needsOverLimitOk?: boolean }
 
 /**
- * What an approver may do with a waiting request. Nobody acts on their own request. An admin can do anything first. A TL can
+ * What an approver may do with a waiting request. Nobody acts on their own request, and nobody who applied for the person. An admin can do anything first. A TL can
  * reject or forward their team's requests, and approve only what the rules leave at the TL level: not a full day, not a
  * request the system rejected and the person sent up, not one that has grown past the TL's level or starts today.
  */
 export function actionsFor(who: Approver, w: WaitingRequest, rules: Rules, applicantHasTl: boolean): Actions {
   if (who.userId === w.applicantUserId) return { approve: false, reject: false, forward: false };
+  // applied on someone's behalf by a TL: it goes to an admin, never back to a TL (not the one who applied, not the person's own TL)
+  if (w.appliedByUserId != null && (who.userId === w.appliedByUserId || who.role !== 'admin')) return { approve: false, reject: false, forward: false };
   if (who.role === 'admin') return { approve: true, reject: true, forward: false, needsOverLimitOk: w.fullDay };
   if (who.role !== 'tl' || !who.isTlOfApplicant) return { approve: false, reject: false, forward: false };
   const level = applicantHasTl && rules.routingBefore === 'admin' ? 'admin' : levelForStretch(w.stretch, rules, applicantHasTl);
