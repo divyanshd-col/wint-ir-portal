@@ -139,7 +139,8 @@ export async function approvalsList(db: Db, viewer: Viewer, tab: 'waiting' | 'do
     const lines = await db.query<{ kind: string; charge: string }>(`SELECT kind, charge FROM leave_days WHERE leave_id = $1 AND state <> 'cancelled'`, [id]);
     const leave = quarter(lines.filter(l => l.kind === 'leave').reduce((a, l) => a + Number(l.charge), 0));
     const lop = quarter(lines.filter(l => l.kind === 'lop').reduce((a, l) => a + Number(l.charge), 0));
-    const item: Record<string, unknown> = { request: r, person: { name: person.name, role: person.role }, tlName: tl?.name ?? null, leave, lop };
+    const appliedBy = r.applied_by_user_id ? (await loadPerson(db, r.applied_by_user_id)).name : null;
+    const item: Record<string, unknown> = { request: r, person: { name: person.name, role: person.role }, tlName: tl?.name ?? null, appliedBy, leave, lop };
     if (tab === 'waiting' && rules) {
       const c = await approverContext(db, r, viewer);
       const why = await db.query<{ text: string }>(`SELECT text FROM leave_events WHERE leave_id = $1 AND event IN ('sent','forwarded','moved_up') ORDER BY at DESC, id DESC LIMIT 1`, [id]);
