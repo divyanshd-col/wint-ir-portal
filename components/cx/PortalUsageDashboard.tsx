@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import UISelect from '@/components/quality/UISelect';
 
 interface Row { name: string; role: string; tl: string | null; logins: number; daysActive: number; lastLogin: string | null }
 interface Payload { scope: 'all' | 'irs' | 'team'; days: number; rows: Row[] }
@@ -72,7 +73,8 @@ export default function PortalUsageDashboard() {
     URL.revokeObjectURL(a.href);
   }
 
-  const select = 'rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700';
+  // Same control look as the Email Evaluation filter bar.
+  const control: CSSProperties = { height: 32, fontSize: 13 };
   const cols = showTl ? 6 : 5;
 
   return (
@@ -85,10 +87,10 @@ export default function PortalUsageDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Period" className={select} value={days} onChange={e => setDays(Number(e.target.value))}>
-            <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
-          </select>
-          <button onClick={downloadCsv} disabled={!rows.length} className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-40">
+          <UISelect aria-label="Period" value={String(days)} onChange={e => setDays(Number(e.target.value))} style={{ ...control, minWidth: 140 }}>
+            <option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="90">Last 90 days</option>
+          </UISelect>
+          <button onClick={downloadCsv} disabled={!rows.length} className="ui-select-btn disabled:opacity-40" style={{ ...control, cursor: rows.length ? 'pointer' : 'default' }}>
             Download CSV
           </button>
         </div>
@@ -99,30 +101,41 @@ export default function PortalUsageDashboard() {
       {data && (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="search" aria-label="Search by name" placeholder="Search by name"
-              value={search} onChange={e => setSearch(e.target.value)}
-              className={`${select} w-56 placeholder:text-gray-400`}
-            />
+            <div style={{ position: 'relative', width: 220 }}>
+              <input
+                type="text" aria-label="Search by name" placeholder="Search by name…"
+                value={search} onChange={e => setSearch(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Escape' && search) { e.stopPropagation(); setSearch(''); } }}
+                style={{
+                  width: '100%', height: 32, padding: '0 10px 0 30px', boxSizing: 'border-box', outline: 'none',
+                  border: `1px solid ${search ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`, borderRadius: 8,
+                  background: 'var(--qa-fill-light)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
+                }}
+              />
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}>
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </div>
             {isAll && (
-              <select aria-label="Role" className={select} value={role} onChange={e => setRole(e.target.value)}>
+              <UISelect aria-label="Role" value={role} onChange={e => setRole(e.target.value)} style={{ ...control, minWidth: 130 }}>
                 <option value="">All roles</option>
                 {Object.entries(ROLE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-              </select>
+              </UISelect>
             )}
             {showTl && tls.length > 0 && (
-              <select aria-label="Team" className={select} value={tl} onChange={e => setTl(e.target.value)}>
+              <UISelect aria-label="Team" value={tl} onChange={e => setTl(e.target.value)} style={{ ...control, minWidth: 150 }}>
                 <option value="">All teams</option>
-                {tls.map(t => <option key={t} value={t}>{t}&apos;s team</option>)}
+                {tls.map(t => <option key={t} value={t}>{t}</option>)}
                 <option value="-">No TL mapped</option>
-              </select>
+              </UISelect>
             )}
-            <select aria-label="Activity" className={select} value={activity} onChange={e => setActivity(e.target.value)}>
+            <UISelect aria-label="Activity" value={activity} onChange={e => setActivity(e.target.value)} style={{ ...control, minWidth: 150 }}>
               {Object.entries(ACTIVITY).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
-            </select>
+            </UISelect>
             {filtered && (
-              <button onClick={() => { setSearch(''); setRole(''); setTl(''); setActivity(''); }} className="px-2 py-1.5 text-sm text-gray-500 hover:text-gray-800">
-                Clear
+              <button onClick={() => { setSearch(''); setRole(''); setTl(''); setActivity(''); }} style={{ fontSize: 13, color: 'var(--qa-text-2)' }} className="px-2 hover:underline">
+                Clear filters
               </button>
             )}
           </div>
