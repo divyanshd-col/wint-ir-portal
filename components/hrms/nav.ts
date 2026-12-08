@@ -30,7 +30,7 @@ export const SCREENS: Screen[] = [
   { key: 'team',          label: 'Team and people',          icon: 'users',    group: 'Team',  href: '/leave/team',            access: A('No', 'No', 'Own team', 'Everyone'),       skill: APPROVE, built: [] },
   { key: 'roster',        label: 'Roster',                   icon: 'grid',     group: 'Team',  href: '/roster',                access: A('View', 'View', 'Own team', 'Everyone'),   skill: ['roster:view:access'], built: ['agent', 'quality', 'tl', 'admin'] },
   { key: 'people',        label: 'People management',        icon: 'userplus', group: 'Admin', href: '/leave/people',          access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
-  { key: 'adjustments',   label: 'Adjustments and cash-outs', icon: 'scale',   group: 'Admin', href: '/leave/adjustments',     access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
+  { key: 'adjustments',   label: 'Adjustments and cash-outs', icon: 'scale',   group: 'Admin', href: '/leave/adjustments',     access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'payroll',       label: 'Payroll report',           icon: 'payroll',  group: 'Admin', href: '/leave/payroll',         access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
   { key: 'credit-status', label: 'Credit status',            icon: 'refresh',  group: 'Admin', href: '/leave/credit-status',   access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'audit-log',     label: 'Audit log',                icon: 'shield',   group: 'Admin', href: '/leave/audit-log',       access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },

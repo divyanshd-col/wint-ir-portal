@@ -26,3 +26,6 @@ CREATE INDEX IF NOT EXISTS idx_credit_runs_kind ON credit_runs (kind, run_at DES
 
 -- A message can carry an action: 'credit_alert' shows a Retry button next to its text.
 ALTER TABLE notifications ADD COLUMN IF NOT EXISTS kind TEXT;
+
+-- The reason typed for an adjustment, cash-out or FnF payout, kept apart from the description so Recent can show it in its own column.
+ALTER TABLE leave_ledger ADD COLUMN IF NOT EXISTS reason TEXT;
