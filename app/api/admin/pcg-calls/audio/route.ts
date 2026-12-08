@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { query } from '@/lib/cx/db';
+import { extractDriveFileId, streamDriveFile } from '@/lib/drive';
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 
 function getS3Client(): S3Client | null {
@@ -46,7 +47,27 @@ export async function GET(req: NextRequest) {
 
     const s3Url = rows[0].recording_url;
 
-    // 2. Parse S3 bucket and key from recording_url if possible
+    // 2a. Stream directly from Google Drive if recording_url is a Drive link
+    const driveFileId = extractDriveFileId(s3Url);
+    if (driveFileId) {
+      const driveStream = await streamDriveFile(driveFileId, req.headers.get('range'));
+      if (driveStream) {
+        const headers = new Headers();
+        headers.set('Content-Type', driveStream.contentType === 'application/octet-stream' ? 'audio/aac' : driveStream.contentType);
+        headers.set('Accept-Ranges', 'bytes');
+        headers.set('Cache-Control', 'private, max-age=3600');
+        if (driveStream.contentLength) headers.set('Content-Length', driveStream.contentLength);
+        if (driveStream.contentRange) headers.set('Content-Range', driveStream.contentRange);
+
+        return new NextResponse(driveStream.body, {
+          status: driveStream.status === 206 ? 206 : 200,
+          headers,
+        });
+      }
+      return NextResponse.json({ error: 'Failed to stream call recording audio from Google Drive' }, { status: 502 });
+    }
+
+    // 2b. Parse S3 bucket and key from recording_url if possible
     let bucket = '';
     let key = '';
     try {

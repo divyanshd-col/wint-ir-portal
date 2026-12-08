@@ -26,6 +26,7 @@ async function syncShortCalls(fromDate: string, minDuration: number) {
     FROM pcg_call_recordings r
     LEFT JOIN pcg_call_evaluations e ON r.call_id = e.call_id
     WHERE (r.start_time >= $1 OR r.created_at >= $1)
+      AND COALESCE(r.category_source, '') != 'historical_import'
       AND (r.duration_seconds < $2 OR r.recording_url IS NULL)
       AND e.call_id IS NULL
   `, [fromDate, minDuration]);

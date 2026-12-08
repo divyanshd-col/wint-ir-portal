@@ -15,7 +15,7 @@ global.__driveFileNames = global.__driveFileNames || {};
 
 const CACHE_TTL = 30 * 60 * 1000;
 
-function getDriveClient() {
+function getDriveAuth() {
   const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
   if (!raw) return null;
   let credentials: any;
@@ -29,11 +29,66 @@ function getDriveClient() {
       return null;
     }
   }
-  const auth = new google.auth.GoogleAuth({
+  return new google.auth.GoogleAuth({
     credentials,
     scopes: ['https://www.googleapis.com/auth/drive.readonly'],
   });
+}
+
+function getDriveClient() {
+  const auth = getDriveAuth();
+  if (!auth) return null;
   return google.drive({ version: 'v3', auth });
+}
+
+/** Extract Google Drive file ID from a Drive URL, or null if not a Drive file URL. */
+export function extractDriveFileId(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (!parsed.hostname.includes('drive.google.com') && !parsed.hostname.includes('drive.usercontent.google.com')) {
+      return null;
+    }
+    const pathMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+    if (pathMatch?.[1]) return pathMatch[1];
+    return parsed.searchParams.get('id');
+  } catch {
+    return null;
+  }
+}
+
+/** Stream a binary file from Google Drive using the configured service account, forwarding optional Range headers. */
+export async function streamDriveFile(fileId: string, rangeHeader?: string | null) {
+  const auth = getDriveAuth();
+  if (!auth) return null;
+
+  const client = await auth.getClient();
+  const { token } = await client.getAccessToken();
+  if (!token) return null;
+
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
+  if (rangeHeader) {
+    headers.Range = rangeHeader;
+  }
+
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
+    { headers }
+  );
+
+  if (!res.ok || !res.body) {
+    console.warn(`[drive] Failed to stream file ${fileId}: HTTP ${res.status}`);
+    return null;
+  }
+
+  return {
+    body: res.body,
+    status: res.status,
+    contentType: res.headers.get('content-type') || 'application/octet-stream',
+    contentLength: res.headers.get('content-length'),
+    contentRange: res.headers.get('content-range'),
+  };
 }
 
 export async function fetchFileNameFromDrive(id: string): Promise<string> {
