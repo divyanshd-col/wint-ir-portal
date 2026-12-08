@@ -24,6 +24,7 @@ export function usageScope(u: { role?: string | null; name?: string | null; isSu
 export interface UsageRow {
   name: string;
   role: string;
+  tl: string | null;
   logins: number;
   daysActive: number;
   lastLogin: string | null;
@@ -38,6 +39,7 @@ export async function fetchUsage(scope: UsageScope, days: number, teamNames: str
        WHERE action = 'login_success' AND ts > now() - make_interval(days => $1)
      )
      SELECT u.name, u.role,
+            (SELECT NULLIF(trim(a.tl_name), '') FROM agents a WHERE lower(a.name) = lower(u.name) AND a.status = 'active' LIMIT 1) AS "tl",
             COUNT(l.ts)::int AS "logins",
             COUNT(DISTINCT (l.ts AT TIME ZONE 'Asia/Kolkata')::date)::int AS "daysActive",
             u.last_login AS "lastLogin"
