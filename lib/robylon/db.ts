@@ -507,8 +507,9 @@ export async function recordLinkedCallsScoringFailure(chatId: string, errorMsg: 
   `, [chatId, errorMsg.slice(0, 500)]);
 }
 
-/** Get stranded calls from the last 7 days (stuck transcribing, pending_link, received, stored) with < 3 retries. */
-export async function getStrandedCallsLast7Days(limit = 20): Promise<CallRecordingRow[]> {
+/** Get stranded calls from the last 7 days (stuck transcribing, pending_link, received, stored) with < 3 retries.
+ *  Ordered oldest-first (called_at ASC) so 48h+ standalone calls are never starved by newer incoming calls. */
+export async function getStrandedCallsLast7Days(limit = 100): Promise<CallRecordingRow[]> {
   await ensureRetryColumns();
   return query<CallRecordingRow>(`
     SELECT * FROM call_recordings
@@ -518,7 +519,7 @@ export async function getStrandedCallsLast7Days(limit = 20): Promise<CallRecordi
         (status = 'pending_link' AND updated_at < NOW() - INTERVAL '15 minutes')
         OR (status IN ('received', 'stored', 'transcribing') AND updated_at < NOW() - INTERVAL '30 minutes')
       )
-    ORDER BY called_at DESC
+    ORDER BY called_at ASC
     LIMIT $1
   `, [limit]);
 }
@@ -1439,6 +1440,7 @@ export async function getAllScoredCalls(opts: {
   dateFrom?: string;
   dateTo?: string;
   callId?: string;
+  phone?: string;
   minScore?: number;
   maxScore?: number;
   unreviewedOnly?: boolean;
@@ -1454,6 +1456,11 @@ export async function getAllScoredCalls(opts: {
   if (opts.callId) {
     params.push(`%${opts.callId.trim()}%`);
     conditions.push(`r.id ILIKE $${params.length}`);
+  }
+  if (opts.phone) {
+    const cleanPhone = opts.phone.replace(/[^\d+]/g, '').trim() || opts.phone.trim();
+    params.push(`%${cleanPhone}%`);
+    conditions.push(`COALESCE(ct_cr.phone, ct_c.phone, '') ILIKE $${params.length}`);
   }
 
   if (opts.dateFrom) {
@@ -1520,6 +1527,8 @@ export async function getAllScoredCalls(opts: {
     LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
     LEFT JOIN conversations conv ON conv.id = r.chat_id
     LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
+    LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
+    LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
     ${where}
   `, params);
   const total = parseInt(countRows[0]?.count ?? '0', 10);

@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
     const failedChatIds = new Set(failedChatsRows.map(r => r.entity_id));
 
     // ── Pass 0: Recover stranded calls from the last 7 days ─────────────────────
-    const strandedCalls = await getStrandedCallsLast7Days(20);
+    const strandedCalls = await getStrandedCallsLast7Days(100);
     const strandedResults: { callId: string; action: string; reason?: string }[] = [];
     let stoppedEarly = false;
 
@@ -68,6 +68,29 @@ export async function GET(req: NextRequest) {
       }
       try {
         if (call.status === 'pending_link') {
+          const props = Array.isArray((call as any).raw_payload?.data?.properties)
+            ? (call as any).raw_payload.data.properties
+            : [];
+          const linkedProp = props.find((p: any) => String(p?.name || '').trim().toLowerCase() === 'chat linked call');
+          const linkedVal = String(linkedProp?.snapshot_value ?? linkedProp?.selected_value ?? '').trim().toLowerCase();
+
+          if (linkedVal === 'false') {
+            if (call.agent_id) {
+              await runCallPipeline(call.id);
+              await recordItemSuccess('cx_call', String(call.id));
+              strandedResults.push({ callId: call.id, action: 'standalone_scored_explicit' });
+              continue;
+            }
+          }
+
+          const chatIdProp = props.find((p: any) => String(p?.name || '').trim().toLowerCase() === 'chat id');
+          const chatIdVal = String(chatIdProp?.snapshot_value ?? chatIdProp?.selected_value ?? '').trim();
+          if (linkedVal === 'true' && /^\d+$/.test(chatIdVal) && Number(chatIdVal) > 0) {
+            await linkCallToChat(call.id, chatIdVal);
+            strandedResults.push({ callId: call.id, action: `explicit_linked:${chatIdVal}` });
+            continue;
+          }
+
           if (call.contact_id && call.called_at) {
             const conv = await findClosedConversationForCall(call.contact_id, call.called_at, call.agent_id);
             if (conv) {

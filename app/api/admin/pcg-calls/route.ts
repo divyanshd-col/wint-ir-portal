@@ -919,8 +919,12 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   } else if (callStatusFilter === 'all') {
     // Show all
   } else {
-    // Default: Evaluation table displays connected calls
-    tableWhereClauses.push(`(r.duration_seconds > 0 AND (r.tag IS NULL OR r.tag != 'unanswered') AND (r.call_type IS NULL OR r.call_type != 'missed'))`);
+    // Default: Evaluation table displays connected calls >= 15s (excluding NOT_SCOREABLE short calls unless viewing excluded)
+    if (!isExcludedCategory && categoryFilter !== 'all_with_excluded') {
+      tableWhereClauses.push(`(r.duration_seconds >= 15 AND (e.verdict IS NULL OR e.verdict != 'NOT_SCOREABLE') AND (r.tag IS NULL OR r.tag != 'unanswered') AND (r.call_type IS NULL OR r.call_type != 'missed'))`);
+    } else {
+      tableWhereClauses.push(`(r.duration_seconds > 0 AND (r.tag IS NULL OR r.tag != 'unanswered') AND (r.call_type IS NULL OR r.call_type != 'missed'))`);
+    }
   }
 
   const tableWhereSql = tableWhereClauses.join(' AND ');
@@ -1412,7 +1416,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
             createdAt: c.created_at,
           });
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const disputes = (disputesRows || []).map((r) => {

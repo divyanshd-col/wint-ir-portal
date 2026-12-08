@@ -89,9 +89,10 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const limit = parseInt(searchParams.get('limit') || '40', 10);
+  const limit = parseInt(searchParams.get('limit') || '150', 10);
   const minDuration = parseInt(searchParams.get('minDuration') || '15', 10);
-  const concurrency = parseInt(searchParams.get('concurrency') || '4', 10);
+  const concurrency = parseInt(searchParams.get('concurrency') || '5', 10);
+  const deadline = Date.now() + 240_000; // Stop cleanly before 300s Vercel limit
 
   // Default to calls from the past 7 days
   const defaultFrom = new Date(Date.now() - 7 * 86400000).toISOString();
@@ -106,7 +107,7 @@ export async function GET(req: NextRequest) {
     // Step 1: Immediately populate short / unrecorded calls as NOT_SCOREABLE (0 LLM cost)
     const shortCount = await syncShortCalls(fromDate, minDuration);
 
-    // Step 2: Fetch candidate conversation calls needing AI evaluation (excluding permanently failed items)
+    // Step 2: Fetch candidate conversation calls needing AI evaluation (oldest-first so none are starved, excluding permanently failed items and non-client calls)
     const pendingCalls = await query<any>(`
       SELECT r.call_id, r.called_by, r.duration_seconds, r.start_time, r.recording_url
       FROM pcg_call_recordings r
@@ -114,6 +115,7 @@ export async function GET(req: NextRequest) {
       WHERE (r.start_time >= $1 OR r.created_at >= $1)
         AND r.duration_seconds >= $2
         AND r.recording_url IS NOT NULL
+        AND (r.call_nature IS NULL OR r.call_nature != 'non_client')
         AND e.call_id IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM system_item_retries sir
@@ -121,7 +123,7 @@ export async function GET(req: NextRequest) {
             AND sir.entity_id = r.call_id
             AND sir.status = 'failed'
         )
-      ORDER BY r.start_time DESC
+      ORDER BY COALESCE(r.start_time, r.created_at) ASC
       LIMIT $3
     `, [fromDate, minDuration, limit]);
 
