@@ -17,7 +17,14 @@ import { bondColumns, commonColumns, gapColumns, missingColumns, sameIsinColumns
 import { C, Muted, Popover, fmtIst, months, pct } from './ui';
 import { soldText } from '@/lib/bonds/format';
 
-const TABS = [['common', 'Common with Wint'], ['gaps', 'ISIN gaps'], ['missing', 'Not on Wint'], ['all', 'All bonds'], ['same', 'Same ISIN'], ['changes', 'Changes']] as const;
+const TABS = [
+  ['common', 'Shared issuers', 'Issuers Wint sells that others also sell'],
+  ['gaps', 'Who pays more', 'Each Wint bond vs the same bond elsewhere'],
+  ['missing', 'Not on Wint', 'Bonds others sell that Wint doesn’t'],
+  ['all', 'All bonds', 'Every bond on all 4 platforms'],
+  ['same', 'Sold by 2+', 'Same bond on 2+ competitors'],
+  ['changes', 'Since last run', 'New, gone and YTM moves'],
+] as const;
 type Tab = (typeof TABS)[number][0];
 type GapShow = 'listed' | 'losing' | 'different_tenure' | 'only_wint' | 'all';
 
@@ -109,7 +116,7 @@ function Panel({ bond, all, onClose }: { bond: BondView; all: BondView[]; onClos
 }
 
 const LEGEND = [
-  '#n — place in the platform’s default listing',
+  'Rank #n = place in the platform’s default listing',
   'Gap = competitor − Wint, in bps (+ means they pay more)',
   'Wint YTM = base, as a logged-out visitor sees it',
   'Offers compared only at the same ISIN and tenure (±1 mo)',
@@ -253,8 +260,8 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
         {data && !!bonds.length && (
           <section className={C.card}>
             <div className="flex items-center gap-5 px-4 border-b border-[var(--color-border-tertiary)]" role="tablist">
-              {TABS.map(([k, l]) => (
-                <button key={k} role="tab" aria-selected={tab === k} onClick={() => setView((v) => ({ ...v, tab: k }))}
+              {TABS.map(([k, l, tip]) => (
+                <button key={k} role="tab" aria-selected={tab === k} title={tip} onClick={() => setView((v) => ({ ...v, tab: k }))}
                   className={`relative h-11 text-[13px] whitespace-nowrap transition-colors focus:outline-none focus-visible:underline ${tab === k
                     ? 'font-medium text-[var(--color-text-primary)] after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:bg-[var(--accent)]'
                     : `${C.sub} hover:text-[var(--color-text-primary)]`}`}>

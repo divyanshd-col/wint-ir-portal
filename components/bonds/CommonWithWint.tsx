@@ -60,7 +60,7 @@ export function TenureOptions({ bond, all }: { bond: BondView; all: BondView[] }
     <table className="mt-2 w-full text-xs">
       <thead className={C.muted}>
         <tr className="text-left text-[11px] [&>th]:px-1.5 [&>th]:py-1.5 [&>th]:font-medium">
-          <th>Platform</th><th>Type</th><th className="text-right">Tenure</th><th className="text-right">YTM</th><th>Interest</th><th className="text-right">Pos</th><th>Status</th><th className="text-right">Min</th>
+          <th>Platform</th><th>Type</th><th className="text-right">Tenure</th><th className="text-right">YTM</th><th>Interest</th><th className="text-right" title="Place in the platform’s default listing">Rank</th><th>Status</th><th className="text-right" title="Minimum investment">Min invest</th>
         </tr>
       </thead>
       <tbody>
