@@ -19,11 +19,16 @@ const CardHead = ({ t }: { t: string }) => <div className="row" style={{ justify
 const first = (n: string) => n.split(' ')[0];
 
 function AmountInput({ v, set, max, neg = true }: { v: number; set: (n: number) => void; max?: number | null; neg?: boolean }) {
-  const step = (x: number) => set(Math.round((v + x) * 4) / 4);
+  // What is being typed is kept as typed (a lone "-" or "2." must survive the next keystroke); the tidy +1.50 form shows when the box is left.
+  const [draft, setDraft] = useState<string | null>(null);
+  const fmt = (n: number) => (n > 0 && neg ? '+' : '') + q(n);
+  const step = (x: number) => { setDraft(null); set(Math.round((v + x) * 4) / 4); };
   return (
     <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
       <button type="button" className="iconbtn" aria-label="Minus 0.25" disabled={!neg && v <= 0.25} onClick={() => step(-0.25)}>−</button>
-      <input className="input qd" aria-label="Amount" style={{ width: 110, textAlign: 'center' }} value={(v > 0 && neg ? '+' : '') + q(v)} onChange={e => { const n = parseFloat(e.target.value.replace('−', '-').replace('+', '')); if (!isNaN(n)) set(Math.round(n * 4) / 4); }} />
+      <input className="input qd" aria-label="Amount" inputMode="decimal" style={{ width: 110, textAlign: 'center' }} value={draft ?? fmt(v)}
+        onFocus={e => e.currentTarget.select()} onBlur={() => setDraft(null)}
+        onChange={e => { setDraft(e.target.value); const n = parseFloat(e.target.value.replace('−', '-').replace('+', '')); if (!isNaN(n)) set(Math.round(n * 4) / 4); }} />
       <button type="button" className="iconbtn" aria-label="Plus 0.25" disabled={max != null && v >= max} onClick={() => step(0.25)}>+</button>
       <span className="sm12 mut">quarter days</span>
     </div>
@@ -52,7 +57,7 @@ function AdjForm({ kind, d, onSaved }: { kind: Kind; d: Data; onSaved: (msg: str
     setBusy(false);
     if (!r.ok) return setErr(r.error);
     setReason(''); setRid(crypto.randomUUID());
-    onSaved(`${label.replace('Save ', '').replace('Record ', '')} saved for ${r.data.name}. Lands in ${pmShort(r.data.payrollMonth)} payroll.`);
+    onSaved(`${{ adjustment: 'Adjustment', 'cash-out': 'Cash-out', fnf: 'FnF payout' }[kind]} saved for ${r.data.name}. Lands in ${pmShort(r.data.payrollMonth)} payroll.`);
   };
   const dayN = Number(d.today.slice(8, 10));
   return (

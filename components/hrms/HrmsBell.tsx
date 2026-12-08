@@ -19,7 +19,8 @@ export default function HrmsBell({ allPage }: { allPage: boolean }) {
   const load = useCallback(async () => {
     try { const r = await fetch('/api/notifications'); if (!r.ok) return; const j = await r.json(); setItems(j.items ?? []); setUnread(j.unread ?? 0); } catch { /* offline: keep what is shown */ }
   }, []);
-  useEffect(() => { queueMicrotask(() => { void load(); }); const t = setInterval(load, 60000); return () => clearInterval(t); }, [load]);
+  // 'hrms:changed' (HRMS_CHANGED in HrmsShell) is sent by the screens after anything the bell may show: reading, acknowledging, a decision
+  useEffect(() => { queueMicrotask(() => { void load(); }); const t = setInterval(load, 60000); window.addEventListener('hrms:changed', load); return () => { clearInterval(t); window.removeEventListener('hrms:changed', load); }; }, [load]);
   useEffect(() => {
     if (!open) return;
     const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };

@@ -96,7 +96,7 @@ export default function ApplyForm({ today, closed, onSubmit, behalf }: { today: 
     });
     return { first: halves[0], second: halves[1], disabled: past || !!closed, sel: !!s && day >= s && day <= (e || s), title: past ? 'Past dates can’t be picked' : undefined };
   };
-  const blocked = pvErr?.status === 409 && /already have a request/i.test(pvErr.msg);
+  const blocked = pvErr?.status === 409 && /already (?:have|has) a request/i.test(pvErr.msg);
   const ok = !!s && !!reason.trim() && !blocked && !!pv && !busy && !closed;
   const submit = async () => {
     if (!s) return;

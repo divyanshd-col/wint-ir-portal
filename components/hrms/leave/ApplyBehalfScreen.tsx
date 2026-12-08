@@ -24,7 +24,7 @@ export default function ApplyBehalfScreen({ person }: { person: number | null })
   const [toast, setToast] = useState<string | null>(null);
   const load = useCallback(async () => {
     const r = await api<Pool>('/api/leave/apply-on-behalf');
-    if (r.ok) { setD(r.data); setError(null); setPid(cur => cur ?? r.data.people[0]?.userId ?? null); } else setError(r.error);
+    if (r.ok) { setD(r.data); setError(null); setPid(cur => (cur != null && r.data.people.some(x => x.userId === cur) ? cur : r.data.people[0]?.userId ?? null)); } else setError(r.error);
   }, []);
   useEffect(() => { queueMicrotask(() => { void load(); }); }, [load]);
 
