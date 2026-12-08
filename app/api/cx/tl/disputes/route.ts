@@ -66,7 +66,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   }
 
   if (!agentNames.length) {
-    return NextResponse.json({ disputes: [] });
+    return NextResponse.json({ disputes: [], availableAgents: [] });
   }
 
   const t0 = Date.now();
@@ -298,7 +298,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   });
 
   const definedDispositions = await getDefinedDispositions().catch(() => [] as string[]);
-  return NextResponse.json({ disputes: finalDisputes, definedDispositions, disputesOwner: owner }, {
+  const availableAgents = Array.from(new Set(agentNames.map(n => n.trim()).filter(Boolean))).sort();
+  return NextResponse.json({ disputes: finalDisputes, definedDispositions, disputesOwner: owner, availableAgents }, {
     headers: {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     },

@@ -110,6 +110,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
 
   // Filters State for Evaluated Calls
+  const [phoneSearch, setPhoneSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
   const [agentsList, setAgentsList] = useState<string[]>([]);
   const [dateFrom, setDateFrom] = useState('');
@@ -124,6 +125,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   // Disputes State
   const [pendingDisputes, setPendingDisputes] = useState<TLDisputeRow[]>([]);
   const [reviewedDisputes, setReviewedDisputes] = useState<TLDisputeRow[]>([]);
+  const [mappedDisputeAgents, setMappedDisputeAgents] = useState<string[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
   const [loadingReviewed, setLoadingReviewed] = useState(true);
   const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(null);
@@ -161,6 +163,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     setLoadingEntries(true);
     try {
       const p = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (phoneSearch.trim()) p.set('phone', phoneSearch.trim());
       if (agentFilter) p.set('agent', agentFilter);
       if (dateFrom) p.set('dateFrom', dateFrom);
       if (dateTo) p.set('dateTo', dateTo);
@@ -188,7 +191,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     } finally {
       setLoadingEntries(false);
     }
-  }, [agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
+  }, [phoneSearch, agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
 
   useEffect(() => {
     fetchEvaluatedCalls();
@@ -213,6 +216,12 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
 
       setPendingDisputes(pAll.filter(isCallDispute));
       setReviewedDisputes(rAll.filter(isCallDispute));
+      const avail = Array.isArray(pData.availableAgents)
+        ? pData.availableAgents
+        : Array.isArray(rData.availableAgents)
+        ? rData.availableAgents
+        : [];
+      setMappedDisputeAgents(avail);
     } catch {
       setPendingDisputes([]);
       setReviewedDisputes([]);
@@ -398,6 +407,13 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
         <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
           {/* Filters Bar */}
           <div className="qfilters">
+            <input
+              type="text"
+              placeholder="Search by Phone…"
+              value={phoneSearch}
+              onChange={e => { setPhoneSearch(e.target.value); setPage(0); }}
+              style={{ ...chipInputStyle, width: 170 }}
+            />
             <UISelect
               value={agentFilter}
               onChange={e => { setAgentFilter(e.target.value); setPage(0); }}
@@ -439,8 +455,9 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               <option value="reviewed">Reviewed Disputes</option>
               <option value="none">No Dispute</option>
             </UISelect>
-            <button type="button" className="qf-chip" disabled={!(agentFilter || dateFrom || dateTo || iqsMin || iqsMax || disputeFilter)}
+            <button type="button" className="qf-chip" disabled={!(phoneSearch || agentFilter || dateFrom || dateTo || iqsMin || iqsMax || disputeFilter)}
                 onClick={() => {
+                  setPhoneSearch('');
                   setAgentFilter('');
                   setDateFrom('');
                   setDateTo('');
@@ -647,7 +664,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               style={{ ...chipInputStyle, minWidth: 140 }}
             >
               <option value="">All Agents</option>
-              {Array.from(new Set(pendingDisputes.map(d => d.agentName).filter(Boolean))).sort().map(a => (
+              {Array.from(new Set([...mappedDisputeAgents, ...pendingDisputes.map(d => d.agentName)].filter(Boolean))).sort().map(a => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </UISelect>
@@ -883,7 +900,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               style={{ ...chipInputStyle, minWidth: 140 }}
             >
               <option value="">All Agents</option>
-              {Array.from(new Set(reviewedDisputes.map(d => d.agentName).filter(Boolean))).sort().map(a => (
+              {Array.from(new Set([...mappedDisputeAgents, ...reviewedDisputes.map(d => d.agentName)].filter(Boolean))).sort().map(a => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </UISelect>
