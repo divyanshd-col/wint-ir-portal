@@ -471,6 +471,33 @@ function mimeFromUrl(url: string): string {
 }
 
 // ── Handler: CC_VOICE_CALL_COMPLETE ────────────────────────────────────────────
+function extractCallLinkProperties(body: any): {
+  isChatLinked: boolean | null;
+  explicitChatId: string | null;
+} {
+  const props = Array.isArray(body?.data?.properties) ? body.data.properties : [];
+  let isChatLinked: boolean | null = null;
+  let explicitChatId: string | null = null;
+
+  for (const p of props) {
+    const name = String(p?.name || '').trim().toLowerCase();
+    const val = String(p?.snapshot_value ?? p?.selected_value ?? '').trim();
+    if (!val) continue;
+
+    if (name === 'chat linked call') {
+      if (val.toLowerCase() === 'true') isChatLinked = true;
+      else if (val.toLowerCase() === 'false') isChatLinked = false;
+    } else if (name === 'chat id') {
+      // Only accept numeric chat IDs (ignore NIL, NA, 0, -, etc.)
+      if (/^\d+$/.test(val) && Number(val) > 0) {
+        explicitChatId = val;
+      }
+    }
+  }
+
+  return { isChatLinked, explicitChatId };
+}
+
 async function handleCallComplete(body: any): Promise<NextResponse> {
   // In CC_VOICE_CALL_COMPLETE, body.chat_id is the CALL ID (Robylon's voice
   // ticket ID), NOT a WhatsApp chat ID. The real WhatsApp chat_id is only
@@ -591,8 +618,45 @@ async function handleCallComplete(body: any): Promise<NextResponse> {
           }
         }
 
-        // ── Step 6: Two-way link — if the chat already closed before this call arrived, link & score now ──
-        if (contactId) {
+        // ── Step 6: Link & score using explicit Robylon call properties when present ──
+        const { isChatLinked, explicitChatId } = extractCallLinkProperties(body);
+
+        if (isChatLinked === false) {
+          // Explicit standalone call (e.g. Chat ID = NIL / Chat Linked Call = False):
+          // Do NOT link to any existing chat and do NOT wait 48h — evaluate immediately.
+          try {
+            const { runCallPipeline } = await import('@/lib/scoring/call-pipeline');
+            await runCallPipeline(callId);
+            console.log(`[webhook] Standalone call ${callId} (Chat Linked Call=False) scored immediately`);
+          } catch (standaloneErr: any) {
+            console.warn(`[webhook] Immediate standalone scoring failed for call ${callId}:`, standaloneErr.message);
+          }
+        } else if (isChatLinked === true && explicitChatId) {
+          // Explicit chat-linked call: link directly to the provided Chat ID
+          try {
+            const conv = await getConversation(explicitChatId);
+            if (conv) {
+              await linkCallToChat(callId, conv.id);
+              const tags = conv.tags as any;
+              const chatDisp = tags?.disposition || '';
+              const chatSub  = tags?.sub_disposition || '';
+              if (chatDisp) {
+                const msgs = Array.isArray(conv.transcript) ? conv.transcript
+                  : Array.isArray((conv.transcript as any)?.messages) ? (conv.transcript as any).messages : [];
+                const chatText = transcriptFromJsonb(msgs);
+                await scoreLinkedCallsForChat(conv.id, chatText, chatDisp, chatSub, config);
+                console.log(`[webhook] Explicit chat-linked & scored call ${callId} → chat ${conv.id}`);
+              } else {
+                console.log(`[webhook] Explicit chat-linked call ${callId} → chat ${conv.id} (awaiting tags)`);
+              }
+            } else {
+              console.log(`[webhook] Call ${callId} marked Chat Linked Call=True (Chat ID=${explicitChatId}), awaiting chat close`);
+            }
+          } catch (linkErr: any) {
+            console.warn(`[webhook] Explicit chat-link/score failed for call ${callId} (chat ${explicitChatId}):`, linkErr.message);
+          }
+        } else if (contactId) {
+          // Legacy fallback when properties are absent: two-way link if closed chat matches contact
           try {
             const convRow = await findClosedConversationForCall(contactId, calledAt, agentId);
             if (convRow) {

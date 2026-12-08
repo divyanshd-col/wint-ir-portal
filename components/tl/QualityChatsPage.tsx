@@ -483,6 +483,7 @@ export function getDisputeOutcomeKey(d: TLDisputeRow): string {
 // decision by QA.
 function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resolved'; onTotalChange?: (count: number) => void }) {
   const [disputes,   setDisputes]   = useState<TLDisputeRow[]>([]);
+  const [mappedAgents, setMappedAgents] = useState<string[]>([]);
   const [definedTopics, setDefinedTopics] = useState<string[]>([]);
   const [topicPick, setTopicPick] = useState<Record<string, string>>({});
   // 'tl': this TL resolves IR disputes by updating the scores in the panel (no Forward to QA). 'qa': the old flow.
@@ -512,6 +513,9 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
         if (!cancelled) {
           const list = (data.disputes ?? []).filter((d: any) => !d.callId && !d.messageId);
           setDisputes(list);
+          if (Array.isArray(data.availableAgents)) {
+            setMappedAgents(data.availableAgents);
+          }
           setDefinedTopics(data.definedDispositions ?? []);
           setOwnerTl(data.disputesOwner === 'tl');
           onTotalChange?.(list.length);
@@ -525,7 +529,9 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
 
   useEffect(() => { setPage(1); }, [status, disputes.length]);
 
-  const agents = Array.from(new Set(disputes.map(d => d.agentName).filter(Boolean))).sort();
+  const agents = Array.from(
+    new Set([...mappedAgents, ...disputes.map(d => d.agentName)].filter(Boolean))
+  ).sort();
 
   const filteredDisputes = disputes.filter(d => {
     if (chatSearch.trim() && !String(d.chatId).includes(chatSearch.trim())) return false;

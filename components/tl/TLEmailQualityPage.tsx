@@ -94,6 +94,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
   const [rows, setRows] = useState<EvaluationItem[]>([]);
+  const [mappedAgents, setMappedAgents] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [actioning, setActioning] = useState<string | null>(null);
@@ -114,7 +115,13 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
       const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '500' });
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
-      if (data.ok) { setRows(data.items || []); setOwnerTl(data.disputesOwner === 'tl'); }
+      if (data.ok) {
+        setRows(data.items || []);
+        setOwnerTl(data.disputesOwner === 'tl');
+        if (Array.isArray(data.availableAgents)) {
+          setMappedAgents(data.availableAgents);
+        }
+      }
     } catch (err) {
       console.error('Failed to load email disputes:', err);
     } finally {
@@ -169,7 +176,9 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
     setModalNotes('');
   };
 
-  const agentsInRows = Array.from(new Set(rows.map(r => r.agent_name).filter(Boolean))).sort();
+  const agentsInRows = Array.from(
+    new Set([...mappedAgents, ...rows.map(r => r.agent_name)].filter(Boolean))
+  ).sort();
   const shown = rows.filter(r =>
     (!ticketSearch.trim() || String(r.chat_id ?? r.ticket_id ?? '').toLowerCase().includes(ticketSearch.trim().toLowerCase())) &&
     (!agentFilter || r.agent_name === agentFilter) &&
