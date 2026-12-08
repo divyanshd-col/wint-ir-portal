@@ -22,7 +22,7 @@ const LEAVE = ['leave:use:access'], APPROVE = ['leave:approve:access'], EITHER =
 export const SCREENS: Screen[] = [
   { key: 'home',          label: 'Home',                     icon: 'home',     group: 'Me',    href: '/leave',                 access: A('Yes', 'Yes', 'Yes', 'Yes'),               skill: EITHER,  built: ['agent', 'quality', 'tl'] },
   { key: 'my-requests',   label: 'My requests',              icon: 'list',     group: 'Me',    href: '/leave/requests',        access: A('Yes', 'Yes', 'Yes', 'No'),                skill: LEAVE,   built: ['agent', 'quality', 'tl'] },
-  { key: 'notifications', label: 'Notifications',            icon: 'bell',     group: 'Me',    href: '/leave/notifications',   access: A('Yes', 'Yes', 'Yes', 'Yes'),               skill: EITHER,  built: [] },
+  { key: 'notifications', label: 'Notifications',            icon: 'bell',     group: 'Me',    href: '/leave/notifications',   access: A('Yes', 'Yes', 'Yes', 'Yes'),               skill: EITHER,  built: ['agent', 'quality', 'tl', 'admin'] },
   { key: 'statement',     label: 'Statement',                icon: 'ledger',   group: 'Me',    href: '/leave/statement',       access: A('Yes', 'Yes', 'Yes', 'No'),                skill: LEAVE,   built: ['agent', 'quality', 'tl'] },
   { key: 'approvals',     label: 'Approvals',                icon: 'check',    group: 'Team',  href: '/leave/approvals',       access: A('No', 'No', 'Yes', 'Yes'),                 skill: APPROVE, built: ['tl', 'admin'] },
   { key: 'apply-behalf',  label: 'Apply on behalf',          icon: 'userplus', group: 'Team',  href: '/leave/apply-on-behalf', access: A('No', 'No', 'Own team', 'Everyone'),       skill: APPROVE, built: [] },
@@ -33,7 +33,7 @@ export const SCREENS: Screen[] = [
   { key: 'adjustments',   label: 'Adjustments and cash-outs', icon: 'scale',   group: 'Admin', href: '/leave/adjustments',     access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'payroll',       label: 'Payroll report',           icon: 'payroll',  group: 'Admin', href: '/leave/payroll',         access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
   { key: 'credit-status', label: 'Credit status',            icon: 'refresh',  group: 'Admin', href: '/leave/credit-status',   access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
-  { key: 'audit-log',     label: 'Audit log',                icon: 'shield',   group: 'Admin', href: '/leave/audit-log',       access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
+  { key: 'audit-log',     label: 'Audit log',                icon: 'shield',   group: 'Admin', href: '/leave/audit-log',       access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'controls',      label: 'Controls',                 icon: 'sliders',  group: 'Admin', href: '/leave/controls',        access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: ['admin'] },
   { key: 'permissions',   label: 'Permissions',              icon: 'lock',     group: 'Admin', href: '/leave/permissions',     access: A('No', 'No', 'No', 'Yes'),                  skill: [],      built: [] },
 ];

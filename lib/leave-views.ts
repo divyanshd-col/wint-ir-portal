@@ -186,8 +186,8 @@ export async function statementFor(db: Db, userId: number) {
   };
 }
 
-export async function listNotifications(db: Db, userId: number) {
-  const items = await db.query(`SELECT id, created_at, text, leave_id, read_at, needs_ack, acked_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 50`, [userId]);
+export async function listNotifications(db: Db, userId: number, limit = 50) {
+  const items = await db.query(`SELECT id, created_at, text, leave_id, read_at, needs_ack, acked_at, kind FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`, [userId, limit]);
   const unread = Number((await db.query<{ n: string }>(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL`, [userId]))[0].n);
   return { items, unread };
 }
