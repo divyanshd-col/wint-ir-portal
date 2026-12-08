@@ -94,6 +94,18 @@
     {
       "path": "/api/cron/scrape-bonds",
       "schedule": "30 12 * * *"
+    },
+    {
+      "path": "/api/cron/leave-credits?step=credit",
+      "schedule": "30 18 * * *"
+    },
+    {
+      "path": "/api/cron/leave-credits?step=convert",
+      "schedule": "35 18 * * *"
+    },
+    {
+      "path": "/api/cron/leave-credits?step=check",
+      "schedule": "30 3 * * *"
     }
   ]
 }
