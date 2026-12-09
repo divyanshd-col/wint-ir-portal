@@ -9,9 +9,6 @@
     "app/api/cron/process-pcg-evaluations/route.ts": {
       "maxDuration": 300
     },
-    "app/api/cron/generate-kb-suggestions/route.ts": {
-      "maxDuration": 300
-    },
     "app/api/cron/email-batch-eval/route.ts": {
       "maxDuration": 300
     },
@@ -61,10 +58,6 @@
     {
       "path": "/api/cron/generate-pcg-scorecards",
       "schedule": "30 2 * * 1"
-    },
-    {
-      "path": "/api/cron/generate-kb-suggestions",
-      "schedule": "0 3 * * 1"
     },
     {
       "path": "/api/cron/email-batch-eval",
