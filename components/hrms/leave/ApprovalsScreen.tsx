@@ -10,7 +10,7 @@ import type { Half } from './types';
 
 interface Item {
   request: { leave_id: string; user_id: number; status: string; applied_at: string; reason: string | null; start_date: string; end_date: string; start_half: Half; end_half: Half; with_level: 'tl' | 'admin' | null; with_since: string | null; sent_to_tl: boolean };
-  person: { name: string; role: string }; tlName: string | null; leave: number; lop: number;
+  person: { name: string; role: string }; tlName: string | null; appliedBy?: string | null; leave: number; lop: number;
   stretch?: number; fullHalves?: { day: string; half: string; count: number; limit: number }[];
   actions?: { approve: boolean; reject: boolean; forward: boolean; approveBlockedWhy?: string; needsOverLimitOk?: boolean };
   noticeNeeded?: number; noticeGiven?: number; whyHere?: string; balance?: number; waitingSince?: string | null;
@@ -102,7 +102,7 @@ function Detail({ it, onDone }: { it: Item; onDone: (msg: string) => void }) {
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div className="row" style={{ gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap', minWidth: 0, flex: 1 }}><Avatar name={it.person.name} />
             <div className="col" style={{ gap: 4, minWidth: 0 }}>
-              <div className="row" style={{ gap: 8 }}><span className="h2s">{it.person.name}</span><span className="sm12 mut">{ROLE(it.person.role)}{it.tlName ? ` · ${it.tlName}’s team` : ''}</span></div>
+              <div className="row" style={{ gap: 8 }}><span className="h2s">{it.person.name}</span><span className="sm12 mut">{ROLE(it.person.role)}{it.tlName ? ` · ${it.tlName}’s team` : ''}{it.appliedBy ? ` · applied by ${it.appliedBy}` : ''}</span></div>
               <div className="dh" style={{ fontSize: 22, lineHeight: '28px', display: 'block' }}>{fr(r.start_date, r.end_date)}</div>
               <div className="row sm12 mut" style={{ gap: 8 }}><CopyId id={r.leave_id} /><span>{typeOf(it.leave, it.lop)} · {halfLabel(r.start_date, r.end_date, r.start_half, r.end_half)} · {dayW(charged)}</span></div></div></div>
           <div className="row" style={{ gap: 6 }}><StatusBadge status={r.status} />{it.lop > 0 && <LopTag />}{it.whyHere?.toLowerCase().includes('moved') && <MovedUpTag />}</div></div>

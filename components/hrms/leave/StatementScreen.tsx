@@ -29,17 +29,18 @@ function Ledger({ rows, total }: { rows: (Entry & Record<string, unknown>)[]; to
 }
 
 /** Statement (prototype page-statement.jsx): balance, held for pending requests, available, filters and the ledger. */
-export default function StatementScreen() {
+export default function StatementScreen({ userId = null }: { userId?: number | null }) {
   const { me } = useMe();
   const [s, setS] = useState<Stmt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [f, setF] = useState(EMPTY);
-  const load = useCallback(async () => { const r = await api<Stmt>('/api/leave/statement'); if (r.ok) { setS(r.data); setError(null); } else setError(r.error); }, []);
+  const load = useCallback(async () => { const r = await api<Stmt>(`/api/leave/statement${userId ? `?userId=${userId}` : ''}`); if (r.ok) { setS(r.data); setError(null); } else setError(r.error); }, [userId]);
   useEffect(() => { queueMicrotask(() => { void load(); }); const h = () => { void load(); }; window.addEventListener(HRMS_CHANGED, h); return () => window.removeEventListener(HRMS_CHANGED, h); }, [load]);
   const pmOpts = useMemo(() => { const m = new Map<string, string>(); for (const e of s?.entries ?? []) { const p = payrollOf(dayOf(e)); m.set(p.key, p.label); } return [...m].sort((a, b) => (a[0] < b[0] ? 1 : -1)); }, [s]);
   const rows = useMemo(() => (s?.entries ?? []).filter(e => (!f.pm || payrollOf(dayOf(e)).key === f.pm) && (!f.type || e.type === f.type) && (!f.from || dayOf(e) >= f.from) && (!f.to || dayOf(e) <= f.to)), [s, f]);
-  const head = <PageHeader title="Statement" sub="Works like a bank statement. Every change to your balance is one line. Mistakes are fixed with a new line." />;
-  if (error) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load the statement" body={error} onRetry={load} /></div></div>;
+  const other = userId !== null;
+  const head = <>{other && <Link className="b14" href={`/leave/team?person=${userId}`} style={{ display: 'inline-block', marginBottom: 12 }}>‹ Team</Link>}<PageHeader title={other ? `${s?.name ?? 'Their'}’s statement` : 'Statement'} sub={other ? 'The same page the person sees: every change to their balance is one line.' : 'Works like a bank statement. Every change to your balance is one line. Mistakes are fixed with a new line.'} /></>;
+  if (error) return <div className="page">{head}<div className="card"><ErrorState title={other ? 'Couldn’t open this statement' : 'Couldn’t load the statement'} body={error} onRetry={load} /></div></div>;
   if (!s) return <div className="page">{head}<div className="card flush"><LoadingState rows={7} /></div></div>;
   const avail = Math.round((s.balance - s.held) * 4) / 4;
   const floor = me ? me.negativeLimit : -2;
