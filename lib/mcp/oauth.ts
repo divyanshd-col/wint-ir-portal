@@ -14,7 +14,7 @@ import { MCP_ALLOWED_ROLES } from '@/lib/mcp/tokens';
 // ── Tunables ──────────────────────────────────────────────────────────────────
 export const OAUTH_SCOPE = 'analytics:read';
 // Human-readable label for the roles allowed to hold an OAuth grant (admin, tl).
-export const MCP_ALLOWED_ROLES_LABEL = 'admin & team-lead';
+export const MCP_ALLOWED_ROLES_LABEL = 'admin, team-lead & QA';
 const ACCESS_TOKEN_TTL_SECONDS = 60 * 60; // 1h
 const REFRESH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30; // 30d
 const AUTH_CODE_TTL_SECONDS = 5 * 60; // 5m
@@ -25,10 +25,13 @@ const CODE_PREFIX = 'wint_ac_';
 const CLIENT_PREFIX = 'wint_client_';
 
 // Redirect-URI host allowlist (hardening). A registered client's redirect URIs
-// must be HTTPS and on an Anthropic callback domain, so an authorization code
-// can only ever be delivered to Claude — even if a user is tricked into
-// approving a rogue client.
-const ALLOWED_REDIRECT_HOSTS = ['claude.ai', 'claude.com'];
+// must be HTTPS on a known AI-client callback domain (Claude, ChatGPT), so an
+// authorization code can only be delivered to those apps — even if a user is
+// tricked into approving a rogue client. Loopback URIs (RFC 8252 §7.3) are also
+// allowed so CLI clients (Gemini CLI, Codex, Claude Code) can run the flow; the
+// code then stays on the user's own machine and is still bound by PKCE.
+const ALLOWED_REDIRECT_HOSTS = ['claude.ai', 'claude.com', 'chatgpt.com', 'openai.com'];
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 export interface OAuthClient {
@@ -165,8 +168,9 @@ export function isAllowedRedirectUri(uri: string): boolean {
   } catch {
     return false;
   }
-  if (u.protocol !== 'https:') return false;
   const host = u.hostname.toLowerCase();
+  if (LOOPBACK_HOSTS.includes(host)) return u.protocol === 'http:' || u.protocol === 'https:';
+  if (u.protocol !== 'https:') return false;
   return ALLOWED_REDIRECT_HOSTS.some((d) => host === d || host.endsWith(`.${d}`));
 }
 
@@ -186,7 +190,7 @@ export async function registerClient(opts: {
     if (!isAllowedRedirectUri(uri)) {
       throw new OAuthError(
         'invalid_redirect_uri',
-        `redirect_uri "${uri}" is not permitted. Only https URLs on ${ALLOWED_REDIRECT_HOSTS.join(', ')} are allowed.`,
+        `redirect_uri "${uri}" is not permitted. Only https URLs on ${ALLOWED_REDIRECT_HOSTS.join(', ')} or loopback (localhost) URLs are allowed.`,
       );
     }
   }
@@ -197,7 +201,10 @@ export async function registerClient(opts: {
     opts.grantTypes && opts.grantTypes.length
       ? opts.grantTypes
       : ['authorization_code', 'refresh_token'];
-  const authMethod = opts.tokenEndpointAuthMethod || 'none';
+  // Public clients only: we never issue a client_secret, so always register
+  // 'none' (RFC 7591 lets the server override). ChatGPT and some CLIs ask for
+  // client_secret_post/basic and would otherwise wait for a secret that never comes.
+  const authMethod = 'none';
 
   await query(
     `INSERT INTO oauth_clients (client_id, client_name, redirect_uris, grant_types, token_endpoint_auth_method, scope)
@@ -223,9 +230,77 @@ export async function registerClient(opts: {
   };
 }
 
+// ── Client ID Metadata Documents (CIMD) ─────────────────────────────────────────
+// Newer MCP clients (Gemini, VS Code, ChatGPT apps) skip registration and send an
+// https URL as client_id; the JSON at that URL lists the client's name and
+// redirect_uris. We fetch it on /authorize and upsert it into oauth_clients so
+// codes/tokens keep their FK. Trust model: a CIMD client may only redirect to
+// its own host (proved by hosting the document) or to loopback.
+export function isCimdClientId(clientId: string): boolean {
+  try {
+    const u = new URL(clientId);
+    return u.protocol === 'https:' && u.pathname !== '/' && !u.hash && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+// ponytail: blocks literal private/loopback hosts only, not DNS rebinding; add a
+// resolved-IP check if this ever proxies anything sensitive.
+const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|\[)/i;
+
+async function fetchCimdDocument(clientId: string): Promise<{ name: string; redirectUris: string[] } | null> {
+  const url = new URL(clientId);
+  if (PRIVATE_HOST.test(url.hostname)) return null;
+  try {
+    const res = await fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const text = await res.text();
+    if (text.length > 64 * 1024) return null;
+    const doc = JSON.parse(text) as { client_id?: unknown; client_name?: unknown; redirect_uris?: unknown };
+    if (doc.client_id !== clientId) return null; // spec: document must name itself
+    if (!Array.isArray(doc.redirect_uris) || !doc.redirect_uris.every((u) => typeof u === 'string')) return null;
+    const host = url.hostname;
+    const name = typeof doc.client_name === 'string' && doc.client_name.trim()
+      ? `${doc.client_name.trim().slice(0, 80)} (${host})`
+      : host;
+    return { name, redirectUris: doc.redirect_uris as string[] };
+  } catch {
+    return null;
+  }
+}
+
+// A redirect_uri is usable when the client registered it AND it is on the
+// allowlist — or, for a CIMD client, on the same host as its client_id URL.
+export function isTrustedRedirect(client: OAuthClient, uri: string): boolean {
+  if (!uri || !client.redirectUris.includes(uri)) return false;
+  if (isAllowedRedirectUri(uri)) return true;
+  if (!isCimdClientId(client.clientId)) return false;
+  try {
+    const u = new URL(uri);
+    return u.protocol === 'https:' && u.hostname === new URL(client.clientId).hostname;
+  } catch {
+    return false;
+  }
+}
+
 export async function getClient(clientId: string | null | undefined): Promise<OAuthClient | null> {
   if (!clientId) return null;
   await ensureOAuthTables();
+  if (isCimdClientId(clientId)) {
+    const doc = await fetchCimdDocument(clientId);
+    if (!doc) return null;
+    await query(
+      `INSERT INTO oauth_clients (client_id, client_name, redirect_uris, grant_types, token_endpoint_auth_method, scope)
+       VALUES ($1, $2, $3, $4, 'none', $5)
+       ON CONFLICT (client_id) DO UPDATE SET client_name = EXCLUDED.client_name, redirect_uris = EXCLUDED.redirect_uris`,
+      [clientId, doc.name, doc.redirectUris, ['authorization_code', 'refresh_token'], OAUTH_SCOPE],
+    );
+  }
   const rows = await query<{
     client_id: string;
     client_name: string | null;
