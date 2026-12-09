@@ -7,6 +7,7 @@ import { signOut, useSession } from 'next-auth/react';
 import { activeTab, hasNavSkill, isAuthPath, topTabs } from '@/lib/nav';
 import SecuritySection from '@/components/settings/SecuritySection';
 import NotificationBell from '@/components/shell/NotificationBell';
+import PortalUsageDashboard from '@/components/cx/PortalUsageDashboard';
 import { isHrmsPath } from '@/components/hrms/nav';
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Admin', quality: 'QA Analyst', tl: 'Team Lead', agent: 'IR Agent' };
@@ -38,6 +39,34 @@ export function ThemeToggle() {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
       )}
     </button>
+  );
+}
+
+/** Portal Usage (who logs in) for admins and TLs; the API decides how much each one sees (lib/portal-usage.ts). */
+function UsageButton() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open]);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={`topbar-icon-btn${open ? ' active' : ''}`} aria-label="Portal usage" title="Portal usage">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Portal usage" className="relative bg-[#f7f7f5] rounded-2xl shadow-2xl border border-gray-100 p-6 w-full max-w-5xl h-[85vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <button type="button" onClick={() => setOpen(false)} className="absolute top-4 right-4 p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition" aria-label="Close">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+            </button>
+            <div className="pt-6"><PortalUsageDashboard /></div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -217,6 +246,7 @@ export default function TopBar() {
             </Link>
           )}
           {status === 'authenticated' && (hasNavSkill(role, user?.skills, 'leave:use:access') || hasNavSkill(role, user?.skills, 'leave:approve:access')) && <NotificationBell />}
+          {status === 'authenticated' && (role === 'admin' || role === 'tl' || user?.isSuperAdmin) && <UsageButton />}
           <ThemeToggle />
           {status === 'authenticated' && <AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} isDhanush={isDhanush} isHarsh={isHarsh} isSindhu={isSindhu} />}
         </div>
