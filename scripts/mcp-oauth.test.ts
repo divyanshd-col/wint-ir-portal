@@ -11,6 +11,15 @@ test('Claude, ChatGPT and loopback (Gemini CLI) redirects are allowed', () => {
   assert.equal(isAllowedRedirectUri('http://[::1]:8080/cb'), true);
 });
 
+test('Gemini: Google OAuth relay hosts are allowed, the rest of googleusercontent.com is not', () => {
+  assert.equal(isAllowedRedirectUri('https://oauth-redirect.googleusercontent.com/r/some-project'), true);
+  assert.equal(isAllowedRedirectUri('https://oauth-redirect-sandbox.googleusercontent.com/a/x'), true);
+  assert.equal(isAllowedRedirectUri('https://oauth-redirect-test.googleusercontent.com/r/x'), true);
+  assert.equal(isAllowedRedirectUri('https://lh3.googleusercontent.com/r/x'), false);
+  assert.equal(isAllowedRedirectUri('https://googleusercontent.com/r/x'), false);
+  assert.equal(isAllowedRedirectUri('http://oauth-redirect.googleusercontent.com/r/x'), false);
+});
+
 test('other hosts and non-https remote redirects are rejected', () => {
   assert.equal(isAllowedRedirectUri('http://chatgpt.com/cb'), false);
   assert.equal(isAllowedRedirectUri('https://evilchatgpt.com/cb'), false);

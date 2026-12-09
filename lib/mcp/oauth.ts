@@ -25,12 +25,17 @@ const CODE_PREFIX = 'wint_ac_';
 const CLIENT_PREFIX = 'wint_client_';
 
 // Redirect-URI host allowlist (hardening). A registered client's redirect URIs
-// must be HTTPS on a known AI-client callback domain (Claude, ChatGPT), so an
+// must be HTTPS on a known AI-client callback domain (Claude, ChatGPT, Gemini), so an
 // authorization code can only be delivered to those apps — even if a user is
 // tricked into approving a rogue client. Loopback URIs (RFC 8252 §7.3) are also
 // allowed so CLI clients (Gemini CLI, Codex, Claude Code) can run the flow; the
 // code then stays on the user's own machine and is still bound by PKCE.
-const ALLOWED_REDIRECT_HOSTS = ['claude.ai', 'claude.com', 'chatgpt.com', 'openai.com'];
+// Gemini redirects through Google's OAuth relay (developers.google.com/connected-apps/mcp/oauth).
+// Exact relay hosts only: the rest of googleusercontent.com serves user content.
+const ALLOWED_REDIRECT_HOSTS = [
+  'claude.ai', 'claude.com', 'chatgpt.com', 'openai.com',
+  'oauth-redirect.googleusercontent.com', 'oauth-redirect-sandbox.googleusercontent.com', 'oauth-redirect-test.googleusercontent.com',
+];
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 // ── Types ─────────────────────────────────────────────────────────────────────
