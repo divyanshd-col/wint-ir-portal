@@ -195,7 +195,8 @@ export default function TopBar() {
   // For Dhanush and Harsh: top pill toggles are removed in favor of the Home landing page and the top-right Home icon
   const tabs = isCustomUser ? [] : defaultAllTabs.filter((t) => t.key !== 'settings' && t.key !== 'analytics' && t.key !== 'roster' && t.key !== 'leave');
   const canOpenSettings = !isCustomUser && defaultAllTabs.some((t) => t.key === 'settings');
-  const canOpenMcp = !isCustomUser && defaultAllTabs.some((t) => t.key === 'analytics');
+  // MCP icon for admins, TLs and QA (agents can't connect: lib/mcp/tokens.ts); the analytics:access skill still decides.
+  const canOpenMcp = role !== 'agent' && defaultAllTabs.some((t) => t.key === 'analytics');
   const current = activeTab(pathname);
   const settingsOpen = current === 'settings';
   const mcpOpen = pathname === '/analytics';

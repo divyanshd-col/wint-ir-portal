@@ -14,7 +14,7 @@ import { MCP_ALLOWED_ROLES } from '@/lib/mcp/tokens';
 // ── Tunables ──────────────────────────────────────────────────────────────────
 export const OAUTH_SCOPE = 'analytics:read';
 // Human-readable label for the roles allowed to hold an OAuth grant (admin, tl).
-export const MCP_ALLOWED_ROLES_LABEL = 'admin & team-lead';
+export const MCP_ALLOWED_ROLES_LABEL = 'admin, team-lead & QA';
 const ACCESS_TOKEN_TTL_SECONDS = 60 * 60; // 1h
 const REFRESH_TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30; // 30d
 const AUTH_CODE_TTL_SECONDS = 5 * 60; // 5m
