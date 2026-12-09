@@ -17,6 +17,7 @@ export interface PreviewData {
   days: { day: string; half: Half; weight: number }[]; leave: number; lop: number; stretch: number; run: { from: string; to: string } | null; runParts: { from: string; to: string; label: string }[];
   noticeNeeded: number; noticeGiven: number; outcome: 'auto_approve' | 'route' | 'reject'; deciderText: string; why: string; balance: number; held: number; available: number; balanceAfter: number;
   fullHalves: { day: string; half: 'first' | 'second'; count: number; limit: number }[]; lopWarning: string | null; rejectCode: 'short_notice' | 'full' | 'too_long' | null; tooLong: boolean; maxLength: number;
+  behalf?: 'tl' | 'admin' | null; direct?: boolean; slow?: boolean; personName?: string;
 }
 export interface CalendarDay {
   day: string; off: boolean; hasType: boolean; holiday: string | null;

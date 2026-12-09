@@ -5,6 +5,7 @@ import { cycleOf, isOff, patternOn, reasonTooLong, type Assignment, type Pattern
 import { LIVE_STATUSES, fmtDayLong, fmtQ, quarter, type Half } from '@/lib/leave';
 import { actionsFor, chargedDays, decide, noticeGiven, noticeNeeded, parseRules, splitLeaveLop, stretchDays, type Actions, type Decision, type FullHalf, type Rules, type SplitLine } from '@/lib/leave-rules';
 import { balanceOf, leaveReady, offCounts, type Db } from '@/lib/leave-server';
+import { isPayrollLocked } from '@/lib/leave-credits';
 
 /** Leave requests: applying, the 5-minute window, the decision, cancelling, editing and approving. One person's requests are
  *  always decided one after another (a lock), so two people can never both take the last spot. */
@@ -72,10 +73,10 @@ export async function roster(db: Db, userId: number) {
   return { patterns, assigns, isOff: (d: string) => isOff(patterns, patternOn(assigns, d, cycle), d), hasType: (d: string) => patternOn(assigns, d, cycle) !== null };
 }
 
-export function validateApplyInput(i: ApplyInput, today: string): string | null {
+export function validateApplyInput(i: ApplyInput, today: string, allowPast = false): string | null {
   if (!isIsoDate(i.start) || !isIsoDate(i.end)) return 'Pick a start and an end date.';
   if (i.end < i.start) return 'The end date can’t be before the start date.';
-  if (i.start < today) return 'You can’t apply for past dates. If you were absent, your TL adds it.';
+  if (i.start < today && !allowPast) return 'You can’t apply for past dates. If you were absent, your TL adds it.';
   const H = ['full', 'first', 'second'];
   if (!H.includes(i.startHalf) || !H.includes(i.endHalf)) return 'Choose a full day, the first half or the second half.';
   if (i.start === i.end ? i.startHalf !== i.endHalf : (i.startHalf === 'first' || i.endHalf === 'second')) {
@@ -94,6 +95,8 @@ export interface Preview {
   balance: number; held: number; available: number; balanceAfter: number;
   fullHalves: FullHalf[]; applicantHasTl: boolean; tlName: string | null;
   lopWarning: string | null; rules: Rules;
+  /** Set when a TL or an admin applies for the person. `direct`: approved straight away. `slow`: needs an admin before the 5 minutes. */
+  behalf: 'tl' | 'admin' | null; direct: boolean; slow: boolean; personName: string;
 }
 
 /**
@@ -101,22 +104,26 @@ export interface Preview {
  * notice, the daily limit, and what would happen at the end of the 5 minutes. Used for the live preview, when the request is
  * saved, and again when it is decided.
  */
-export async function computeRequest(db: Db, userId: number, input: ApplyInput, o: { appliedAt: Date; excludeLeaveId?: string; deciding?: boolean }): Promise<Preview> {
+export async function computeRequest(db: Db, userId: number, input: ApplyInput, o: { appliedAt: Date; excludeLeaveId?: string; deciding?: boolean; behalf?: 'tl' | 'admin' }): Promise<Preview> {
   const person = await loadPerson(db, userId);
   if (person.status !== 'active' || !APPLY_ROLES.includes(person.role)) throw new HttpError(403, 'Leave is for agents, team leads and QA.');
   const { rules, missing } = await loadRules(db);
   if (!rules) throw new HttpError(409, `Leave rules aren’t set up yet (${missing.join(', ')}). Ask an admin.`);
   const appliedDate = toIstDate(o.appliedAt);
-  const bad = validateApplyInput(input, appliedDate);
+  const behalf = o.behalf ?? null;
+  const bad = validateApplyInput(input, appliedDate, !!behalf);
   if (bad) throw new HttpError(400, bad);
+  // a backdated leave can't reach into a payroll month that is already locked
+  if (behalf && input.start < appliedDate && isPayrollLocked(input.start, o.appliedAt)) throw new HttpError(400, 'That date is in a payroll month that is already locked, so it can’t be added now.');
+  const who = behalf ? person.name : 'You';
 
   const clash = await db.query<{ leave_id: string }>(
     `SELECT leave_id FROM leave_requests WHERE user_id = $1 AND status = ANY($2::text[]) AND leave_id <> $3 AND start_date <= $5 AND end_date >= $4 LIMIT 1`,
     [userId, SPOT_STATUSES, o.excludeLeaveId ?? '', input.start, input.end]);
-  if (clash[0]) throw new HttpError(409, `You already have a request on those dates (${clash[0].leave_id}).`);
+  if (clash[0]) throw new HttpError(409, behalf ? `${person.name} already has a request on those dates (${clash[0].leave_id}).` : `You already have a request on those dates (${clash[0].leave_id}).`);
 
   const ro = await roster(db, userId);
-  if (!ro.assigns.length) throw new HttpError(409, 'You have no roster type yet. Ask your TL.');
+  if (!ro.assigns.length) throw new HttpError(409, behalf ? `${person.name} has no roster type yet. Set one in Roster first.` : 'You have no roster type yet. Ask your TL.');
   const req = { start_date: input.start, end_date: input.end, start_half: input.startHalf, end_half: input.endHalf };
   const days = chargedDays(req, ro.isOff, ro.hasType);
   if (!days.length) throw new HttpError(400, 'Those days are all week-offs, so there is nothing to apply for.');
@@ -150,7 +157,7 @@ export async function computeRequest(db: Db, userId: number, input: ApplyInput, 
 
   const fullHalves: FullHalf[] = [];
   const lim = await limitFor(db, person.role);
-  if (person.role === 'agent' || person.role === 'tl') {
+  if (behalf !== 'admin' && (person.role === 'agent' || person.role === 'tl')) { // an admin applying for someone skips the daily limit
     const counts = await offCounts(db, person.role, days.map(d => d.day), userId, true, o.deciding && o.excludeLeaveId ? { appliedAt: o.appliedAt.toISOString(), leaveId: o.excludeLeaveId } : undefined);
     for (const d of days) for (const half of (d.half === 'full' ? ['first', 'second'] : [d.half]) as ('first' | 'second')[]) {
       const limit = lim(d.day, half), count = counts[`${d.day}|${half}`] ?? 0;
@@ -160,17 +167,28 @@ export async function computeRequest(db: Db, userId: number, input: ApplyInput, 
 
   const tl = person.role === 'agent' ? await tlOfPerson(db, userId) : null;
   const stretchEff = stretch || 1;
-  const decision = decide({ rules, stretch: stretchEff, leave: split.leave, lop: split.lop, startDate: input.start, appliedDate, applicantHasTl: !!tl, fullHalves, fmtDay: fmtDayLong });
+  let decision = decide({ rules, stretch: stretchEff, leave: split.leave, lop: split.lop, startDate: input.start, appliedDate, applicantHasTl: !!tl, fullHalves, fmtDay: fmtDayLong });
   const needed = noticeNeeded(stretchEff, rules), given = noticeGiven(input.start, appliedDate);
   const total = quarter(split.leave + split.lop);
-  const deciderText = decision.outcome === 'auto_approve' ? 'The system, after the 5 minutes' : decision.outcome === 'reject' ? 'Rejected automatically (you can send it to your TL)'
+  // applying for someone else: an admin approves directly (no notice or daily-limit checks, balance still checked); a TL goes
+  // through the normal check when there is enough notice, and everything else goes to an admin, never back to the TL
+  const slow = behalf === 'tl' && (input.start <= appliedDate || (split.leave > 0 && given < needed));
+  if (behalf === 'admin') decision = { outcome: 'auto_approve', why: 'Applied by an admin: approved directly. Notice and the daily limit are skipped, the balance is still checked' };
+  else if (behalf === 'tl') {
+    if (slow) decision = { outcome: 'route', level: 'admin', why: input.start < appliedDate ? 'Past date, applied on behalf: needs an admin' : input.start === appliedDate ? 'For today: needs an admin' : 'Short notice: needs an admin' };
+    else if (decision.outcome === 'route') decision = { outcome: 'route', level: 'admin', why: decision.why || 'It can’t be auto-approved, so it goes to an admin, never back to the TL who applied' };
+    else if (decision.outcome === 'reject') decision = { outcome: 'route', level: 'admin', why: decision.note };
+  }
+  const direct = behalf === 'admin';
+  const deciderText = direct ? 'Approved directly' : behalf && decision.outcome === 'route' ? 'An admin'
+    : decision.outcome === 'auto_approve' ? 'The system, after the 5 minutes' : decision.outcome === 'reject' ? 'Rejected automatically (you can send it to your TL)'
     : decision.level === 'tl' ? `Your TL${tl ? ` (${tl.name})` : ''}` : 'An admin';
   return {
     days, lines: split.lines, leave: split.leave, lop: split.lop, stretch: stretchEff, run, runParts, noticeNeeded: needed, noticeGiven: given,
     decision, deciderText, why: decision.outcome === 'reject' ? decision.note : decision.why,
     balance, held, available, balanceAfter: quarter(available - split.leave), fullHalves, applicantHasTl: !!tl, tlName: tl?.name ?? null,
-    lopWarning: split.lop > 0 ? `Out of ${fmtQ(total)} day${total === 1 ? '' : 's'}, ${fmtQ(split.lop)} ${split.lop === 1 ? 'day' : 'days'} will be LOP since you don’t have enough leave` : null,
-    rules,
+    lopWarning: split.lop > 0 ? `Out of ${fmtQ(total)} day${total === 1 ? '' : 's'}, ${fmtQ(split.lop)} ${split.lop === 1 ? 'day' : 'days'} will be LOP since ${behalf ? `${who} doesn’t` : 'you don’t'} have enough leave` : null,
+    rules, behalf, direct, slow, personName: person.name,
   };
 }
 
@@ -189,10 +207,10 @@ async function adminIds(db: Db, exceptUserId?: number): Promise<number[]> {
 export interface ReqRow {
   leave_id: string; user_id: number; type: string; status: string; applied_at: string; reason: string | null; start_date: string; end_date: string;
   start_half: Half; end_half: Half; with_level: 'tl' | 'admin' | null; with_since: string | null; reject_code: string | null; reject_note: string | null;
-  cancel_deadline: string | null; holds_spot: boolean; sent_to_tl: boolean; window_ends_at: string | null; stretch_days: number | null;
+  cancel_deadline: string | null; holds_spot: boolean; sent_to_tl: boolean; window_ends_at: string | null; stretch_days: number | null; applied_by_user_id: number | null;
 }
 const REQ_COLS = `leave_id, user_id, type, status, applied_at, reason, to_char(start_date,'YYYY-MM-DD') AS start_date, to_char(end_date,'YYYY-MM-DD') AS end_date,
-  start_half, end_half, with_level, with_since, reject_code, reject_note, cancel_deadline, holds_spot, sent_to_tl, window_ends_at, stretch_days`;
+  start_half, end_half, with_level, with_since, reject_code, reject_note, cancel_deadline, holds_spot, sent_to_tl, window_ends_at, stretch_days, applied_by_user_id`;
 
 /**
  * Lock order, everywhere: the advisory decision lock, then the applicant's users row, then the request row.
@@ -235,6 +253,71 @@ export async function createRequest(db: Db, userId: number, input: ApplyInput, r
   await addEvent(db, id, userId, 'applied', 'Applied', reason.trim());
   await addEvent(db, id, null, 'in_process', `In process for ${WINDOW_MINUTES} minutes. You can still edit or cancel it.`);
   return id;
+}
+
+/** Who an actor may apply for: a TL their own team (the people who report to them now), an admin anyone on the CX side. Never themselves. */
+async function behalfTarget(db: Db, actor: Approver, targetId: number): Promise<Person> {
+  if (actor.role !== 'tl' && actor.role !== 'admin') throw new HttpError(403, 'Only a TL or an admin can apply on someone’s behalf.');
+  if (actor.userId === targetId) throw new HttpError(403, 'You can’t apply on your own behalf here. Use Apply for yourself.');
+  const t = await loadPerson(db, targetId);
+  if (t.status !== 'active' || t.platform_domain === 'pcg' || !APPLY_ROLES.includes(t.role)) throw new HttpError(403, 'Leave is for agents, team leads and QA.');
+  if (actor.role === 'tl') {
+    if (t.role !== 'agent') throw new HttpError(403, 'A TL can apply for the agents in their own team.');
+    const tl = await tlOfPerson(db, targetId);
+    if (!tl || tl.userId !== actor.userId) throw new HttpError(403, 'You can apply only for people in your own team.');
+  }
+  return t;
+}
+export const checkBehalfTarget = behalfTarget;
+
+/**
+ * Apply for someone else. An admin: approved straight away, no notice or daily-limit check, the balance still checked. A TL, for
+ * their own team: with enough notice it waits the usual 5 minutes and is checked by the system; for today, a past date or short
+ * notice, and whenever the system can't approve it, it goes to an admin, never back to the TL.
+ */
+export async function createOnBehalf(db: Db, actor: Approver, targetId: number, input: ApplyInput, reason: string): Promise<{ id: string; status: string; person: string; decider: string }> {
+  if (!reason.trim()) throw new HttpError(400, 'A reason is required.');
+  if (reasonTooLong(reason.trim())) throw new HttpError(400, reasonTooLong(reason.trim())!);
+  const admin = actor.role === 'admin';
+  if (admin) await db.query(`SELECT pg_advisory_xact_lock(727001)`); // an approval writes to the ledger and the daily counts: one at a time
+  await db.query(`SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE`, [targetId]);
+  const target = await behalfTarget(db, actor, targetId);
+  const by = await loadPerson(db, actor.userId);
+  const now = new Date();
+  const p = await computeRequest(db, targetId, input, { appliedAt: now, behalf: admin ? 'admin' : 'tl' });
+  const id = (await db.query<{ id: string }>(`SELECT 'LV-' || nextval('leave_id_seq') AS id`))[0].id;
+  const type = p.leave > 0 ? 'leave' : 'lop';
+  const what = `${fmtDayLong(input.start)}${input.end !== input.start ? ` to ${fmtDayLong(input.end)}` : ''}`;
+  const base = [id, targetId, type, now.toISOString(), reason.trim(), input.start, input.end, input.startHalf, input.endHalf, actor.userId];
+  const COLS = `leave_id, user_id, type, status, applied_at, reason, start_date, end_date, start_half, end_half, applied_by_user_id, source`;
+  if (admin) {
+    await db.query(`INSERT INTO leave_requests (${COLS}, with_level, holds_spot, stretch_days, decided_by_user_id, decided_at)
+      VALUES ($1,$2,$3,'Approved',$4,$5,$6,$7,$8,$9,$10,'app',NULL,TRUE,$11,$10,NOW())`, [...base, p.stretch]);
+    await replaceLines(db, id, p.lines);
+    await postApproval(db, targetId, id, p.leave, actor.userId);
+    await addEvent(db, id, actor.userId, 'applied', `Applied for ${target.name} by ${by.name}`, reason.trim());
+    await addEvent(db, id, actor.userId, 'approved', `Approved directly by ${by.name}`);
+    await notify(db, [targetId], `${by.name} applied leave ${what} for you (${id}) and it was approved`, id);
+    return { id, status: 'Approved', person: target.name, decider: 'Approved directly' };
+  }
+  if (p.slow) { // today, a past date or short notice: it needs an admin, so it goes straight to one
+    if (p.decision.outcome !== 'route') throw new HttpError(500, 'Unexpected decision.');
+    await db.query(`INSERT INTO leave_requests (${COLS}, with_level, with_since, stretch_days)
+      VALUES ($1,$2,$3,'Pending for approval',$4,$5,$6,$7,$8,$9,$10,'app','admin',NOW(),$11)`, [...base, p.stretch]);
+    await replaceLines(db, id, p.lines);
+    await addEvent(db, id, actor.userId, 'applied', `Applied for ${target.name} by their TL, ${by.name}`, reason.trim());
+    await addEvent(db, id, null, 'sent', `Sent to an admin. ${p.decision.why}.`);
+    await notify(db, await adminIds(db, targetId), `${by.name} applied leave ${what} for ${target.name} (${id}), waiting for you`, id);
+    await notify(db, [targetId], `${by.name} applied leave ${what} for you (${id}). It is with an admin.`, id);
+    return { id, status: 'Pending for approval', person: target.name, decider: 'An admin' };
+  }
+  await db.query(`INSERT INTO leave_requests (${COLS}, window_ends_at)
+    VALUES ($1,$2,$3,'In process',$4,$5,$6,$7,$8,$9,$10,'app',$11)`, [...base, new Date(now.getTime() + WINDOW_MINUTES * 60000).toISOString()]);
+  await replaceLines(db, id, p.lines);
+  await addEvent(db, id, actor.userId, 'applied', `Applied for ${target.name} by their TL, ${by.name}`, reason.trim());
+  await addEvent(db, id, null, 'in_process', `In process for ${WINDOW_MINUTES} minutes.`);
+  await notify(db, [targetId], `${by.name} applied leave ${what} for you (${id}). It is in process for ${WINDOW_MINUTES} minutes.`, id);
+  return { id, status: 'In process', person: target.name, decider: p.deciderText };
 }
 
 /** Edit while it is still waiting: it goes back through the 5-minute check and loses its place in the queue. */
@@ -304,7 +387,7 @@ async function finalizeOne(db: Db, leaveId: string): Promise<void> {
   const person = await loadPerson(db, r.user_id);
   let p: Preview;
   try {
-    p = await computeRequest(db, r.user_id, { start: r.start_date, end: r.end_date, startHalf: r.start_half, endHalf: r.end_half }, { appliedAt: new Date(r.applied_at), excludeLeaveId: leaveId, deciding: true });
+    p = await computeRequest(db, r.user_id, { start: r.start_date, end: r.end_date, startHalf: r.start_half, endHalf: r.end_half }, { appliedAt: new Date(r.applied_at), excludeLeaveId: leaveId, deciding: true, behalf: r.applied_by_user_id ? 'tl' : undefined });
   } catch (e) {
     if (e instanceof HttpError && e.status !== 403) { // it can no longer be processed (rules changed, dates now invalid): cancel it and say why
       await cancelLines(db, leaveId);
@@ -326,8 +409,8 @@ async function finalizeOne(db: Db, leaveId: string): Promise<void> {
   } else if (d.outcome === 'route') {
     await db.query(`UPDATE leave_requests SET status = 'Pending for approval', with_level = $2, with_since = NOW(), stretch_days = $3 WHERE leave_id = $1`, [leaveId, d.level, p.stretch]);
     const tl = d.level === 'tl' ? await tlOfPerson(db, r.user_id) : null;
-    await addEvent(db, leaveId, null, 'sent', `Sent to ${d.level === 'tl' ? `your TL${tl ? ` (${tl.name})` : ''}` : 'an admin'}. ${d.why}.`);
-    await notify(db, d.level === 'tl' && tl ? [tl.userId] : await adminIds(db, r.user_id), `${person.name} applied for leave ${what} (${leaveId}), waiting for you`, leaveId);
+    await addEvent(db, leaveId, null, 'sent', `Sent to ${d.level === 'tl' ? `${r.applied_by_user_id ? 'the' : 'your'} TL${tl ? ` (${tl.name})` : ''}` : 'an admin'}. ${d.why}.`);
+    await notify(db, d.level === 'tl' && tl ? [tl.userId] : await adminIds(db, r.user_id), r.applied_by_user_id ? `${(await loadPerson(db, r.applied_by_user_id)).name} applied leave ${what} for ${person.name} (${leaveId}), waiting for you` : `${person.name} applied for leave ${what} (${leaveId}), waiting for you`, leaveId);
   } else {
     const today = toIstDate(new Date());
     await db.query(`UPDATE leave_requests SET status = 'Auto-rejected', reject_code = $2, reject_note = $3, cancel_deadline = $4, holds_spot = $5, stretch_days = $6, decided_at = NOW() WHERE leave_id = $1`,
@@ -412,7 +495,7 @@ export async function approverContext(db: Db, r: ReqRow, who: Approver) {
   const lop = lines.filter(l => l.kind === 'lop').reduce((a, l) => a + Number(l.charge), 0);
   const isTl = who.role === 'tl' && !!tl && tl.userId === who.userId;
   const actions: Actions = actionsFor({ userId: who.userId, role: who.role, isTlOfApplicant: isTl },
-    { applicantUserId: r.user_id, withLevel: r.with_level ?? 'admin', sentToTl: r.sent_to_tl, fullDay: fullHalves.length > 0, stretch, startDate: r.start_date, today: toIstDate(new Date()), lop }, rules, !!tl);
+    { applicantUserId: r.user_id, appliedByUserId: r.applied_by_user_id, withLevel: r.with_level ?? 'admin', sentToTl: r.sent_to_tl, fullDay: fullHalves.length > 0, stretch, startDate: r.start_date, today: toIstDate(new Date()), lop }, rules, !!tl);
   return { rules, person, tl, stretch, fullHalves, lop, actions };
 }
 

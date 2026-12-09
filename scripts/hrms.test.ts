@@ -6,23 +6,23 @@ import { nextCreditDate, payrollWindow } from '../lib/leave-views';
 
 const flat = (role: string, skills?: string[]) => hrmsMenu(role, skills).flatMap(s => s.items.map(i => `${s.group}/${i.label}${i.scope ? ` (${i.scope})` : ''}`));
 
-test('an agent with only the leave skill gets the three Me screens, and nothing else', () => {
-  assert.deepEqual(flat('agent', ['leave:use:access']), ['Me/Home', 'Me/My requests', 'Me/Statement']);
+test('an agent with only the leave skill gets the four Me screens, and nothing else', () => {
+  assert.deepEqual(flat('agent', ['leave:use:access']), ['Me/Home', 'Me/My requests', 'Me/Notifications', 'Me/Statement']);
 });
 test('no leave or roster skill means no HRMS menu at all', () => {
   assert.deepEqual(hrmsMenu('agent', []), []);
   assert.deepEqual(hrmsMenu('agent', undefined).length, 0);
 });
 test('the Roster item follows the roster skill and says how much of it the person sees', () => {
-  assert.deepEqual(flat('agent', ['leave:use:access', 'roster:view:access']), ['Me/Home', 'Me/My requests', 'Me/Statement', 'Team/Roster (View)']);
+  assert.deepEqual(flat('agent', ['leave:use:access', 'roster:view:access']), ['Me/Home', 'Me/My requests', 'Me/Notifications', 'Me/Statement', 'Team/Roster (View)']);
   assert.ok(flat('quality', ['leave:use:access', 'roster:view:access']).includes('Team/Roster (View)'));
 });
-test('a team lead sees Approvals and their own team on Roster', () => {
+test('a team lead sees Approvals, Apply on behalf, Team calendar, Team and people and their own team on Roster', () => {
   const m = flat('tl', ['leave:use:access', 'leave:approve:access', 'roster:view:access']);
-  assert.deepEqual(m, ['Me/Home', 'Me/My requests', 'Me/Statement', 'Team/Approvals', 'Team/Roster (Own team)']);
+  assert.deepEqual(m, ['Me/Home', 'Me/My requests', 'Me/Notifications', 'Me/Statement', 'Team/Approvals', 'Team/Apply on behalf (Own team)', 'Team/Team calendar (Own team)', 'Team/Team and people (Own team)', 'Team/Roster (Own team)']);
 });
-test('an admin (the Manager, and HR) has no My requests or Statement, and sees everyone on Roster (Manager home is not built yet, so no Home item)', () => {
-  assert.deepEqual(flat('admin', []), ['Team/Approvals', 'Team/Roster (Everyone)']);
+test('an admin (the Manager, and HR) has no My requests or Statement, sees everyone, and has the Admin screens (Manager home is not built yet, so no Home item)', () => {
+  assert.deepEqual(flat('admin', []), ['Me/Notifications', 'Team/Approvals', 'Team/Apply on behalf (Everyone)', 'Team/Team calendar (Everyone)', 'Team/Team and people (Everyone)', 'Team/Roster (Everyone)', 'Admin/Adjustments and cash-outs', 'Admin/Credit status', 'Admin/Audit log', 'Admin/Controls']);
 });
 test('unknown roles fall back to agent', () => {
   assert.equal(asPortalRole('sr_tl'), 'agent');
