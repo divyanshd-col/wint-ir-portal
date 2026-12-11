@@ -83,7 +83,7 @@ export async function GET(req: NextRequest) {
             }
           }
 
-          const chatIdProp = props.find((p: any) => String(p?.name || '').trim().toLowerCase() === 'chat id');
+          const chatIdProp = props.find((p: any) => String(p?.name || '').trim().toLowerCase() === 'chat-id');
           const chatIdVal = String(chatIdProp?.snapshot_value ?? chatIdProp?.selected_value ?? '').trim();
           if (linkedVal === 'true' && /^\d+$/.test(chatIdVal) && Number(chatIdVal) > 0) {
             await linkCallToChat(call.id, chatIdVal);
