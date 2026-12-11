@@ -487,7 +487,7 @@ function extractCallLinkProperties(body: any): {
     if (name === 'chat linked call') {
       if (val.toLowerCase() === 'true') isChatLinked = true;
       else if (val.toLowerCase() === 'false') isChatLinked = false;
-    } else if (name === 'chat id') {
+    } else if (name === 'chat-id') {
       // Only accept numeric chat IDs (ignore NIL, NA, 0, -, etc.)
       if (/^\d+$/.test(val) && Number(val) > 0) {
         explicitChatId = val;
