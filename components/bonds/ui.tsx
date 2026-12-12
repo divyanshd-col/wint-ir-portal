@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { tenureText } from '@/lib/bonds/format';
 
 /**
  * Shared styles for the Bond Tracker. Monochrome on purpose: hierarchy comes from weight and grey levels, and the
@@ -23,7 +24,8 @@ export const fmtIst = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
 export const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(2)}%`);
 export const inr = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `₹${Math.round(v).toLocaleString('en-IN')}`);
-export const months = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(1)} mo`);
+/** Tenure for display: "6M", "2Y 1M", "30 days" (see tenureText). */
+export const months = tenureText;
 export const bps = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${v}`);
 
 export function Muted({ children }: { children: React.ReactNode }) {

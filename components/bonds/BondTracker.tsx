@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toCsv } from '@/lib/bonds/derive';
 import { PLATFORM_LABEL, type BondView, type HistoryPoint, type Platform, type PlatformView, type TrackerData } from '@/lib/bonds/types';
 import { compareWithWint, competitorOnly, type CompareResult } from '@/lib/bonds/compare';
-import { commonWithWint, issuerGroups, type IsinGroup, type IssuerGroup } from '@/lib/bonds/entity';
+import { commonWithWint, issuerGroups, tenureRows, type IsinGroup, type IssuerGroup, type TenureRow } from '@/lib/bonds/entity';
 import { applyFilters, DEFAULT_FILTERS, sanitizeFilters, type FilterState } from '@/lib/bonds/filters';
 import { resolveColumns, sanitizePrefs, type ColumnPrefs } from '@/lib/bonds/columnState';
 import { DataTable, tableCsvRows, type ColumnDef } from './table/DataTable';
@@ -30,6 +30,8 @@ type GapShow = 'listed' | 'losing' | 'different_tenure' | 'only_wint' | 'all';
 
 interface ViewState { tab: Tab; filters: FilterState; columns: Partial<Record<Tab, ColumnPrefs>>; gapShow: GapShow }
 const DEFAULT_VIEW: ViewState = { tab: 'common', filters: DEFAULT_FILTERS, columns: {}, gapShow: 'listed' };
+
+const toggleKey = (s: Set<string>, k: string) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; };
 
 function sanitizeView(raw: unknown): ViewState {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -132,6 +134,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<BondView | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expandedIsins, setExpandedIsins] = useState<Set<string>>(new Set());
   const [view, setView] = usePersistentState<ViewState>('bondTracker.v1', DEFAULT_VIEW, sanitizeView);
   const { tab, filters } = view;
 
@@ -197,7 +200,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
 
   const counts: Record<Tab, number> = { common: common.length, gaps: gaps.length, missing: missing.length, all: allRows.length, same: same.length, changes: changes.length };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const defsFor: Record<Tab, ColumnDef<any, any>[]> = { common: commonColumns, gaps: gapColumns, missing: missingColumns, all: bondColumns, same: sameIsinColumns, changes: bondColumns };
+  const defsFor: Record<Tab, ColumnDef<any, any, any>[]> = { common: commonColumns, gaps: gapColumns, missing: missingColumns, all: bondColumns, same: sameIsinColumns, changes: bondColumns };
   const prefs = view.columns[tab] ?? null;
   const cols = resolveColumns(defsFor[tab], prefs);
 
@@ -209,7 +212,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
   const exportCsv = () => {
     const rows: unknown[] = tab === 'gaps' ? gaps : tab === 'missing' ? missing : tab === 'all' ? allRows : tab === 'same' ? same : changes;
     const { head, body } = tab === 'common'
-      ? tableCsvRows(cols.visible as ColumnDef<IssuerGroup, IsinGroup>[], common, (g) => g.isins)
+      ? tableCsvRows(cols.visible as ColumnDef<IssuerGroup, IsinGroup, TenureRow>[], common, (g) => g.isins)
       : tableCsvRows(cols.visible, rows);
     const url = URL.createObjectURL(new Blob([toCsv(head, body)], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a');
@@ -223,12 +226,18 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
     const common_ = { columns: cols.visible, sort: prefs?.sort ?? null, onSort, empty: 'Nothing matches.' };
     switch (tab) {
       case 'common':
-        return <DataTable<IssuerGroup, IsinGroup> {...common_} rows={common} rowKey={(g) => g.key}
+        return <DataTable<IssuerGroup, IsinGroup, TenureRow> {...common_} rows={common} rowKey={(g) => g.key}
           expandable={{
             isOpen: (g) => expanded.has(g.key),
-            toggle: (g) => setExpanded((s) => { const n = new Set(s); if (n.has(g.key)) n.delete(g.key); else n.add(g.key); return n; }),
+            toggle: (g) => setExpanded((s) => toggleKey(s, g.key)),
             children: (g) => g.isins, childKey: (i) => i.key,
-            onChildClick: (i) => setOpen(i.offers.find((o) => o.platform === 'wint') ?? i.offers[0]),
+            grand: {
+              isOpen: (i, g) => expandedIsins.has(`${g.key}|${i.key}`),
+              toggle: (i, g) => setExpandedIsins((s) => toggleKey(s, `${g.key}|${i.key}`)),
+              items: (i) => tenureRows(i),
+              key: (t) => t.label,
+              onClick: (t) => setOpen(t.offers.find((o) => o.platform === 'wint') ?? t.offers[0]),
+            },
           }} />;
       case 'gaps': return <DataTable {...common_} rows={gaps} rowKey={(r) => r.wint.platformBondId} onRowClick={(r) => setOpen(r.wint)} />;
       case 'missing': return <DataTable {...common_} rows={missing} rowKey={(r) => r.isin} onRowClick={(r) => setOpen(r.best)} />;

@@ -8,8 +8,36 @@
  * join through their name, using aliases learned from rows that do have one.
  */
 import { COMPETITORS, SOURCES, type BondView, type Competitor, type Platform } from './types';
+import { tenureText } from './format';
 
 export const EARLY_EXIT = new Set(['Flexi', 'Auto-sell']);
+
+/** "flexi", "auto-sell" or "maturity": how an offer ends. */
+export const offerKind = (o: Pick<BondView, 'instrumentType'>) => (EARLY_EXIT.has(o.instrumentType) ? o.instrumentType.toLowerCase() : 'maturity');
+
+export interface TenureRow {
+  /** The displayed tenure ("6M", "2Y 1M"); offers that round to the same label share a row. */
+  label: string;
+  /** Shortest exact tenure in the row, for ordering. */
+  months: number | null;
+  kinds: string[];
+  offers: BondView[];
+}
+
+/** Level 3: an ISIN's listed offers on every platform, one row per displayed tenure, shortest first. */
+export function tenureRows(g: Pick<IsinGroup, 'offers'>): TenureRow[] {
+  const rows = new Map<string, TenureRow>();
+  for (const o of g.offers) {
+    if (o.status === 'not_listed') continue;
+    const label = tenureText(o.tenureMonths);
+    const r = rows.get(label) ?? { label, months: null, kinds: [], offers: [] };
+    r.offers.push(o);
+    if (o.tenureMonths !== null) r.months = r.months === null ? o.tenureMonths : Math.min(r.months, o.tenureMonths);
+    if (!r.kinds.includes(offerKind(o))) r.kinds.push(offerKind(o));
+    rows.set(label, r);
+  }
+  return [...rows.values()].sort((a, b) => (a.months ?? 1e9) - (b.months ?? 1e9));
+}
 
 /** `E:549K` for a company ISIN; `GOV:00` (central) or `GOV:<state code>` for government securities. */
 export function issuerKeyFromIsin(isin: string): string {

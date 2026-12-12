@@ -1,9 +1,48 @@
 'use client';
 
 import { SOURCES, PLATFORM_LABEL, type BondView, type Platform } from '@/lib/bonds/types';
-import { EARLY_EXIT, distinctProductName, type IsinGroup, type IssuerGroup, type PlatformSummary } from '@/lib/bonds/entity';
+import { EARLY_EXIT, distinctProductName, offerKind, type IsinGroup, type IssuerGroup, type PlatformSummary, type TenureRow } from '@/lib/bonds/entity';
+import type { BestPick } from '@/lib/bonds/best';
 import { C, ExternalLink, Muted, inr, months, pct } from './ui';
 import { soldText } from '@/lib/bonds/format';
+
+/** Best column: the best tenure + YTM combination across platforms (rule in lib/bonds/best.ts). */
+export function BestCell({ pick }: { pick: BestPick | null }) {
+  if (!pick) return <span className={C.muted}>—</span>;
+  const o = pick.offer;
+  const kind = offerKind(o);
+  const tip = pick.reason === 'shorter'
+    ? `Top YTM: ${pct(pick.top.xirrPct)} for ${months(pick.top.tenureMonths)} on ${PLATFORM_LABEL[pick.top.platform]}. This pays ${pick.gapBps} bps less for ${months(pick.top.tenureMonths! - o.tenureMonths!)} shorter.`
+    : 'Highest YTM; no shorter option within 0.50%';
+  return (
+    <div title={tip} className="whitespace-nowrap">
+      <span className="font-semibold">{pct(o.xirrPct)}</span><span className={C.sub}> · {months(o.tenureMonths)}</span>
+      <Muted>{PLATFORM_LABEL[o.platform]}{kind !== 'maturity' ? ` · ${kind}` : ''}</Muted>
+    </div>
+  );
+}
+
+/** Level 3, first column: the tenure and how the offers in it end. */
+export function TenureLabel({ row }: { row: TenureRow }) {
+  return <div><span className="font-medium">{row.label}</span><span className={`ml-1.5 text-[11px] ${C.muted}`}>{row.kinds.join(' · ')}</span></div>;
+}
+
+/** Level 3, a platform column: that platform's offer at this tenure. */
+export function TenureCell({ row, p }: { row: TenureRow; p: Platform }) {
+  const offers = row.offers.filter((o) => o.platform === p);
+  if (!offers.length) return <span className={C.muted}>—</span>;
+  const o = [...offers].sort((a, b) => Number(b.status === 'live') - Number(a.status === 'live') || (b.xirrPct ?? -1) - (a.xirrPct ?? -1))[0];
+  const more = offers.length - 1;
+  const kind = offerKind(o);
+  const sub = [kind !== 'maturity' ? kind : null, o.position !== null ? `#${o.position}` : null, o.status !== 'live' ? o.status.replace('_', ' ') : null].filter(Boolean).join(' · ');
+  return (
+    <div className={o.status === 'live' ? '' : C.muted} title={offers.map((x) => `${pct(x.xirrPct)} · ${months(x.tenureMonths)} · ${offerKind(x)} · ${x.status.replace('_', ' ')}`).join('\n')}>
+      <span className="font-medium">{pct(o.xirrPct)}</span>
+      {more > 0 && <span className={`ml-1 text-[11px] ${C.muted}`}>+{more}</span>}
+      {sub && <Muted>{sub}</Muted>}
+    </div>
+  );
+}
 
 /** Issuer level: best live YTM, then "live offers · best position". */
 export function SummaryCell({ s, best }: { s: PlatformSummary; best?: boolean }) {

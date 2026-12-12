@@ -1,13 +1,14 @@
 'use client';
 
 import { COMPETITORS, SOURCES, PLATFORM_LABEL, type BondStatus, type BondView, type Competitor, type Platform } from '@/lib/bonds/types';
-import { EARLY_EXIT, distinctProductName, type IsinGroup, type IssuerGroup } from '@/lib/bonds/entity';
+import { EARLY_EXIT, distinctProductName, offerKind, type IsinGroup, type IssuerGroup, type TenureRow } from '@/lib/bonds/entity';
+import { bestCombination, type BestPick } from '@/lib/bonds/best';
 import { RESULT_ORDER, type CompetitorOnly, type WintComparison } from '@/lib/bonds/compare';
 import { FLAG_TEXT } from '@/lib/bonds/derive';
 import { offerType } from '@/lib/bonds/filters';
 import { soldText } from '@/lib/bonds/format';
 import type { ColumnDef } from './table/DataTable';
-import { IsinCell, SummaryCell } from './CommonWithWint';
+import { BestCell, IsinCell, SummaryCell, TenureCell, TenureLabel } from './CommonWithWint';
 import { CompetitorCell, ResultTag, RESULT_TEXT, bestOn, gapTone } from './WintVsMarket';
 import { C, Muted, bps, inr, months, pct } from './ui';
 
@@ -21,21 +22,40 @@ const heldOffer = (g: IsinGroup, p: Platform) => {
   const os = g.offers.filter((o) => o.platform === p && o.status !== 'not_listed');
   return os.find((o) => !EARLY_EXIT.has(o.instrumentType)) ?? os[0] ?? null;
 };
+/** Best tenure + YTM combination, cached per issuer / ISIN group (both render and sort ask for it). */
+const bestCache = new WeakMap<object, BestPick | null>();
+const bestOf = (g: IssuerGroup | IsinGroup): BestPick | null => {
+  if (!bestCache.has(g)) bestCache.set(g, bestCombination('offers' in g ? g.offers : g.isins.flatMap((i) => i.offers)));
+  return bestCache.get(g)!;
+};
+
 const bestAcross = (s: Record<Platform, { bestYtm: number | null }>): { p: Platform; ytm: number } | null =>
   SOURCES.reduce<{ p: Platform; ytm: number } | null>((b, p) => (s[p].bestYtm !== null && (!b || s[p].bestYtm! > b.ytm) ? { p, ytm: s[p].bestYtm! } : b), null);
 
-export const commonColumns: ColumnDef<IssuerGroup, IsinGroup>[] = [
+export const commonColumns: ColumnDef<IssuerGroup, IsinGroup, TenureRow>[] = [
   {
     id: 'issuer', label: 'Issuer',
     render: (g) => <div title={g.names.length > 1 ? g.names.join(' · ') : undefined}><span className="font-medium">{g.name}</span><Muted>{g.isins.length} ISIN{g.isins.length > 1 ? 's' : ''}</Muted></div>,
     renderChild: (i, g) => { const w = distinctProductName(i.offers.find((o) => o.platform === 'wint' && o.name)?.name, g.name); return <div><span className="font-mono">{i.isin ?? 'no ISIN'}</span><Muted>{i.maturityDate ?? ''}{w ? ` · Wint: ${w}` : ''}</Muted></div>; },
+    renderGrandchild: (t) => <TenureLabel row={t} />,
     sortValue: (g) => g.name, csvChild: (i, g) => `${g.name} ${i.isin ?? ''}`.trim(),
   },
   { id: 'rating', label: 'Rating', render: (g) => g.ratings.slice(0, 2).join(', ') || '—', renderChild: (i) => i.rating ?? '—', sortValue: (g) => g.ratings[0] ?? null, csvChild: (i) => i.rating },
-  ...SOURCES.map((p): ColumnDef<IssuerGroup, IsinGroup> => ({
+  {
+    id: 'bestCombo', label: 'Best', title: 'Highest YTM, unless a shorter option pays less than 0.50% below it',
+    render: (g) => <BestCell pick={bestOf(g)} />, renderChild: (i) => <BestCell pick={bestOf(i)} />,
+    sortValue: (g) => bestOf(g)?.offer.xirrPct ?? null,
+    csvColumns: [
+      { label: 'Best YTM', value: (g) => bestOf(g)?.offer.xirrPct ?? null, child: (i) => bestOf(i)?.offer.xirrPct ?? null },
+      { label: 'Best tenure (months)', value: (g) => bestOf(g)?.offer.tenureMonths ?? null, child: (i) => bestOf(i)?.offer.tenureMonths ?? null },
+      { label: 'Best platform', value: (g) => { const o = bestOf(g)?.offer; return o ? `${PLATFORM_LABEL[o.platform]}${offerKind(o) !== 'maturity' ? ` ${offerKind(o)}` : ''}` : null; }, child: (i) => { const o = bestOf(i)?.offer; return o ? `${PLATFORM_LABEL[o.platform]}${offerKind(o) !== 'maturity' ? ` ${offerKind(o)}` : ''}` : null; } },
+    ],
+  },
+  ...SOURCES.map((p): ColumnDef<IssuerGroup, IsinGroup, TenureRow> => ({
     id: p, label: PLATFORM_LABEL[p], align: R, title: 'Best live YTM · live offers · best rank',
     render: (g) => <SummaryCell s={g.byPlatform[p]} best={bestAcross(g.byPlatform)?.p === p} />,
     renderChild: (i) => <IsinCell g={i} p={p} />,
+    renderGrandchild: (t) => <TenureCell row={t} p={p} />,
     sortValue: (g) => g.byPlatform[p].bestYtm, csvChild: (i) => heldOffer(i, p)?.xirrPct ?? null,
   })),
   {
