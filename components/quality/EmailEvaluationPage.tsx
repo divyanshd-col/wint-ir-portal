@@ -494,14 +494,7 @@ export default function EmailEvaluationPage({
   const [dispositionFilter, setDispositionFilter] = useState('');
   const [disputeFilter, setDisputeFilter] = useState('');
   const [availableDispositions, setAvailableDispositions] = useState<string[]>([]);
-  const [availableAgents, setAvailableAgents] = useState<string[]>([
-    'Aman Sharma',
-    'Apoorv',
-    'Bhavika',
-    'Kriti',
-    'Priya Singh',
-    'Vedant G',
-  ]);
+  const [availableAgents, setAvailableAgents] = useState<string[]>([]);
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
   const [showFilterBarPicker, setShowFilterBarPicker] = useState(false);
   const [sort, setSort] = useState<{ col: SortCol; dir: 'asc' | 'desc' } | null>(null);
@@ -693,9 +686,13 @@ export default function EmailEvaluationPage({
         if (data.summary) {
           setSummary(data.summary);
         }
-        if (data.agentBreakdown && data.agentBreakdown.length > 0) {
+        if (Array.isArray(data.availableAgents) && data.availableAgents.length > 0) {
+          setAvailableAgents(
+            Array.from(new Set<string>(data.availableAgents.filter(Boolean))).sort()
+          );
+        } else if (data.agentBreakdown && data.agentBreakdown.length > 0) {
           const names = data.agentBreakdown.map((a: any) => a.agent_name).filter(Boolean);
-          setAvailableAgents(prev => Array.from(new Set([...prev, ...names])).sort());
+          setAvailableAgents(Array.from(new Set<string>(names)).sort());
         }
         if (data.assignedDispositions && Array.isArray(data.assignedDispositions)) {
           setAvailableDispositions(data.assignedDispositions);
@@ -1074,34 +1071,60 @@ export default function EmailEvaluationPage({
             </svg>
           </div>
 
-          {/* Agent Filter Search Input */}
-          <div style={{ position: 'relative', width: 170 }}>
-            <input
-              type="text"
-              placeholder="Search by Agent…"
+          {/* Agent Filter: Dropdown of mapped team members for CX TLs; search input for QA/Admin */}
+          {isTL ? (
+            <UISelect
               value={agentFilter}
               onChange={(e) => setAgentFilter(e.target.value)}
               style={{
-                width: '100%',
                 height: 32,
-                padding: '0 10px 0 28px',
+                padding: '0 10px',
                 border: `1px solid ${agentFilter ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`,
                 borderRadius: 8,
-                background: 'var(--qa-fill-light)',
-                color: 'var(--qa-text)',
+                background: 'var(--qa-card)',
+                color: agentFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
                 fontSize: 13,
                 fontFamily: 'inherit',
                 outline: 'none',
-                boxSizing: 'border-box',
+                cursor: 'pointer',
               }}
-            />
-            <svg
-              width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-              style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}
             >
-              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </div>
+              <option value="">All Agents</option>
+              {agentOptions.map((agent) => (
+                <option key={agent} value={agent}>
+                  {agent}
+                </option>
+              ))}
+            </UISelect>
+          ) : (
+            <div style={{ position: 'relative', width: 170 }}>
+              <input
+                type="text"
+                placeholder="Search by Agent…"
+                value={agentFilter}
+                onChange={(e) => setAgentFilter(e.target.value)}
+                style={{
+                  width: '100%',
+                  height: 32,
+                  padding: '0 10px 0 28px',
+                  border: `1px solid ${agentFilter ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`,
+                  borderRadius: 8,
+                  background: 'var(--qa-fill-light)',
+                  color: 'var(--qa-text)',
+                  fontSize: 13,
+                  fontFamily: 'inherit',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+              <svg
+                width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
+                style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}
+              >
+                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </div>
+          )}
 
           {/* Disposition Filter Dropdown */}
           <UISelect

@@ -7,7 +7,7 @@ import { isRateLimited } from '@/lib/rate-limit';
 import {
   getClient,
   createAuthCode,
-  isAllowedRedirectUri,
+  isTrustedRedirect,
   signConsentToken,
   verifyConsentToken,
   OAUTH_SCOPE,
@@ -152,9 +152,9 @@ export async function GET(req: Request): Promise<Response> {
   const client = await getClient(p.clientId);
   if (!client) {
     return htmlPage('Unknown application', `<h1 class="err">Unknown application</h1>
-      <p>This connection request references a client that isn't registered. Please start again from Claude.</p>`, 400);
+      <p>This connection request references a client that isn't registered. Please start again from your AI app (Claude, ChatGPT, Gemini).</p>`, 400);
   }
-  if (!p.redirectUri || !client.redirectUris.includes(p.redirectUri) || !isAllowedRedirectUri(p.redirectUri)) {
+  if (!isTrustedRedirect(client, p.redirectUri)) {
     return htmlPage('Invalid redirect', `<h1 class="err">Invalid redirect URL</h1>
       <p>The redirect URL for this request is not registered for this application, so we can't safely continue.</p>`, 400);
   }
@@ -250,18 +250,16 @@ export async function POST(req: Request): Promise<Response> {
   const client = await getClient(p.clientId);
   if (
     !client ||
-    !p.redirectUri ||
-    !client.redirectUris.includes(p.redirectUri) ||
-    !isAllowedRedirectUri(p.redirectUri)
+    !isTrustedRedirect(client, p.redirectUri)
   ) {
     return htmlPage('Invalid request', `<h1 class="err">Invalid request</h1>
-      <p>We couldn't verify this connection request. Please start again from Claude.</p>`, 400);
+      <p>We couldn't verify this connection request. Please start again from your AI app (Claude, ChatGPT, Gemini).</p>`, 400);
   }
 
   const who = await eligibleUser();
   if (who === 'none' || who === null) {
     return htmlPage('Session expired', `<h1 class="err">Session expired</h1>
-      <p>Please start the connection again from Claude.</p>`, 401);
+      <p>Please start the connection again from your AI app.</p>`, 401);
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -276,7 +274,7 @@ export async function POST(req: Request): Promise<Response> {
   };
   if (!verifyConsentToken(p.consentToken, fields, now)) {
     return htmlPage('Request expired', `<h1 class="err">This request expired</h1>
-      <p>For your security, please start the connection again from Claude.</p>`, 400);
+      <p>For your security, please start the connection again from your AI app.</p>`, 400);
   }
 
   if (p.decision !== 'approve') {

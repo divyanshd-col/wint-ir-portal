@@ -120,8 +120,8 @@ export async function approvalsList(db: Db, viewer: Viewer, tab: 'waiting' | 'do
   if (tab === 'waiting') {
     const rows = await db.query<{ leave_id: string }>(
       `SELECT r.leave_id FROM leave_requests r WHERE r.status = 'Pending for approval' AND r.user_id <> $1
-         AND ($2 = 'admin' OR EXISTS (SELECT 1 FROM reporting_lines l WHERE l.user_id = r.user_id AND l.tl_user_id = $1 AND l.effective_from <= CURRENT_DATE
-                AND l.effective_from = (SELECT MAX(effective_from) FROM reporting_lines x WHERE x.user_id = r.user_id AND x.effective_from <= CURRENT_DATE)))
+         AND ($2 = 'admin' OR (r.applied_by_user_id IS NULL AND EXISTS (SELECT 1 FROM reporting_lines l WHERE l.user_id = r.user_id AND l.tl_user_id = $1 AND l.effective_from <= CURRENT_DATE
+                AND l.effective_from = (SELECT MAX(effective_from) FROM reporting_lines x WHERE x.user_id = r.user_id AND x.effective_from <= CURRENT_DATE))))
         ORDER BY r.with_since, r.leave_id`, [viewer.userId, viewer.role]);
     ids = rows.map(r => r.leave_id);
   } else {
@@ -139,7 +139,8 @@ export async function approvalsList(db: Db, viewer: Viewer, tab: 'waiting' | 'do
     const lines = await db.query<{ kind: string; charge: string }>(`SELECT kind, charge FROM leave_days WHERE leave_id = $1 AND state <> 'cancelled'`, [id]);
     const leave = quarter(lines.filter(l => l.kind === 'leave').reduce((a, l) => a + Number(l.charge), 0));
     const lop = quarter(lines.filter(l => l.kind === 'lop').reduce((a, l) => a + Number(l.charge), 0));
-    const item: Record<string, unknown> = { request: r, person: { name: person.name, role: person.role }, tlName: tl?.name ?? null, leave, lop };
+    const appliedBy = r.applied_by_user_id ? (await loadPerson(db, r.applied_by_user_id)).name : null;
+    const item: Record<string, unknown> = { request: r, person: { name: person.name, role: person.role }, tlName: tl?.name ?? null, appliedBy, leave, lop };
     if (tab === 'waiting' && rules) {
       const c = await approverContext(db, r, viewer);
       const why = await db.query<{ text: string }>(`SELECT text FROM leave_events WHERE leave_id = $1 AND event IN ('sent','forwarded','moved_up') ORDER BY at DESC, id DESC LIMIT 1`, [id]);
@@ -186,8 +187,8 @@ export async function statementFor(db: Db, userId: number) {
   };
 }
 
-export async function listNotifications(db: Db, userId: number) {
-  const items = await db.query(`SELECT id, created_at, text, leave_id, read_at, needs_ack, acked_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 50`, [userId]);
+export async function listNotifications(db: Db, userId: number, limit = 50) {
+  const items = await db.query(`SELECT id, created_at, text, leave_id, read_at, needs_ack, acked_at, kind FROM notifications WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT $2`, [userId, limit]);
   const unread = Number((await db.query<{ n: string }>(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = $1 AND read_at IS NULL`, [userId]))[0].n);
   return { items, unread };
 }
