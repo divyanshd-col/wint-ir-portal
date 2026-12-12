@@ -17,8 +17,18 @@ const SEARCH_URL = 'https://broking-api.stablebonds.in/v2/filter-search/query';
 const DETAIL_URL = 'https://broking-api.stablebonds.in/v2/bond-details/';
 export const DETAIL_CAP = 40;
 export const DETAIL_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-/** Detail fetching stops after this long so a slow site can't push the whole run past Vercel's 120 s limit; the rest wait for the next run. */
-export const DETAIL_BUDGET_MS = 40_000;
+/**
+ * Stable's whole scrape (listing passes + detail fetches) stops starting new detail fetches after this long, so a slow
+ * site can't push the run past Vercel's 120 s limit; remaining details wait for the next run.
+ */
+export const STABLE_DEADLINE_MS = 60_000;
+/** Stable's servers disagree (some hold every listing, some miss ~27 live bonds), so passes repeat until complete. */
+export const MAX_PASSES = 5;
+/**
+ * A server missing listings also reports the smaller total, so one pass served entirely by it looks complete. Two
+ * passes make that unlikely (both would have to hit only that server).
+ */
+export const MIN_PASSES = 2;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
 
@@ -118,6 +128,11 @@ export function isinsToDetail(items: StableItem[], cache: Map<string, StaticEntr
 export interface StableScrape extends Omit<PlatformResult, 'status'> {
   /** Fetched bond details to cache: ISIN → interest frequency. */
   staticUpdates: { isin: string; interestFrequency: string | null }[];
+  /** Largest listing total any response reported. */
+  reportedTotal: number;
+  /** False when even after all passes fewer distinct listings came back than reported. */
+  complete: boolean;
+  passes: number;
 }
 
 export const stableKey = (it: StableItem) => `${it.isin ?? ''}|${it.autoSellTenureId ?? ''}`;
@@ -134,35 +149,52 @@ export function mergePasses(passes: StableItem[][]): StableItem[] {
   return [...out.values()].sort((a, b) => (a.listPosition ?? 0) - (b.listPosition ?? 0));
 }
 
-export async function scrapeStableBonds(runDate: string, cache: Map<string, StaticEntry> = new Map(), now = Date.now()): Promise<StableScrape> {
-  const counter: RequestCounter = { n: 0 };
-  let maxCount = 0;
-  const pass = async (): Promise<StableItem[]> => {
+type Page = { count?: number; items?: StableItem[] };
+
+/**
+ * Full listing passes, merged, until the distinct listings reach the largest total any response reported, or
+ * `maxPasses`. Each page may come from a different server, so a later pass fills what an earlier one missed.
+ */
+export async function collectPasses(
+  fetchPage: (page: number, size: number) => Promise<Page>,
+  opts: { maxPasses?: number; minPasses?: number; pageSize?: number; pause?: () => Promise<unknown> } = {},
+): Promise<{ items: StableItem[]; reportedTotal: number; passes: number }> {
+  const size = opts.pageSize ?? PAGE_SIZE;
+  let reported = 0;
+  let firstRequest = true;
+  const passes: StableItem[][] = [];
+  for (let p = 0; p < (opts.maxPasses ?? MAX_PASSES); p++) {
     const got: StableItem[] = [];
     for (let page = 0; page < MAX_PAGES; page++) {
-      if (counter.n > 0) await sleep(1_500);
-      const res = await postJson<{ count?: number; items?: StableItem[] }>(
-        SEARCH_URL,
-        { filters: [], paginationRequest: { page, size: PAGE_SIZE } }, // no sort: the API's default listing order
-        counter,
-      );
+      if (!firstRequest) await opts.pause?.();
+      firstRequest = false;
+      const res = await fetchPage(page, size);
       if (!Array.isArray(res.items)) throw new Error('Stable Bonds response changed: no items list');
-      maxCount = Math.max(maxCount, num(res.count) ?? 0);
+      reported = Math.max(reported, num(res.count) ?? 0);
       got.push(...res.items);
-      if (res.items.length < PAGE_SIZE || got.length >= maxCount) break;
+      if (res.items.length < size || got.length >= reported) break;
     }
-    return got;
-  };
-  const passes = [await pass()];
-  if (mergePasses(passes).length < maxCount) passes.push(await pass()); // one retry pass when the first came up short
+    passes.push(got);
+    if (passes.length >= (opts.minPasses ?? MIN_PASSES) && mergePasses(passes).length >= reported) break;
+  }
   const items = mergePasses(passes);
+  return { items, reportedTotal: Math.max(reported, items.length), passes: passes.length };
+}
+
+export async function scrapeStableBonds(runDate: string, cache: Map<string, StaticEntry> = new Map(), now = Date.now()): Promise<StableScrape> {
+  const counter: RequestCounter = { n: 0 };
+  const started = Date.now();
+  const { items, reportedTotal, passes } = await collectPasses(
+    (page, size) => postJson<Page>(SEARCH_URL, { filters: [], paginationRequest: { page, size } }, counter), // no sort: default listing order
+    { pause: () => sleep(1_500) },
+  );
+  const complete = items.length >= reportedTotal;
   const warnings: string[] = [];
-  if (items.length < maxCount) warnings.push(`Stable reported up to ${maxCount} listings; ${items.length} distinct were read after ${passes.length} pass(es)`);
+  if (!complete) warnings.push(`Returned ${items.length} of ${reportedTotal} listings after ${passes} passes`);
   const staticUpdates: StableScrape['staticUpdates'] = [];
-  const detailStart = Date.now();
   const toFetch = isinsToDetail(items, cache, now);
   for (const [i, id] of toFetch.entries()) {
-    if (Date.now() - detailStart > DETAIL_BUDGET_MS) { warnings.push(`Repayment details: ${toFetch.length - i} ISINs left for the next run (time budget)`); break; }
+    if (Date.now() - started > STABLE_DEADLINE_MS) { warnings.push(`Repayment details: ${toFetch.length - i} ISINs left for the next run (time budget)`); break; }
     await sleep(1_500);
     try {
       staticUpdates.push({ isin: id, interestFrequency: parseStablePayout(await fetchJson(`${DETAIL_URL}${id}`, counter)) });
@@ -175,5 +207,5 @@ export async function scrapeStableBonds(runDate: string, cache: Map<string, Stat
   for (const u of staticUpdates) payout.set(u.isin, u.interestFrequency);
   const parsed = parseStableItems(items, runDate, payout);
   warnings.push(...parsed.warnings);
-  return { platform: 'stable_money', rows: parsed.rows, warnings, requests: counter.n, staticUpdates };
+  return { platform: 'stable_money', rows: parsed.rows, warnings, requests: counter.n, staticUpdates, reportedTotal, complete, passes };
 }

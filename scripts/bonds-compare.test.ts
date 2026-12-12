@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { compareWithWint, competitorOnly, median, resultFor, TIE_BPS } from '../lib/bonds/compare';
 import { buildWintRows, parseWintProducts, type WintProduct } from '../lib/bonds/sources/wint';
 import type { BondView, Platform } from '../lib/bonds/types';
+import { bestCombination } from '../lib/bonds/best';
+import { tenureRows } from '../lib/bonds/entity';
 
 const v = (platform: Platform, over: Partial<BondView> = {}): BondView => ({
   platform, platformBondId: over.isin ?? 'INE000A00001', isin: 'INE000A00001', issuer: 'Alpha', name: null, status: 'live',
@@ -156,4 +158,66 @@ test('Wint MLDs: index-linked multipliers carry no yield; other MLD types are la
   assert.equal(rows[1].xirrPct, 13.85);
   assert.equal(rows[1].yieldLabel, 'Max YTM (MLD)');
   assert.equal(rows[2].yieldLabel, 'Min return (MLD)');
+});
+
+/* ── Best combination: every scenario agreed with product ops (lib/bonds/best.ts) ──────────────── */
+
+// o(platform, tenure months, YTM, extra fields)
+const o = (platform: Platform, tenureMonths: number | null, xirrPct: number | null, over: Partial<BondView> = {}) =>
+  v(platform, { platformBondId: `${platform}-${tenureMonths}-${xirrPct}-${over.status ?? 'live'}`, tenureMonths, xirrPct, ...over });
+const pick = (...offers: BondView[]) => bestCombination(offers);
+const show = (p: ReturnType<typeof bestCombination>) => (p ? `${p.offer.platform} ${p.offer.tenureMonths}M ${p.offer.xirrPct}% ${p.reason}` : null);
+
+test('best combination: highest YTM, unless a shorter option pays less than 0.50% below it', () => {
+  // S1 one offer
+  assert.equal(show(pick(o('wint', 16, 10.5))), 'wint 16M 10.5% top');
+  // S2 shorter and higher: it is the top
+  assert.equal(show(pick(o('wint', 16, 10.5), o('wint', 6, 10.6, { instrumentType: 'Flexi' }))), 'wint 6M 10.6% top');
+  // S3 same tenure: higher YTM
+  assert.equal(show(pick(o('wint', 16, 10.2), o('stable_money', 16, 10.5))), 'stable_money 16M 10.5% top');
+  // S4 equal YTM: shorter
+  assert.equal(show(pick(o('stable_money', 16, 10.5), o('grip', 6, 10.5))), 'grip 6M 10.5% top');
+  // S5 shorter, 20 bps below the top
+  const s5 = pick(o('stable_money', 16, 10.5), o('wint', 6, 10.3, { instrumentType: 'Flexi' }))!;
+  assert.equal(show(s5), 'wint 6M 10.3% shorter');
+  assert.equal(s5.gapBps, 20);
+  assert.equal(s5.top.platform, 'stable_money');
+  // S6 exactly 50 bps below: the allowance is "less than 0.5", so the top wins
+  assert.equal(show(pick(o('wint', 16, 10.5), o('wint', 6, 10.0))), 'wint 16M 10.5% top');
+  // S7 60 bps below
+  assert.equal(show(pick(o('wint', 16, 10.5), o('wint', 6, 9.9))), 'wint 16M 10.5% top');
+  // S8 two shorter options qualify: highest YTM among them
+  assert.equal(show(pick(o('wint', 16, 10.5), o('wint', 6, 10.3), o('wint', 3, 10.1))), 'wint 6M 10.3% shorter');
+  // S9 two shorter options at the same YTM: the shorter one
+  assert.equal(show(pick(o('wint', 16, 10.5), o('wint', 6, 10.3), o('grip', 3, 10.3))), 'grip 3M 10.3% shorter');
+  // S10 no chaining: 6M is 70 bps below the top, even though it is 30 bps below 12M
+  assert.equal(show(pick(o('wint', 24, 10.5), o('wint', 12, 10.1), o('wint', 6, 9.8))), 'wint 12M 10.1% shorter');
+  // S11 within a month of each other = the same tenure (as in Who pays more), so higher YTM wins
+  assert.equal(show(pick(o('wint', 16.0, 10.5), o('stable_money', 15.9, 10.4))), 'wint 16M 10.5% top');
+  assert.equal(show(pick(o('wint', 16.0, 10.5), o('stable_money', 15.0, 10.4))), 'wint 16M 10.5% top'); // exactly 1 month
+  // S12 a flexi that is also the highest YTM
+  assert.equal(show(pick(o('wint', 16, 10.5), o('wint', 6, 10.6, { instrumentType: 'Flexi' }))), 'wint 6M 10.6% top');
+  // S13 full tie: Wint first, then better rank
+  assert.equal(show(pick(o('stable_money', 12, 10.5, { position: 1 }), o('wint', 12, 10.5, { position: 9 }))), 'wint 12M 10.5% top');
+  assert.equal(show(pick(o('grip', 12, 10.5, { position: 7 }), o('stable_money', 12, 10.5, { position: 2 }))), 'stable_money 12M 10.5% top');
+  // S14 sold-out, coming-soon and gone offers are ignored
+  assert.equal(show(pick(o('grip', 16, 11, { status: 'sold_out' }), o('wint', 16, 10.5), o('wint', 6, 10.2), o('groww', 3, 12, { status: 'coming_soon' }), o('stable_money', 2, 12, { status: 'not_listed' }))), 'wint 6M 10.2% shorter');
+  // S15 no YTM (index-linked MLD) or no tenure: skipped
+  assert.equal(show(pick(o('wint', 16, null, { instrumentType: 'MLD' }), o('groww', null, 12), o('wint', 20, 9.5))), 'wint 20M 9.5% top');
+  // S16 Grip is judged on its base rate, not the top-tier rate
+  assert.equal(show(pick(o('grip', 16, 10.5, { xirrMaxPct: 11 }), o('wint', 16, 10.6))), 'wint 16M 10.6% top');
+  // S17 nothing live
+  assert.equal(pick(o('wint', 16, 10.5, { status: 'sold_out' })), null);
+  assert.equal(pick(), null);
+});
+
+test('tenure rows: one row per displayed tenure across platforms, shortest first; gone offers dropped', () => {
+  const rows = tenureRows({ offers: [
+    o('wint', 16.0, 10.5), o('stable_money', 15.6, 10.4), o('wint', 5.9, 10, { instrumentType: 'Flexi' }),
+    o('stable_money', 6.2, 10.1, { instrumentType: 'Auto-sell' }), o('grip', 16, 11, { status: 'not_listed' }), o('grip', 16, 10.9, { status: 'sold_out' }),
+  ] });
+  assert.deepEqual(rows.map((r) => [r.label, r.kinds.join('+'), r.offers.map((x) => x.platform).join('+')]), [
+    ['6M', 'flexi+auto-sell', 'wint+stable_money'],
+    ['16M', 'maturity', 'wint+stable_money+grip'],
+  ]);
 });
