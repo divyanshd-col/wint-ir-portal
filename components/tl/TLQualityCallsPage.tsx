@@ -110,6 +110,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
 
   // Filters State for Evaluated Calls
+  const [callIdSearch, setCallIdSearch] = useState('');
   const [phoneSearch, setPhoneSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
   const [agentsList, setAgentsList] = useState<string[]>([]);
@@ -163,6 +164,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     setLoadingEntries(true);
     try {
       const p = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (callIdSearch.trim()) p.set('callId', callIdSearch.trim());
       if (phoneSearch.trim()) p.set('phone', phoneSearch.trim());
       if (agentFilter) p.set('agent', agentFilter);
       if (dateFrom) p.set('dateFrom', dateFrom);
@@ -191,7 +193,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     } finally {
       setLoadingEntries(false);
     }
-  }, [phoneSearch, agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
+  }, [callIdSearch, phoneSearch, agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
 
   useEffect(() => {
     fetchEvaluatedCalls();
@@ -409,6 +411,13 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
           <div className="qfilters">
             <input
               type="text"
+              placeholder="Search by Call ID…"
+              value={callIdSearch}
+              onChange={e => { setCallIdSearch(e.target.value); setPage(0); }}
+              style={{ ...chipInputStyle, width: 145 }}
+            />
+            <input
+              type="text"
               placeholder="Search by Phone…"
               value={phoneSearch}
               onChange={e => { setPhoneSearch(e.target.value); setPage(0); }}
@@ -455,8 +464,9 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               <option value="reviewed">Reviewed Disputes</option>
               <option value="none">No Dispute</option>
             </UISelect>
-            <button type="button" className="qf-chip" disabled={!(phoneSearch || agentFilter || dateFrom || dateTo || iqsMin || iqsMax || disputeFilter)}
+            <button type="button" className="qf-chip" disabled={!(callIdSearch || phoneSearch || agentFilter || dateFrom || dateTo || iqsMin || iqsMax || disputeFilter)}
                 onClick={() => {
+                  setCallIdSearch('');
                   setPhoneSearch('');
                   setAgentFilter('');
                   setDateFrom('');

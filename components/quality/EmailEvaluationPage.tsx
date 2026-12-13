@@ -493,6 +493,8 @@ export default function EmailEvaluationPage({
   const [agentFilter, setAgentFilter] = useState('');
   const [dispositionFilter, setDispositionFilter] = useState('');
   const [disputeFilter, setDisputeFilter] = useState('');
+  const [iqsMin, setIqsMin] = useState('');
+  const [iqsMax, setIqsMax] = useState('');
   const [availableDispositions, setAvailableDispositions] = useState<string[]>([]);
   const [availableAgents, setAvailableAgents] = useState<string[]>([]);
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
@@ -907,7 +909,7 @@ export default function EmailEvaluationPage({
     cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
   });
 
-  const hasFilters = Boolean(search || agentFilter || dispositionFilter || disputeFilter || period.period !== 'all');
+  const hasFilters = Boolean(search || agentFilter || dispositionFilter || disputeFilter || iqsMin || iqsMax || period.period !== 'all');
   const cols = TAB_COLS[tab];
   const iqsOf = (i: EvaluationItem) => Number(i.effective_score ?? i.quality_score ?? -1);
   const sortKey = (i: EvaluationItem, col: SortCol): string | number => {
@@ -922,13 +924,24 @@ export default function EmailEvaluationPage({
       default: return i.reviewed_at ?? '';
     }
   };
-  const sortedItems = !sort ? items : [...items].sort((a, b) => {
+  const filteredItems = items.filter((item) => {
+    const rawScore = item.effective_score ?? item.quality_score;
+    const score = rawScore != null ? Math.round(Number(rawScore)) : null;
+    if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) {
+      if (score === null || score < Number(iqsMin)) return false;
+    }
+    if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) {
+      if (score === null || score > Number(iqsMax)) return false;
+    }
+    return true;
+  });
+  const sortedItems = !sort ? filteredItems : [...filteredItems].sort((a, b) => {
     const x = sortKey(a, sort.col), y = sortKey(b, sort.col);
     const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
     return sort.dir === 'asc' ? cmp : -cmp;
   });
 
-  const paging = usePaging(sortedItems, `${tab}|${search}|${agentFilter}|${dispositionFilter}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
+  const paging = usePaging(sortedItems, `${tab}|${search}|${agentFilter}|${dispositionFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
 
   const agentOptions = Array.from(new Set([
     ...availableAgents,
@@ -1151,6 +1164,24 @@ export default function EmailEvaluationPage({
             ))}
           </UISelect>
 
+          <span className="qf-group">
+            <span className="qf-label">IQS</span>
+            <input
+              type="number"
+              value={iqsMin}
+              onChange={(e) => setIqsMin(e.target.value)}
+              placeholder="min"
+              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
+            />
+            <input
+              type="number"
+              value={iqsMax}
+              onChange={(e) => setIqsMax(e.target.value)}
+              placeholder="max"
+              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
+            />
+          </span>
+
           {/* Date Range Filter Chip */}
           <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
             <button
@@ -1239,6 +1270,8 @@ export default function EmailEvaluationPage({
               setAgentFilter('');
               setDispositionFilter('');
               setDisputeFilter('');
+              setIqsMin('');
+              setIqsMax('');
               setPeriod({ period: 'all' });
             }}
             style={{
