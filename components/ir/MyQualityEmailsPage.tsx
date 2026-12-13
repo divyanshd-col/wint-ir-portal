@@ -149,6 +149,8 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
   const [search, setSearch] = useState('');
   const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
+  const [iqsMin, setIqsMin] = useState('');
+  const [iqsMax, setIqsMax] = useState('');
 
   // Dispute state
   const [disputingId, setDisputingId] = useState<string | null>(null);
@@ -314,17 +316,27 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
       }
       if (complianceFilter === 'compliant' && item.compliance_passed === false) return false;
       if (complianceFilter === 'breach' && item.compliance_passed !== false) return false;
+      const rawScore = item.effective_score ?? item.quality_score;
+      const score = rawScore != null ? Math.round(Number(rawScore)) : null;
+      if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) {
+        if (score === null || score < Number(iqsMin)) return false;
+      }
+      if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) {
+        if (score === null || score > Number(iqsMax)) return false;
+      }
       return true;
     });
-  }, [activeTab, evaluatedItems, disputesRaisedItems, reviewedDisputesItems, search, complianceFilter]);
+  }, [activeTab, evaluatedItems, disputesRaisedItems, reviewedDisputesItems, search, complianceFilter, iqsMin, iqsMax]);
 
   const [sort, toggleSort] = useSort();
   const sortedItems = sortRows(currentTabItems, sort, { date: r => r.sent_at, agent: r => r.agent_name, intent: r => r.intent_l1, iqs: r => r.effective_score ?? r.quality_score });
-  const paging = usePaging(sortedItems, `${activeTab}|${search}|${complianceFilter}|${period.period}|${period.customFrom}|${period.customTo}`);
-  const hasFilters = Boolean(search || complianceFilter);
+  const paging = usePaging(sortedItems, `${activeTab}|${search}|${complianceFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
+  const hasFilters = Boolean(search || complianceFilter || iqsMin || iqsMax);
   const clearFilters = () => {
     setSearch('');
     setComplianceFilter('');
+    setIqsMin('');
+    setIqsMax('');
   };
 
   const tabStyle = (active: boolean): React.CSSProperties => ({
@@ -429,6 +441,24 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
               <option value="compliant">Compliant</option>
               <option value="breach">Non-Compliant</option>
             </UISelect>
+
+            <span className="qf-group">
+              <span className="qf-label">IQS</span>
+              <input
+                type="number"
+                value={iqsMin}
+                onChange={(e) => setIqsMin(e.target.value)}
+                placeholder="min"
+                style={{ ...chipInputStyle, width: 70 }}
+              />
+              <input
+                type="number"
+                value={iqsMax}
+                onChange={(e) => setIqsMax(e.target.value)}
+                placeholder="max"
+                style={{ ...chipInputStyle, width: 70 }}
+              />
+            </span>
 
             <PeriodRangeChip value={period} onChange={setPeriod} />
 

@@ -666,6 +666,8 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
 
   const [sortR, toggleSortR] = useSort();
   const [disputeFilter, setDisputeFilter] = useState('');
+  const [iqsMin, setIqsMin] = useState('');
+  const [iqsMax, setIqsMax] = useState('');
   const filteredReplies = replies.filter(r => {
     if (disputeFilter) {
       if (disputeFilter === 'forwarded_to_tl') {
@@ -676,6 +678,14 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         if (r.dispute_status && r.dispute_status !== 'None') return false;
       }
     }
+    const rawScore = r.effective_score ?? r.quality_score;
+    const score = rawScore != null ? Math.round(Number(rawScore)) : null;
+    if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) {
+      if (score === null || score < Number(iqsMin)) return false;
+    }
+    if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) {
+      if (score === null || score > Number(iqsMax)) return false;
+    }
     return true;
   });
   const sortedReplies = sortRows(filteredReplies, sortR, {
@@ -685,7 +695,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     iqs: r => r.effective_score ?? r.quality_score,
     dispute: r => r.dispute_status ?? '',
   });
-  const paging = usePaging(sortedReplies, `${selectedAgent}|${disputeFilter}|${period.period}|${period.customFrom}|${period.customTo}`);
+  const paging = usePaging(sortedReplies, `${selectedAgent}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
 
   return (
     <div>
@@ -887,6 +897,23 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
               <option key={name} value={name}>{name}</option>
             ))}
           </UISelect>
+          <span className="qf-group">
+            <span className="qf-label">IQS</span>
+            <input
+              type="number"
+              value={iqsMin}
+              onChange={e => setIqsMin(e.target.value)}
+              placeholder="min"
+              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
+            />
+            <input
+              type="number"
+              value={iqsMax}
+              onChange={e => setIqsMax(e.target.value)}
+              placeholder="max"
+              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
+            />
+          </span>
           <PeriodRangeChip value={period} onChange={setPeriod} />
           <UISelect
             value={disputeFilter}
@@ -898,7 +925,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
             <option value="reviewed">Reviewed Disputes</option>
             <option value="none">No Dispute</option>
           </UISelect>
-          <button type="button" className="qf-chip" disabled={!(selectedAgent || disputeFilter || period.period !== 'all')} onClick={() => { setSelectedAgent(''); setDisputeFilter(''); setPeriod(DEFAULT_PERIOD); }}>
+          <button type="button" className="qf-chip" disabled={!(selectedAgent || disputeFilter || iqsMin || iqsMax || period.period !== 'all')} onClick={() => { setSelectedAgent(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}>
               Reset Filters
             </button>
           <div style={{ flex: 1 }} />
