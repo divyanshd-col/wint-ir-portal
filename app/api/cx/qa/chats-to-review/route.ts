@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/api-guard';
 import { PASCAL_TO_DB, ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL, isBotAgent } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { computeIqsFromRawParams, isJunkDisposition } from '@/lib/quality';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -223,10 +224,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Agent / Interaction filter: bot_only | all | human_only | has_calls (default: human_only)
   const agentFilter = searchParams.get('agent_filter') || 'human_only';
   if (agentFilter === 'human_only') {
-    extraWhere += ` AND (a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (15, 447, 784))`;
+    extraWhere += ` AND (a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`;
     filters.agentFilter = 'human_only';
   } else if (agentFilter === 'bot_only') {
-    extraWhere += ` AND (a.name = 'Robylon AI' OR c.agent_id IN (15, 447, 784))`;
+    extraWhere += ` AND (a.name = 'Robylon AI' OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`;
     filters.agentFilter = 'bot_only';
   } else if (agentFilter === 'has_calls') {
     extraWhere += ` AND EXISTS (
@@ -441,10 +442,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     }
 
     const isBotOnly = r.conversation_type === 'bot'
-      || r.agent_name === 'Robylon AI'
-      || r.agent_name === 'Robylon'
-      || r.agent_name === 'Robylon Automation'
-      || (r.agent_id !== null && [15, 447, 784].includes(Number(r.agent_id)));
+      || isBotAgent(r.agent_id, r.agent_name);
 
     const isJunk = isJunkDisposition(r.disposition, r.sub_disposition);
 

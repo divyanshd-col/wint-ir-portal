@@ -113,23 +113,29 @@ export async function GET(req: NextRequest) {
   const period = searchParams.get('period') ?? 'current';
   const { dateFrom, dateTo } = getDateRange(period, searchParams.get('from'), searchParams.get('to'));
 
-  // ── Resolve list of TLs ──────────────────────────────────────────────────────
+  // ── Resolve list of active CX TLs dynamically from User Management (users table) ─
   const config = await readConfig();
-  const configTLs = (config.users as any[])
-    .filter(u => u.role === 'tl')
-    .map(u => u.agentName || u.name || u.email)
-    .filter(Boolean);
-
-  const dbTLsRows = await query<{ tl_name: string }>(`
-    SELECT DISTINCT tl_name
-    FROM agents
-    WHERE tl_name IS NOT NULL AND tl_name != ''
-    ORDER BY tl_name
+  const userTLsRows = await query<{ tl_name: string }>(`
+    SELECT DISTINCT TRIM(COALESCE(NULLIF(TRIM(name), ''), email)) AS tl_name
+    FROM users
+    WHERE role = 'tl'
+      AND status = 'active'
+      AND (platform_domain = 'cx' OR platform_domain IS NULL)
+      AND LOWER(email) NOT LIKE 'test-%'
   `, []);
-  const dbTLs = dbTLsRows.map(r => r.tl_name);
+  let allTLs = Array.from(new Set(userTLsRows.map(r => r.tl_name.trim()).filter(Boolean))).sort();
 
-  const CANONICAL_CX_TLS = ['Anusha', 'Harsh', 'Kriti', 'Neha C', 'Priya Sundar', 'Puja', 'Rishitha', 'Vedant G', 'Yashika'];
-  const allTLs = Array.from(new Set([...configTLs, ...dbTLs, ...CANONICAL_CX_TLS])).sort();
+  // Fallback to active agents.tl_name only if users table returned no TLs
+  if (allTLs.length === 0) {
+    const dbTLsRows = await query<{ tl_name: string }>(`
+      SELECT DISTINCT TRIM(tl_name) AS tl_name
+      FROM agents
+      WHERE status = 'active'
+        AND tl_name IS NOT NULL AND TRIM(tl_name) != ''
+      ORDER BY tl_name
+    `, []);
+    allTLs = Array.from(new Set(dbTLsRows.map(r => r.tl_name.trim()).filter(Boolean))).sort();
+  }
 
   // ── Resolve agent names ──────────────────────────────────────────────────────
   let agentNames: string[];

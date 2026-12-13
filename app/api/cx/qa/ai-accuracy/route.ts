@@ -56,18 +56,30 @@ export async function GET(req: NextRequest) {
 
   await ensureAuditColumns();
 
-  // Load distinct QA reviewers
-  let qas: string[] = ['Sindhu', 'Yashvi', 'Manorathi', 'Dipti', 'Nandani', 'Isna'];
+  // Load active CX QA reviewers dynamically from DB
+  let qas: string[] = [];
   try {
-    const revRows = await query<{ name: string }>(`
-      SELECT DISTINCT reviewed_by AS name FROM call_evaluations WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
-      UNION
-      SELECT DISTINCT reviewed_by AS name FROM email_reply_evaluations WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
-      UNION
-      SELECT DISTINCT reviewed_by AS name FROM iqs_scores WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
-    `).catch(() => []);
-    const fromDb = revRows.map(r => r.name).filter(Boolean);
-    qas = Array.from(new Set([...qas, ...fromDb])).sort();
+    const userQaRows = await query<{ name: string }>(`
+      SELECT DISTINCT TRIM(COALESCE(NULLIF(TRIM(name), ''), email)) AS name
+      FROM users
+      WHERE role = 'quality'
+        AND status = 'active'
+        AND (platform_domain = 'cx' OR platform_domain IS NULL)
+        AND LOWER(email) NOT LIKE 'test-%'
+      ORDER BY name
+    `);
+    qas = Array.from(new Set(userQaRows.map(r => r.name.trim()).filter(Boolean))).sort();
+
+    if (qas.length === 0) {
+      const revRows = await query<{ name: string }>(`
+        SELECT DISTINCT reviewed_by AS name FROM call_evaluations WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
+        UNION
+        SELECT DISTINCT reviewed_by AS name FROM email_reply_evaluations WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
+        UNION
+        SELECT DISTINCT reviewed_by AS name FROM iqs_scores WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
+      `).catch(() => []);
+      qas = revRows.map(r => r.name).filter(Boolean).sort();
+    }
   } catch {
     // ignore
   }

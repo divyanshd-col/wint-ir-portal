@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL } from '@/lib/cx/bots';
 import { storeGetIQSFlags, type IQSFlag } from '@/lib/store';
 import { readConfig } from '@/lib/config';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -144,7 +145,7 @@ export async function GET(req: NextRequest) {
           )
           AND (a.status IS NULL OR a.status != 'inactive')
           AND (a.name IS NULL OR a.name != 'Robylon AI')
-          AND (c.agent_id IS NULL OR c.agent_id NOT IN (15, 447, 784))
+          AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))
       `, chatParams);
       return parseInt(rows[0]?.cnt ?? '0', 10);
     })(),
@@ -422,7 +423,7 @@ export async function GET(req: NextRequest) {
       (async () => {
         const params: any[] = [];
         const whereParts: string[] = [
-          `(a.name IN ('Robylon', 'Robylon AI', 'Robylon Automation') OR c.agent_id IN (15, 447, 784))`,
+          `(a.name IN ('Robylon', 'Robylon AI', 'Robylon Automation') OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`,
           `c.tags->>'disposition' IS NOT NULL`,
           `c.tags->>'disposition' != ''`,
           `c.tags->>'disposition' NOT ILIKE '%junk%'`,
