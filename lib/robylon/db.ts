@@ -1,4 +1,5 @@
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
 import { PARAM_ORDER, calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -726,9 +727,9 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
          )
     )`);
   } else if (opts.conversationType === 'human_only') {
-    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (15, 447, 784))`);
+    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType === 'bot_only') {
-    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (15, 447, 784))`);
+    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType && opts.conversationType !== 'all') {
     params.push(opts.conversationType);
     conditions.push(`c.conversation_type = $${params.length}`);
@@ -1367,7 +1368,7 @@ export async function findClosedConversationForCall(
         AND started_at <= ($2::timestamptz + INTERVAL '10 minutes')
         AND closed_at >= ($2::timestamptz - INTERVAL '10 minutes')
         AND closed_at IS NOT NULL
-      ORDER BY CASE WHEN agent_id = 447 THEN 0 ELSE 1 END ASC,
+      ORDER BY CASE WHEN agent_id = ${PRIMARY_BOT_AGENT_ID} THEN 0 ELSE 1 END ASC,
                ABS(EXTRACT(EPOCH FROM (closed_at - $2::timestamptz))) ASC
       LIMIT 1
     `, [contactId, calledAt]);
