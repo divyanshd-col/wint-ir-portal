@@ -39,7 +39,27 @@ async function safeCount(sql: string, params: any[] = []): Promise<number> {
     return Number(rows[0]?.cnt ?? 0);
   } catch (err: any) {
     console.error('[system-health-report] safeCount query failed:', err?.message || err);
-    return 0;
+    return NaN; // shown as "unknown", never as zero
+  }
+}
+
+/** The one-line result of the daily audit that ran at noon on yesterday's data. */
+async function auditLine(): Promise<string> {
+  try {
+    const rows = await query<{ overall_status: string; broken: number; warnings: number }>(`
+      SELECT overall_status,
+        (SELECT COUNT(*) FROM jsonb_array_elements(checks) c WHERE c->>'status' = 'broken')::int AS broken,
+        (SELECT COUNT(*) FROM jsonb_array_elements(checks) c WHERE c->>'status' = 'warning')::int AS warnings
+      FROM daily_system_audit_logs
+      WHERE audit_date = (NOW() AT TIME ZONE 'Asia/Kolkata')::date - 1
+    `);
+    const a = rows[0];
+    return a
+      ? `*Daily audit (yesterday):* *${a.overall_status}* (${a.broken} broken, ${a.warnings} warnings)`
+      : '*Daily audit (yesterday):* *did not run*';
+  } catch (err: any) {
+    console.error('[system-health-report] audit status query failed:', err?.message || err);
+    return '*Daily audit (yesterday):* *status unavailable*';
   }
 }
 
@@ -247,8 +267,12 @@ export async function GET(req: NextRequest) {
     const totalFailureEvents = groupedFailures.reduce((s, f) => s + f.cnt, 0);
     const hasCritical = groupedFailures.some(f => f.has_critical);
 
+    const countFailed =
+      channels.some(c => [c.incoming, c.scored, c.waitingOver4h].some(Number.isNaN)) ||
+      webhookVolumes.some(w => Number.isNaN(w.todayCount) || Number.isNaN(w.last7dCount));
+
     let statusLabel = 'All good';
-    if (hasCritical || silentOutages.length > 0 || failedItems.length > 0 || totalFailureEvents >= 5) {
+    if (countFailed || hasCritical || silentOutages.length > 0 || failedItems.length > 0 || totalFailureEvents >= 5) {
       statusLabel = 'Needs attention';
     } else if (totalWaiting4h > 0 || totalFailureEvents > 0) {
       statusLabel = 'Minor delays';
@@ -257,11 +281,13 @@ export async function GET(req: NextRequest) {
     // 5. Format Slack Message (no emojis, no backticks, clickable IDs)
     const lines: string[] = [];
     lines.push(`*Overall Status:* *${statusLabel}*${isSunday ? ' _(Sunday)_' : ''}`);
+    lines.push(await auditLine());
     lines.push('');
     lines.push('*Daily Numbers (Today IST):*');
     for (const ch of channels) {
       const waitNote = ch.waitingOver4h > 0 ? ` — *${ch.waitingOver4h} waiting >4h*` : '';
-      lines.push(`• *${ch.label}:* ${ch.incoming} in / ${ch.scored} scored${waitNote}`);
+      const n = (v: number) => (Number.isNaN(v) ? 'unknown' : v);
+      lines.push(`• *${ch.label}:* ${n(ch.incoming)} in / ${n(ch.scored)} scored${waitNote}`);
     }
 
     if (silentOutages.length > 0) {

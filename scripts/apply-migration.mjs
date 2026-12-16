@@ -26,10 +26,11 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
-const sql = readFileSync(join(ROOT, 'db/migrations/013_users_and_identity.sql'), 'utf-8');
+const file = process.argv[2] || 'db/migrations/013_users_and_identity.sql';
+const sql = readFileSync(join(ROOT, file), 'utf-8');
 
 try {
-  console.log('Running 013 users and identity schema migration…');
+  console.log(`Running ${file}…`);
   await pool.query(sql);
   console.log('✅ Migration complete.');
 } catch (err) {
