@@ -8,7 +8,7 @@
  */
 
 import { sendSlackMessage, postSlackMessage } from './slack';
-import { storeHasQualityAlert, storeMarkQualityAlert, storeHasBotQualityAlert, storeMarkBotQualityAlert } from './store';
+import { storeHasQualityAlert, storeMarkQualityAlert, storeHasBotQualityAlert, storeMarkBotQualityAlert, storeClaimSlotAlert, storeReleaseSlotAlert } from './store';
 import { appendQualityAlertToSheet } from './quality-sheet';
 import { appendComplianceAlertToSheet } from './compliance-sheet';
 
@@ -648,6 +648,25 @@ ${transcriptText.slice(0, 4000)}`;
   ].join('\n');
 }
 
+const BOT_FLAG_IDENTITY = { username: 'Wint BOT Quality Alert', icon_emoji: ':robot_face:' };
+
+async function botFlagTarget(): Promise<{ token: string; channel: string }> {
+  let token = process.env.BOT_FAIL_SLACK_BOT_TOKEN || process.env.BOT_SLACK_BOT_TOKEN || process.env.SLACK_BOT_TOKEN || process.env.SLACK_USER_TOKEN || '';
+  if (!token) {
+    try {
+      const { readConfig } = await import('./config');
+      const config = await readConfig();
+      token = config.slackUserToken || '';
+    } catch {}
+  }
+  const channel = process.env.BOT_FAIL_SLACK_CHANNEL || process.env.BOT_SLACK_CHANNEL || 'C0BRE1U3X62';
+  return { token, channel };
+}
+
+function botFlagChatLink(chatId: string): string {
+  return /^\d+$/.test((chatId || '').trim()) ? `<${ROBYLON_BASE}/${chatId}|${chatId}>` : chatId;
+}
+
 export async function fireBotQualityAlert(opts: {
   chatId: string;
   agentName?: string;
@@ -711,16 +730,7 @@ export async function fireBotQualityAlert(opts: {
     return false;
   }
 
-  let token = process.env.BOT_FAIL_SLACK_BOT_TOKEN || process.env.BOT_SLACK_BOT_TOKEN || process.env.SLACK_BOT_TOKEN || process.env.SLACK_USER_TOKEN || '';
-  if (!token) {
-    try {
-      const { readConfig } = await import('./config');
-      const config = await readConfig();
-      token = config.slackUserToken || '';
-    } catch {}
-  }
-
-  const channel = process.env.BOT_FAIL_SLACK_CHANNEL || process.env.BOT_SLACK_CHANNEL || 'C0BRE1U3X62';
+  const { token, channel } = await botFlagTarget();
   if (!token || !channel) return false;
 
   if (await storeHasBotQualityAlert(opts.chatId)) {
@@ -729,16 +739,9 @@ export async function fireBotQualityAlert(opts: {
   }
   await storeMarkBotQualityAlert(opts.chatId);
 
-  const chatLink = /^\d+$/.test((opts.chatId || '').trim())
-    ? `<${ROBYLON_BASE}/${opts.chatId}|${opts.chatId}>`
-    : opts.chatId;
+  const messageText = `Bot failed to resolve this chat : ${botFlagChatLink(opts.chatId)}`;
 
-  const messageText = `Bot failed to resolve this chat : ${chatLink}`;
-
-  const postResult = await postSlackMessage(channel, messageText, token, undefined, {
-    username: 'Wint BOT Quality Alert',
-    icon_emoji: ':robot_face:',
-  });
+  const postResult = await postSlackMessage(channel, messageText, token, undefined, BOT_FLAG_IDENTITY);
 
   const sent = postResult.ok;
   console.log(`[quality-alert] BOT quality failure Slack alert for chat ${opts.chatId} to ${channel}: ${sent ? 'SUCCESS' : 'FAILED'}`);
@@ -754,8 +757,7 @@ export async function fireBotQualityAlert(opts: {
       });
 
       await postSlackMessage(channel, summaryText, token, undefined, {
-        username: 'Wint BOT Quality Alert',
-        icon_emoji: ':robot_face:',
+        ...BOT_FLAG_IDENTITY,
         thread_ts: postResult.ts,
       });
       console.log(`[quality-alert] Posted bot failure thread summary for chat ${opts.chatId}`);
@@ -767,3 +769,112 @@ export async function fireBotQualityAlert(opts: {
   return sent;
 }
 
+
+
+// ── Missed call-slot bookings ────────────────────────────────────────────────
+// Robylon's booking workflow leaves internal notes in the transcript. These are
+// the only reliable booked / not-booked signal: the bot's own confirmation text
+// changes wording and language. Renaming them in Robylon breaks this check.
+const SLOTS_OFFERED = 'Available slots - ';
+const SLOT_CHECKED = 'Check - [';
+const SLOT_TAKEN = 'Slot already booked';
+const PICK_BUTTON = 'Select this Slot';
+// Slots shown before this are never alerted (no backfill). Move it forward if the deploy slips.
+const SLOT_ALERTS_FROM = Date.parse('2026-12-16T00:00:00+05:30');
+
+type StoredMessage = { sender_type?: string; content?: string; timestamp?: string };
+
+export type MissedCallSlot = {
+  reason: string;
+  offeredAt: string;
+  pickedReply?: string;
+  customerLines: string[];
+};
+
+/** A call slot was offered and the chat ended without a booking. */
+export function detectMissedCallSlot(messages: StoredMessage[]): MissedCallSlot | null {
+  let offer = -1;
+  let pending = false;
+  let taken = false;
+  messages.forEach((m, i) => {
+    if (m.sender_type === 'customer') return;
+    const text = m.content || '';
+    if (text.startsWith(SLOTS_OFFERED)) { offer = i; pending = true; taken = false; }
+    else if (text.startsWith(SLOT_CHECKED)) { pending = false; taken = false; }
+    else if (text.startsWith(SLOT_TAKEN)) { pending = true; taken = true; }
+  });
+  if (!pending || offer < 0) return null;
+
+  // Unparseable dates compare false, so they alert.
+  const offeredAt = messages[offer].timestamp || '';
+  if (Date.parse(offeredAt) < SLOT_ALERTS_FROM) return null;
+
+  const after = messages.slice(offer + 1);
+  const pick = after.map(m => m.content).lastIndexOf(PICK_BUTTON);
+  const pickedReply = pick < 0 ? undefined
+    : after.slice(pick + 1).find(m => m.sender_type === 'bot' && /\d{1,2}:\d{2}/.test(m.content || ''))?.content;
+
+  return {
+    reason: taken ? 'Slot was already taken'
+      : messages[offer].content!.startsWith(`${SLOTS_OFFERED}[]`) ? 'No slots available'
+      : pick >= 0 ? "Picked a time, didn't finish"
+      : 'Never picked a time',
+    offeredAt,
+    pickedReply,
+    customerLines: messages
+      .filter(m => m.sender_type === 'customer' && m.content && m.content !== PICK_BUTTON)
+      .slice(-3)
+      .map(m => m.content!),
+  };
+}
+
+/** Slack reads <...> as mentions and links, so chat text must be escaped. Attachment URLs stay in Robylon. */
+function slackQuote(text: string): string {
+  return clipQuote(text.replace(/\[(Image|Video|Audio|Document|File):[^\]]*\]/gi, '[$1 attached]')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+export function formatMissedCallSlot(missed: MissedCallSlot): string {
+  return [
+    `• *Reason:* ${missed.reason}`,
+    ...(missed.pickedReply ? [`• *Bot said:* ${slackQuote(missed.pickedReply)}`] : []),
+    ...(missed.customerLines.length ? ['• *Customer wrote:*', ...missed.customerLines.map(line => `> ${slackQuote(line)}`)] : []),
+  ].join('\n');
+}
+
+export async function fireCallSlotMissedAlert(opts: {
+  chatId: string;
+  messages: StoredMessage[];
+}): Promise<boolean> {
+  const missed = detectMissedCallSlot(opts.messages);
+  if (!missed) return false;
+
+  const { token, channel } = await botFlagTarget();
+  if (!token || !channel) return false;
+  if (!(await storeClaimSlotAlert(opts.chatId, missed.offeredAt))) return false;
+
+  const text = `Call slot not booked, please call back : ${botFlagChatLink(opts.chatId)}`;
+  const send = () => postSlackMessage(channel, text, token, undefined, BOT_FLAG_IDENTITY);
+  // The webhook drops redelivered events, so a failed post has to be retried here.
+  let post = await send();
+  for (const waitMs of [2000, 5000]) {
+    if (post.ok) break;
+    await new Promise(resolve => setTimeout(resolve, waitMs));
+    post = await send();
+  }
+  console.log(`[quality-alert] Missed call-slot alert for chat ${opts.chatId} to ${channel}: ${post.ok ? 'SUCCESS' : 'FAILED'}`);
+  if (!post.ok) {
+    // Lets a later close of the same chat try again.
+    await storeReleaseSlotAlert(opts.chatId, missed.offeredAt);
+    return false;
+  }
+
+  // One flag per chat: stops the quality-failure alert posting it again after scoring.
+  await storeMarkBotQualityAlert(opts.chatId);
+  if (post.ts) {
+    await postSlackMessage(channel, formatMissedCallSlot(missed), token, undefined, {
+      ...BOT_FLAG_IDENTITY,
+      thread_ts: post.ts,
+    });
+  }
+  return true;
+}
