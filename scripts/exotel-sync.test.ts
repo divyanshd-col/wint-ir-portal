@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchExotelCallsSince, parseExotelDate } from '../lib/exotel/sync';
+import { exotelDateFilter, fetchExotelCallsSince, parseExotelDate } from '../lib/exotel/sync';
 
 const call = (Sid: string, DateCreated: string) => ({ Sid, DateCreated });
 const pages: Record<string, unknown> = {
@@ -28,4 +28,13 @@ test('a failed page fails the whole read', async () => {
     fetchExotelCallsSince('https://x', '/nope', new Date(0), {}, fakeFetch),
     /Exotel API error \(500/,
   );
+});
+
+test('a backfill asks Exotel for its range in IST, at most 30 days', () => {
+  const read = (q: string) => new URLSearchParams(q).get('DateCreated');
+  const from = parseExotelDate('2026-11-13 17:45:00');
+  const now = parseExotelDate('2026-12-16 22:00:00');
+  assert.equal(read(exotelDateFilter(from, parseExotelDate('2026-11-16 00:00:00'), now)), 'gte:2026-11-13 17:45:00;lte:2026-11-16 00:00:00');
+  assert.equal(read(exotelDateFilter(from, undefined, now)), 'gte:2026-11-13 17:45:00;lte:2026-12-13 17:45:00');
+  assert.equal(read(exotelDateFilter(now, undefined, now)), 'gte:2026-12-16 22:00:00;lte:2026-12-16 22:00:00');
 });
