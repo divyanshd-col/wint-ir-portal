@@ -7,6 +7,7 @@ import type { IQSScoreEntry } from '@/lib/quality';
 import { PARAM_NAMES, getDisputeClassification, formatParamLabel } from '@/lib/quality';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import IRScorePanel from './IRScorePanel';
+import { IrDisputeActionCell, type IrDisputeActionState } from './IrDisputeActionCell';
 import { rowClick } from '@/components/quality/rowClick';
 import { DateRangeChip } from '@/components/quality/FilterControls';
 import AgentFilterSelect from '@/components/quality/AgentFilterSelect';
@@ -91,7 +92,7 @@ function CountBadge({ count, active }: { count: number; active: boolean }) {
   );
 }
 
-import { DisputeStatusPill, getDisputeOutcomeKey } from '@/components/tl/QualityChatsPage';
+import { DisputeStatusPill, getDisputeOutcomeKey, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import * as T from '@/components/quality/tableStyles';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
@@ -180,6 +181,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [totalEntries, setTotalEntries] = useState(0);
 
   // Disputes state
+  const [raisingChatId, setRaisingChatId] = useState<string | null>(null);
   const [pendingDisputes, setPendingDisputes] = useState<DisputeRow[]>([]);
   const [reviewedDisputes, setReviewedDisputes] = useState<DisputeRow[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
@@ -188,10 +190,12 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Disputes filter state
+  const [pendingSearch, setPendingSearch] = useState('');
   const [pendingOutcomeFilter, setPendingOutcomeFilter] = useState('');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
 
+  const [reviewedSearch, setReviewedSearch] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
   const [reviewedToFilter, setReviewedToFilter] = useState('');
@@ -211,7 +215,13 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   }, []);
 
   const filteredPendingDisputes = pendingDisputes.filter((row) => {
-    if (pendingOutcomeFilter && getDisputeOutcomeKey(row as any) !== pendingOutcomeFilter) return false;
+    if (pendingSearch.trim()) {
+      const q = pendingSearch.trim().toLowerCase();
+      if (!(row.chatId || '').toLowerCase().includes(q)) return false;
+    }
+    if (pendingOutcomeFilter === 'pending_tl') {
+      if (row.status !== 'pending' && row.status !== 'ir_pending_tl' && row.status !== 'tl_forwarded') return false;
+    }
     if (pendingFromFilter) {
       const dDate = row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
       if (dDate < pendingFromFilter) return false;
@@ -224,7 +234,18 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   });
 
   const filteredReviewedDisputes = reviewedDisputes.filter((row) => {
-    if (reviewedOutcomeFilter && getDisputeOutcomeKey(row as any) !== reviewedOutcomeFilter) return false;
+    if (reviewedSearch.trim()) {
+      const q = reviewedSearch.trim().toLowerCase();
+      if (!(row.chatId || '').toLowerCase().includes(q)) return false;
+    }
+    if (reviewedOutcomeFilter) {
+      const rejected = isDisputeRejected(row.status, row.reviewNote, row.parameters);
+      const hasChanges = (Array.isArray(row.parameters?.__answerChanges) && row.parameters.__answerChanges.length > 0) || (row.reviewNote || '').toLowerCase().includes('score updated') || (row.reviewNote || '').toLowerCase().includes('score changed');
+      if (reviewedOutcomeFilter === 'rejected' && !rejected) return false;
+      if (reviewedOutcomeFilter === 'score_updated' && (rejected || !hasChanges)) return false;
+      if (reviewedOutcomeFilter === 'reviewed' && (rejected || hasChanges || (row.status !== 'reviewed' && row.status !== 'tl_resolved'))) return false;
+      if (reviewedOutcomeFilter === 'cancelled' && row.status !== 'cancelled') return false;
+    }
     if (reviewedFromFilter) {
       const dDate = row.reviewedAt ? row.reviewedAt.substring(0, 10) : row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
       if (dDate < reviewedFromFilter) return false;
@@ -627,8 +648,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               <col style={{ width: 85 }} />
               <col style={{ width: 90 }} />
               <col style={{ width: 110 }} />
-              <col style={{ width: 150 }} />
-              <col style={{ width: 90 }} />
+              <col style={{ width: 140 }} />
             </colgroup>
             <thead>
               <tr>
@@ -638,20 +658,19 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                 <SortTh k="call" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>Call IQS</SortTh>
                 <SortTh k="csat" sort={sort} onSort={toggleSort} style={TH_BASE}>CSAT</SortTh>
                 <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                <th style={TH_BASE}>Status</th>
                 <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {loadingEntries ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     Loading evaluated chats…
                   </td>
                 </tr>
               ) : entries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     No evaluated chats found
                   </td>
                 </tr>
@@ -686,63 +705,23 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
                           {e.date || '—'}
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
-                          {isPending ? (
-                            <span
-                              style={{
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: '#fefce8',
-                                color: '#854d0e',
-                                fontWeight: 500,
-                              }}
-                            >
-                              Pending TL Review
-                            </span>
-                          ) : isReviewed ? (
-                            <span
-                              style={{
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: '#f0fdf4',
-                                color: '#166534',
-                                fontWeight: 500,
-                              }}
-                            >
-                              Reviewed
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--qa-text-3)' }}>—</span>
-                          )}
-                        </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
-                          <button
-                            onClick={() => setExpandedEvalId(isOpen ? null : e.id)}
-                            style={{
-                              background: 'none',
-                              border: 0,
-                              fontSize: 12,
-                              color: 'var(--qa-text)',
-                              fontWeight: 500,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              fontFamily: SANS,
-                            }}
-                          >
-                            {isOpen ? 'Close' : 'View'}
-                            <span
-                              style={{
-                                color: 'var(--qa-text-2)',
-                                fontSize: 11,
-                                transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                transition: 'transform 0.15s',
-                              }}
-                            >
-                              ▾
-                            </span>
-                          </button>
+                          {(() => {
+                            const actionState: IrDisputeActionState = isPending
+                              ? 'pending'
+                              : isReviewed
+                                ? (reviewedFlag && isDisputeRejected(reviewedFlag.status, reviewedFlag.reviewNote, reviewedFlag.parameters) ? 'rejected' : 'reviewed')
+                                : 'none';
+                            return (
+                              <IrDisputeActionCell
+                                state={actionState}
+                                onRaiseDispute={() => {
+                                  setRaisingChatId(e.chatId);
+                                  setExpandedEvalId(e.id);
+                                }}
+                              />
+                            );
+                          })()}
                         </td>
                       </tr>
                       {isOpen && (
@@ -754,6 +733,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                           botIqsScore={e.botIqsScore}
                           closedAt={e.date || e.scoredAt || ''}
                           parameters={buildParams(e)}
+                          gates={(e as any).gates}
                           mode={panelMode}
                           flagStatus={pendingFlag?.status || reviewedFlag?.status}
                           reviewedBy={e.updatedBy || reviewedFlag?.reviewedBy}
@@ -763,9 +743,12 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                           agentNote={reviewedFlag?.agentNote || pendingFlag?.agentNote}
                           flagId={pendingFlag?.flagId || reviewedFlag?.flagId}
                           originalScore={pendingFlag?.originalScore ?? reviewedFlag?.originalScore}
-                          colSpan={8}
-                          onClose={() => setExpandedEvalId(null)}
+                          initialDisputing={raisingChatId === e.chatId}
+                          hideRaiseDisputeButton
+                          colSpan={7}
+                          onClose={() => { setExpandedEvalId(null); setRaisingChatId(null); }}
                           onDisputeRaised={() => {
+                            setRaisingChatId(null);
                             fetchDisputes();
                             fetchEvaluatedChats();
                           }}
@@ -836,24 +819,18 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
         <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, var(--qa-border))', borderRadius: 8 }}>
           {/* Single-line Filter & Pagination Bar */}
           <div className="qfilters">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <UISelect
-                value={pendingOutcomeFilter}
-                onChange={(e) => {
-                  setPendingOutcomeFilter(e.target.value);
-                  setPendingPage(0);
-                }}
-                style={chipInputStyle}
-              >
-                <option value="">All Statuses</option>
-                <option value="raised_ir">Dispute raised by IR</option>
-                <option value="raised_tl">Dispute raised by TL</option>
-              </UISelect>
-
-
-              <DateRangeChip from={pendingFromFilter} to={pendingToFilter} onChange={(f, t) => { setPendingFromFilter(f); setPendingToFilter(t); }} />
-              <button type="button" className="qf-chip" disabled={!(pendingOutcomeFilter || pendingFromFilter || pendingToFilter)}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                value={pendingSearch}
+                onChange={(e) => { setPendingSearch(e.target.value); setPendingPage(0); }}
+                placeholder="Search by Chat ID…"
+                style={{ ...chipInputStyle, width: 175 }}
+              />
+              <DateRangeChip from={pendingFromFilter} to={pendingToFilter} onChange={(f, t) => { setPendingFromFilter(f); setPendingToFilter(t); setPendingPage(0); }} />
+              <button type="button" className="qf-chip" disabled={!(pendingSearch || pendingOutcomeFilter || pendingFromFilter || pendingToFilter)}
                 onClick={() => {
+                  setPendingSearch('');
                   setPendingOutcomeFilter('');
                   setPendingFromFilter('');
                   setPendingToFilter('');
@@ -1124,6 +1101,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             botIqsScore={row.botIqsScore}
                             closedAt={row.closedAt}
                             parameters={row.parameters}
+                            gates={(row as any).gates}
                             mode="pending"
                             challengedParams={row.challengedParams}
                             agentNote={row.agentNote}
@@ -1202,7 +1180,14 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
         <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, var(--qa-border))', borderRadius: 8 }}>
           {/* Single-line Filter & Pagination Bar */}
           <div className="qfilters">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                value={reviewedSearch}
+                onChange={(e) => { setReviewedSearch(e.target.value); setReviewedPage(0); }}
+                placeholder="Search by Chat ID…"
+                style={{ ...chipInputStyle, width: 175 }}
+              />
               <UISelect
                 value={reviewedOutcomeFilter}
                 onChange={(e) => {
@@ -1212,17 +1197,16 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                 style={chipInputStyle}
               >
                 <option value="">All Outcomes</option>
-                <option value="updated">Updated by QA</option>
-                <option value="resolved_qa">Resolved by QA</option>
-                <option value="resolved_tl">Resolved by TL</option>
-                <option value="forwarded">Forwarded by TL</option>
+                <option value="score_updated">Score Updated</option>
+                <option value="reviewed">Reviewed</option>
+                <option value="rejected">Rejected</option>
                 <option value="cancelled">Cancelled</option>
               </UISelect>
 
-
-              <DateRangeChip from={reviewedFromFilter} to={reviewedToFilter} onChange={(f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); }} />
-              <button type="button" className="qf-chip" disabled={!(reviewedOutcomeFilter || reviewedFromFilter || reviewedToFilter)}
+              <DateRangeChip from={reviewedFromFilter} to={reviewedToFilter} onChange={(f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); setReviewedPage(0); }} />
+              <button type="button" className="qf-chip" disabled={!(reviewedSearch || reviewedOutcomeFilter || reviewedFromFilter || reviewedToFilter)}
                 onClick={() => {
+                  setReviewedSearch('');
                   setReviewedOutcomeFilter('');
                   setReviewedFromFilter('');
                   setReviewedToFilter('');
@@ -1315,15 +1299,15 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
 
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
-              <col style={{ width: 180 }} />
-              <col style={{ width: 130 }} />
-              <col style={{ width: 95 }} />
-              <col style={{ width: 85 }} />
-              <col style={{ width: 90 }} />
               <col style={{ width: 120 }} />
-              <col style={{ width: 130 }} />
               <col style={{ width: 100 }} />
-              <col style={{ width: 90 }} />
+              <col style={{ width: 105 }} />
+              <col style={{ width: 80 }} />
+              <col style={{ width: 80 }} />
+              <col style={{ width: 115 }} />
+              <col style={{ width: 205 }} />
+              <col style={{ width: 135 }} />
+              <col style={{ width: 80 }} />
             </colgroup>
             <thead>
               <tr>
@@ -1396,7 +1380,16 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
                           {dateStr}
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
+                        <td
+                          title={row.reviewedBy || 'QA'}
+                          style={{
+                            ...TD_BASE,
+                            borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
                           {row.reviewedBy || 'QA'}
                         </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
@@ -1487,6 +1480,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             botIqsScore={row.botIqsScore}
                             closedAt={row.closedAt}
                             parameters={row.parameters}
+                            gates={(row as any).gates}
                             mode="reviewed"
                             challengedParams={row.challengedParams}
                             agentNote={row.agentNote}
