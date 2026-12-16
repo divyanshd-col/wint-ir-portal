@@ -24,6 +24,12 @@
     "app/api/cron/process-calls/route.ts": {
       "maxDuration": 300
     },
+    "app/api/cron/daily-audit/route.ts": {
+      "maxDuration": 300
+    },
+    "app/api/cron/sync-exotel-calls/route.ts": {
+      "maxDuration": 300
+    },
     "app/api/cron/scrape-bonds/route.ts": {
       "maxDuration": 120
     },
@@ -78,6 +84,10 @@
     {
       "path": "/api/cron/leave-sweep",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/daily-audit",
+      "schedule": "30 6 * * *"
     },
     {
       "path": "/api/cron/system-health-report",

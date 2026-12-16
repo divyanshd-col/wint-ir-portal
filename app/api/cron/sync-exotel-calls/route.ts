@@ -3,7 +3,7 @@ import { syncExotelCalls } from '@/lib/exotel/sync';
 import { logFailure } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function handle(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
@@ -16,7 +16,12 @@ async function handle(req: NextRequest) {
   }
 
   try {
-    const result = await syncExotelCalls();
+    // ?since=2026-11-13 re-reads history (backfill after an outage or a sync bug).
+    const since = new URL(req.url).searchParams.get('since') || undefined;
+    if (since && Number.isNaN(Date.parse(since))) {
+      return NextResponse.json({ success: false, error: 'since must be a date' }, { status: 400 });
+    }
+    const result = await syncExotelCalls({ startDateOverride: since });
     if (!result.success) {
       await logFailure({
         source: 'cron:sync-exotel-calls',
