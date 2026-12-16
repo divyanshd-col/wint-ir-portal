@@ -16,12 +16,15 @@ async function handle(req: NextRequest) {
   }
 
   try {
-    // ?since=2026-11-13 re-reads history (backfill after an outage or a sync bug).
-    const since = new URL(req.url).searchParams.get('since') || undefined;
-    if (since && Number.isNaN(Date.parse(since))) {
-      return NextResponse.json({ success: false, error: 'since must be a date' }, { status: 400 });
+    // ?since=2026-11-13&until=2026-11-16 re-reads history (backfill after an outage or a sync
+    // bug). Without `until` it covers 30 days, the most Exotel allows in one request.
+    const params = new URL(req.url).searchParams;
+    const since = params.get('since') || undefined;
+    const until = params.get('until') || undefined;
+    if ([since, until].some(d => d && Number.isNaN(Date.parse(d)))) {
+      return NextResponse.json({ success: false, error: 'since and until must be dates' }, { status: 400 });
     }
-    const result = await syncExotelCalls({ startDateOverride: since });
+    const result = await syncExotelCalls({ startDateOverride: since, endDateOverride: until });
     if (!result.success) {
       await logFailure({
         source: 'cron:sync-exotel-calls',

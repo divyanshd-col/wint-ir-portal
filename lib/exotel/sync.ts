@@ -3,6 +3,8 @@ import { query } from '@/lib/cx/db';
 export interface ExotelSyncOptions {
   limit?: number;
   startDateOverride?: string;
+  /** End of a backfill window. Only used with startDateOverride. */
+  endDateOverride?: string;
 }
 
 export interface ExotelSyncResult {
@@ -25,6 +27,16 @@ const MAX_PAGES = 200;
 /** Exotel sends IST wall-clock time with no zone ("2026-12-12 16:02:58"). */
 export function parseExotelDate(value: string): Date {
   return new Date(`${value.replace(' ', 'T')}+05:30`);
+}
+
+/**
+ * Without a DateCreated filter Exotel only returns recent history, so a backfill has to ask
+ * for its range. One request spans at most a month; `to` defaults to 30 days after `from`.
+ */
+export function exotelDateFilter(from: Date, to?: Date, now: Date = new Date()): string {
+  const end = to || new Date(Math.min(from.getTime() + 30 * 24 * 60 * 60 * 1000, now.getTime()));
+  const ist = (d: Date) => new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  return new URLSearchParams({ DateCreated: `gte:${ist(from)};lte:${ist(end)}` }).toString();
 }
 
 /** Every call started at or after `since`, oldest first. The API returns newest first. */
@@ -98,12 +110,17 @@ export async function syncExotelCalls(options?: ExotelSyncOptions): Promise<Exot
     ? watermarkDate
     : new Date(watermarkDate.getTime() - OVERLAP_MS);
 
+  const from = new Date(Math.max(since.getTime(), new Date(DEFAULT_INITIAL_CUTOFF).getTime()));
+  const range = options?.startDateOverride
+    ? `&${exotelDateFilter(from, options.endDateOverride ? new Date(options.endDateOverride) : undefined)}`
+    : '';
+
   let calls: { call: any; calledAt: Date }[];
   try {
     calls = await fetchExotelCallsSince(
       `https://${subdomain}`,
-      `/v1/Accounts/${accountSid}/Calls.json?PageSize=${pageSize}`,
-      new Date(Math.max(since.getTime(), new Date(DEFAULT_INITIAL_CUTOFF).getTime())),
+      `/v1/Accounts/${accountSid}/Calls.json?PageSize=${pageSize}${range}`,
+      from,
       { Authorization: `Basic ${authHeader}` },
     );
   } catch (err: any) {
