@@ -11,13 +11,19 @@ import { usePaging, ShowingCount, Pager } from '@/components/quality/TablePaging
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
 import EmailMessageView, {
-  CustomerSummaryBlock,
   CustomerCoreQueryCard,
   CustomerEmailThreadCard,
-  EmailHistoryPanel,
   InternalNotesBlock,
   type InternalNote,
 } from '@/components/quality/EmailContentRenderer';
+import {
+  CxEmailCoreQueryToggle,
+  CxEmailInboundCard,
+  CxEmailOutboundCard,
+  CxEmailScoreCard,
+  CxEmailComplianceBanner,
+  CxEmailParamsAccordion,
+} from '@/components/quality/CxEmailSharedBlocks';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import UISelect from '@/components/quality/UISelect';
 import EmailSplit from '@/components/quality/EmailSplit';
@@ -131,7 +137,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    fetch('/api/cx/tl/topics').then(r => r.json()).then(d => setTopics(d.topics || [])).catch(() => {});
+    fetch('/api/cx/tl/topics').then(r => r.json()).then(d => setTopics(d.topics || [])).catch(() => { });
   }, []);
   // Only needed when the email has no topic a QA owns; an existing matching intent routes it already.
   const needsTopic = (item: EvaluationItem) =>
@@ -179,13 +185,31 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
   const agentsInRows = Array.from(
     new Set([...mappedAgents, ...rows.map(r => r.agent_name)].filter(Boolean))
   ).sort();
+  const getTlEmailOutcomeKey = (r: EvaluationItem): 'score_updated' | 'reviewed' | 'rejected' | 'cancelled' => {
+    if (r.dispute_status === 'Rejected') return 'rejected';
+    if ((r.dispute_status as string) === 'Cancelled') return 'cancelled';
+    const eff = r.effective_score ?? r.quality_score;
+    const scoreChanged =
+      r.quality_score != null &&
+      eff != null &&
+      Math.round(Number(r.quality_score)) !== Math.round(Number(eff));
+    if (scoreChanged) return 'score_updated';
+    return 'reviewed';
+  };
+  const TL_EMAIL_OUTCOME_LABEL: Record<string, string> = {
+    score_updated: 'Score Updated',
+    reviewed: 'Reviewed',
+    rejected: 'Rejected',
+    cancelled: 'Cancelled',
+  };
+
   const shown = rows.filter(r =>
     (!ticketSearch.trim() || String(r.chat_id ?? r.ticket_id ?? '').toLowerCase().includes(ticketSearch.trim().toLowerCase())) &&
     (!agentFilter || r.agent_name === agentFilter) &&
     (!outcomeFilter ||
-      (outcomeFilter === 'Raised' ? (r.dispute_status === 'Raised' || !r.dispute_status) :
-       outcomeFilter === 'Resolved' ? (r.dispute_status === 'Resolved' || r.dispute_status === 'TL_Resolved') :
-       r.dispute_status === outcomeFilter))
+      (pending
+        ? (outcomeFilter === 'Raised' ? (r.dispute_status === 'Raised' || !r.dispute_status) : r.dispute_status === outcomeFilter)
+        : getTlEmailOutcomeKey(r) === outcomeFilter))
   );
   const [sort, toggleSort] = useSort();
   const sortedSrc = sortRows(shown, sort, { date: r => pending ? (r.flag_raised_at ?? r.updated_at) : (r.reviewed_at ?? r.updated_at), agent: r => r.agent_name, iqs: r => r.effective_score ?? r.quality_score });
@@ -299,18 +323,13 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
             {agentsInRows.map(a => <option key={a} value={a}>{a}</option>)}
           </UISelect>
         )}
-        {pending ? (
-          <UISelect value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)} style={field}>
-            <option value="">All Dispute Statuses</option>
-            <option value="Raised">Pending TL review</option>
-          </UISelect>
-        ) : (
+        {!pending && (
           <UISelect value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)} style={field}>
             <option value="">All Outcomes</option>
-            <option value="Resolved">Reviewed</option>
-            <option value="TL_Resolved">Reviewed by TL</option>
-            <option value="Under_Review">Forwarded to QA</option>
-            <option value="Rejected">Rejected by QA</option>
+            <option value="score_updated">Score Updated</option>
+            <option value="reviewed">Reviewed</option>
+            <option value="rejected">Rejected</option>
+            <option value="cancelled">Cancelled</option>
           </UISelect>
         )}
         <PeriodRangeChip value={period} onChange={onPeriod} />
@@ -372,7 +391,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                     {score != null ? Math.round(Number(score)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
                   </td>
                   <td style={{ ...td, whiteSpace: 'nowrap', color: 'var(--qa-text-2)' }}><T.DateTime value={pending ? (item.flag_raised_at ?? item.updated_at) : (item.reviewed_at ?? item.updated_at)} /></td>
-                  <td style={{ ...td, fontSize: 13 }}>{disputeLabel(item.dispute_status)}</td>
+                  <td style={{ ...td, fontSize: 13 }}>{pending ? disputeLabel(item.dispute_status) : TL_EMAIL_OUTCOME_LABEL[getTlEmailOutcomeKey(item)]}</td>
                   <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}><span style={{ fontSize: 12, fontWeight: 500, color: 'var(--qa-text-2)' }}>{isOpen ? 'Hide ▲' : 'Review ▼'}</span></td>
                 </tr>
                 {isOpen && (
@@ -421,78 +440,78 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                             )}
                             <button style={{ ...actionBtn, width: '100%', height: 32 }} disabled={actioning === item.message_id} onClick={() => openResolveModal(item)}>Resolve</button>
                             {(!ownerTl || item.raised_by_role === 'tl') && (
-                            <button style={{ ...actionBtn, width: '100%', height: 32, background: 'var(--qa-gray-700)', color: '#fff', border: 'none' }} disabled={actioning === item.message_id || (needsTopic(item) && !topicPick[item.message_id])} onClick={() => openForwardModal(item)}>
-                              {actioning === item.message_id ? '…' : 'Forward to QA'}
-                            </button>
+                              <button style={{ ...actionBtn, width: '100%', height: 32, background: 'var(--qa-gray-700)', color: '#fff', border: 'none' }} disabled={actioning === item.message_id || (needsTopic(item) && !topicPick[item.message_id])} onClick={() => openForwardModal(item)}>
+                                {actioning === item.message_id ? '…' : 'Forward to QA'}
+                              </button>
                             )}
                           </div>
                         )}
                       </div>
                       <div style={{ margin: '16px 20px', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
-                      <EmailSplit
-                        conversation={<>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                          {/* 1. Customer Core Query (Separate & prominent) */}
-                          <CustomerCoreQueryCard
-                            threadSummary={item.thread_summary}
-                            customerMessage={item.customer_message}
-                            subjectLine={item.subject_line}
-                            customerEmail={item.customer_email}
-                            parameterScores={item.parameter_scores}
-                          />
-
-                          {/* 2. Customer Inbound Email Thread */}
-                          {item.customer_message && (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                                  Customer Inbound Email Thread
-                                </div>
-                                {item.customer_email && (
-                                  <span
-                                    style={{
-                                      fontSize: 11,
-                                      color: '#1d4ed8',
-                                      background: '#eff6ff',
-                                      border: '1px solid #bfdbfe',
-                                      padding: '1px 7px',
-                                      borderRadius: 4,
-                                      fontWeight: 500,
-                                      fontFamily: MONO,
-                                    }}
-                                    title={`User Email: ${item.customer_email}`}
-                                  >
-                                    {item.customer_email}
-                                  </span>
-                                )}
-                              </div>
-                              <CustomerEmailThreadCard
+                        <EmailSplit
+                          conversation={<>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                              {/* 1. Customer Core Query (Separate & prominent) */}
+                              <CustomerCoreQueryCard
+                                threadSummary={item.thread_summary}
                                 customerMessage={item.customer_message}
                                 subjectLine={item.subject_line}
                                 customerEmail={item.customer_email}
+                                parameterScores={item.parameter_scores}
                               />
-                            </div>
-                          )}
 
-                          {/* Internal Working Notes (highlighted amber, matching chat style) */}
-                          {item.internal_notes && item.internal_notes.length > 0 && (
-                            <InternalNotesBlock notes={item.internal_notes} />
-                          )}
-                        </div>
-                        </>}
-                        scoring={<>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                          <div>
-                            <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
-                              Agent Outbound Response
+                              {/* 2. Customer Inbound Email Thread */}
+                              {item.customer_message && (
+                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                    <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+                                      Customer Inbound Email Thread
+                                    </div>
+                                    {item.customer_email && (
+                                      <span
+                                        style={{
+                                          fontSize: 11,
+                                          color: '#1d4ed8',
+                                          background: '#eff6ff',
+                                          border: '1px solid #bfdbfe',
+                                          padding: '1px 7px',
+                                          borderRadius: 4,
+                                          fontWeight: 500,
+                                          fontFamily: MONO,
+                                        }}
+                                        title={`User Email: ${item.customer_email}`}
+                                      >
+                                        {item.customer_email}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <CustomerEmailThreadCard
+                                    customerMessage={item.customer_message}
+                                    subjectLine={item.subject_line}
+                                    customerEmail={item.customer_email}
+                                  />
+                                </div>
+                              )}
+
+                              {/* Internal Working Notes (highlighted amber, matching chat style) */}
+                              {item.internal_notes && item.internal_notes.length > 0 && (
+                                <InternalNotesBlock notes={item.internal_notes} />
+                              )}
                             </div>
-                            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: '12px 16px', maxHeight: 420, overflowY: 'auto' }}>
-                              <EmailMessageView content={item.agent_reply_text} fallback="No text content." />
+                          </>}
+                          scoring={<>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                              <div>
+                                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
+                                  Agent Outbound Response
+                                </div>
+                                <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: '12px 16px', maxHeight: 420, overflowY: 'auto' }}>
+                                  <EmailMessageView content={item.agent_reply_text} fallback="No text content." />
+                                </div>
+                              </div>
                             </div>
-                          </div>
-                        </div>
-                        </>}
-                      />
+                          </>}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -711,34 +730,34 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
       {/* ── Tabs (left) + period filter (right), same slot as the chat/call pages ── */}
       {mode !== 'evaluated-only' && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-        <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0 }}>
-          {([
-            ...(mode === 'all' ? [['evaluated', 'Evaluated Emails', counts?.evaluated] as const] : []),
-            ['raised', 'Disputes Raised', counts?.raised] as const,
-            ['reviewed', 'Reviewed Disputes', counts?.reviewed] as const,
-          ] as const).map(([key, label, n]) => {
-            const active = tab === key;
-            return (
-              <button
-                key={key}
-                onClick={() => setTab(key)}
-                style={{
-                  height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-                  background: 'transparent',
-                  color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                  borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-                  fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-                }}
-              >
-                {label}
-                {n != null && (key === 'evaluated' || n > 0 || key === 'reviewed') && (
-                  <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 10, fontWeight: 600, lineHeight: '18px', background: active ? 'var(--ink)' : 'var(--qa-fill-light)', color: active ? 'var(--ink-fg)' : 'var(--qa-text-2)' }}>{n}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
+          <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0 }}>
+            {([
+              ...(mode === 'all' ? [['evaluated', 'Evaluated Emails', counts?.evaluated] as const] : []),
+              ['raised', 'Disputes Raised', counts?.raised] as const,
+              ['reviewed', 'Reviewed Disputes', counts?.reviewed] as const,
+            ] as const).map(([key, label, n]) => {
+              const active = tab === key;
+              return (
+                <button
+                  key={key}
+                  onClick={() => setTab(key)}
+                  style={{
+                    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
+                    background: 'transparent',
+                    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
+                    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
+                    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
+                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
+                  }}
+                >
+                  {label}
+                  {n != null && (key === 'evaluated' || n > 0 || key === 'reviewed') && (
+                    <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 10, fontWeight: 600, lineHeight: '18px', background: active ? 'var(--ink)' : 'var(--qa-fill-light)', color: active ? 'var(--ink-fg)' : 'var(--qa-text-2)' }}>{n}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -746,805 +765,622 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
       {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
 
       {(mode === 'all' || mode === 'evaluated-only') && tab === 'evaluated' && (
-      <>
-      {/* ── KPI Cards (Consistent with QAAnalyticsDashboard / IQSRingCard) ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 24 }}>
-        <div style={{
-          background: 'var(--qa-card)',
-          border: '1px solid var(--qa-border)',
-          borderRadius: 8,
-          padding: 20,
-        }}>
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-            Team Avg Quality
-          </div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--qa-text)', marginTop: 6, fontFamily: MONO }}>
-            {teamAvgScore ? `${teamAvgScore}%` : 'N/A'}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-            Overall team score
-          </div>
-        </div>
+        <>
+          {/* ── KPI Cards (Consistent with QAAnalyticsDashboard / IQSRingCard) ── */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 24 }}>
+            <div style={{
+              background: 'var(--qa-card)',
+              border: '1px solid var(--qa-border)',
+              borderRadius: 8,
+              padding: 20,
+            }}>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+                Team Avg Quality
+              </div>
+              <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--qa-text)', marginTop: 6, fontFamily: MONO }}>
+                {teamAvgScore ? `${teamAvgScore}%` : 'N/A'}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
+                Overall team score
+              </div>
+            </div>
 
-        <div style={{
-          background: 'var(--qa-card)',
-          border: '1px solid var(--qa-border)',
-          borderRadius: 8,
-          padding: 20,
-        }}>
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-            Compliance Breaches
+            <div style={{
+              background: 'var(--qa-card)',
+              border: '1px solid var(--qa-border)',
+              borderRadius: 8,
+              padding: 20,
+            }}>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+                Compliance Breaches
+              </div>
+              <div style={{
+                fontSize: 26, fontWeight: 700, marginTop: 6, fontFamily: MONO,
+                color: teamTotalErrors > 0 ? '#b91c1c' : 'var(--qa-text)',
+              }}>
+                {teamTotalErrors}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
+                Policy or financial errors
+              </div>
+            </div>
+
+            <div style={{
+              background: 'var(--qa-card)',
+              border: '1px solid var(--qa-border)',
+              borderRadius: 8,
+              padding: 20,
+            }}>
+              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+                Active Agents
+              </div>
+              <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--accent)', marginTop: 6, fontFamily: MONO }}>
+                {agents.length}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
+                Handling customer emails
+              </div>
+            </div>
           </div>
+
+          {/* ── Member-Level Quality Performance Table ── */}
           <div style={{
-            fontSize: 26, fontWeight: 700, marginTop: 6, fontFamily: MONO,
-            color: teamTotalErrors > 0 ? '#b91c1c' : 'var(--qa-text)',
+            background: 'var(--qa-card)',
+            border: '1px solid var(--qa-border)',
+            borderRadius: 8,
+            overflow: 'hidden',
+            marginBottom: 24,
           }}>
-            {teamTotalErrors}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-            Policy or financial errors
-          </div>
-        </div>
-
-        <div style={{
-          background: 'var(--qa-card)',
-          border: '1px solid var(--qa-border)',
-          borderRadius: 8,
-          padding: 20,
-        }}>
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-            Active Agents
-          </div>
-          <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--accent)', marginTop: 6, fontFamily: MONO }}>
-            {agents.length}
-          </div>
-          <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-            Handling customer emails
-          </div>
-        </div>
-      </div>
-
-      {/* ── Member-Level Quality Performance Table ── */}
-      <div style={{
-        background: 'var(--qa-card)',
-        border: '1px solid var(--qa-border)',
-        borderRadius: 8,
-        overflow: 'hidden',
-        marginBottom: 24,
-      }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--qa-border-sub)' }}>
-          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>
-            Member-Level Quality Performance
-          </div>
-        </div>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-            <colgroup>
-              <col style={{ width: 220 }} />
-              <col style={{ width: 140 }} />
-              <col style={{ width: 150 }} />
-              <col style={{ width: 140 }} />
-              <col style={{ width: 130 }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th style={th}>Agent Name</th>
-                <th style={{ ...th, textAlign: 'right' }}>Replies</th>
-                <th style={{ ...th, textAlign: 'right' }}>Avg Score</th>
-                <th style={{ ...th, textAlign: 'right' }}>Disputes</th>
-                <th style={{ ...th, textAlign: 'right' }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {agents.map((agent) => {
-                const score = agent.avg_score || 0;
-                const isSelected = selectedAgent === agent.agent_name;
-
-                return (
-                  <tr
-                    key={agent.agent_name}
-                    style={{ background: isSelected ? 'var(--qa-gray-50)' : undefined }}
-                  >
-                    <td style={{ ...td, fontWeight: 500 }}>
-                      {agent.agent_name}
-                    </td>
-                    <td style={tdNum}>
-                      {agent.total_replies}
-                    </td>
-                    <td style={tdNum}>
-                      <span style={{ fontFamily: MONO, fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>{score}%</span>
-                    </td>
-                    <td style={tdNum}>
-                      {agent.disputes_raised}
-                    </td>
-                    <td style={{ ...td, textAlign: 'right' }}>
-                      <button
-                        onClick={() => setSelectedAgent(isSelected ? '' : agent.agent_name)}
-                        style={{
-                          height: 28, padding: '0 10px', borderRadius: 6,
-                          border: '1px solid var(--qa-border)',
-                          background: isSelected ? 'var(--qa-gray-700)' : 'var(--qa-card)',
-                          color: isSelected ? '#fff' : 'var(--qa-text)',
-                          fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                        }}
-                      >
-                        {isSelected ? 'Clear' : 'Filter'}
-                      </button>
-                    </td>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--qa-border-sub)' }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>
+                Member-Level Quality Performance
+              </div>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                <colgroup>
+                  <col style={{ width: 220 }} />
+                  <col style={{ width: 140 }} />
+                  <col style={{ width: 150 }} />
+                  <col style={{ width: 140 }} />
+                  <col style={{ width: 130 }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th style={th}>Agent Name</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Replies</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Avg Score</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Disputes</th>
+                    <th style={{ ...th, textAlign: 'right' }}>Action</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                </thead>
+                <tbody>
+                  {agents.map((agent) => {
+                    const score = agent.avg_score || 0;
+                    const isSelected = selectedAgent === agent.agent_name;
 
-      {/* ── Evaluated Replies Feed (with Page 6 filters) ── */}
-      <div style={{
-        background: 'var(--qa-card)',
-        border: '1px solid var(--qa-border)',
-        borderRadius: 8,
-      }}>
-        {/* Filter bar, same slots as the chat tables: filters left, count + rows per page right */}
-        <div className="qfilters">
-          <UISelect
-            value={selectedAgent}
-            onChange={e => setSelectedAgent(e.target.value)}
-            style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: selectedAgent ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
-          >
-            <option value="">All Agents</option>
-            {(availableAgents.length > 0 ? availableAgents : agents.map(a => a.agent_name)).map(name => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </UISelect>
-          <span className="qf-group">
-            <span className="qf-label">IQS</span>
-            <input
-              type="number"
-              value={iqsMin}
-              onChange={e => setIqsMin(e.target.value)}
-              placeholder="min"
-              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
-            />
-            <input
-              type="number"
-              value={iqsMax}
-              onChange={e => setIqsMax(e.target.value)}
-              placeholder="max"
-              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
-            />
-          </span>
-          <PeriodRangeChip value={period} onChange={setPeriod} />
-          <UISelect
-            value={disputeFilter}
-            onChange={e => setDisputeFilter(e.target.value)}
-            style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: disputeFilter ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
-          >
-            <option value="">All Dispute Statuses</option>
-            <option value="forwarded_to_tl">Pending TL review</option>
-            <option value="reviewed">Reviewed Disputes</option>
-            <option value="none">No Dispute</option>
-          </UISelect>
-          <button type="button" className="qf-chip" disabled={!(selectedAgent || disputeFilter || iqsMin || iqsMax || period.period !== 'all')} onClick={() => { setSelectedAgent(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}>
-              Reset Filters
-            </button>
-          <div style={{ flex: 1 }} />
-          <ShowingCount shown={paging.pageItems.length} total={paging.total} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
-        </div>
-
-        {/* Replies Table */}
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-            <colgroup>
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '17%' }} />
-              <col style={{ width: '28.4%' }} />
-              <col style={{ width: '8%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '8.6%' }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th style={th}>Ticket ID</th>
-                <SortTh k="agent" sort={sortR} onSort={toggleSortR} style={th}>Agent</SortTh>
-                <SortTh k="intent" sort={sortR} onSort={toggleSortR} style={th}>Disposition</SortTh>
-                <SortTh k="iqs" sort={sortR} onSort={toggleSortR} style={{ ...th, textAlign: 'right' }}>IQS</SortTh>
-                <SortTh k="date" sort={sortR} onSort={toggleSortR} style={th}>Date</SortTh>
-                <SortTh k="dispute" sort={sortR} onSort={toggleSortR} style={th}>Status</SortTh>
-                <th style={{ ...th, textAlign: 'right' }}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={7} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-                    Loading team email replies…
-                  </td>
-                </tr>
-              ) : paging.pageItems.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-                    No replies matching selected filters
-                  </td>
-                </tr>
-              ) : (
-                paging.pageItems.map((reply) => {
-                  const isExpanded = expandedId === reply.message_id;
-                  const score = reply.effective_score ?? reply.quality_score;
-                  return (
-                    <React.Fragment key={reply.message_id}>
+                    return (
                       <tr
-                        onClick={() => setExpandedId(isExpanded ? null : reply.message_id)}
-                        style={{
-                          background: isExpanded ? 'var(--accent-weak)' : undefined,
-                          cursor: 'pointer',
-                        }}
-                        onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
-                        onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = ''; }}
+                        key={agent.agent_name}
+                        style={{ background: isSelected ? 'var(--qa-gray-50)' : undefined }}
                       >
-                        <td style={tdMono}>
-                          <TicketLinkButton id={reply.chat_id ?? reply.ticket_id} label={reply.chat_id ?? `${reply.ticket_id.slice(0, 8)}…`} />
-                          {reply.dispute_status === 'Raised' && (
-                            <span style={{ display: 'block', fontSize: 10, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
-                              Pending TL Review
-                            </span>
-                          )}
-                          {(reply.dispute_status === 'Resolved' || reply.dispute_status === 'TL_Resolved') && (
-                            <span style={{ display: 'block', fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
-                              Reviewed
-                            </span>
-                          )}
-                        </td>
                         <td style={{ ...td, fontWeight: 500 }}>
-                          {reply.agent_name || 'Unassigned'}
+                          {agent.agent_name}
                         </td>
-                        <td style={{ ...td, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {intentLabel(reply.intent_l1)}
+                        <td style={tdNum}>
+                          {agent.total_replies}
                         </td>
-                        <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
-                          {score != null ? Math.round(Number(score)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
+                        <td style={tdNum}>
+                          <span style={{ fontFamily: MONO, fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>{score}%</span>
                         </td>
-                        {(() => {
-                          const dt = formatEmailDateTime(reply.sent_at);
-                          return (
-                            <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                              <div style={{ fontSize: 13, color: 'var(--qa-text)' }}>{dt.date}</div>
-                              {dt.time && (
-                                <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginTop: 2, fontFamily: MONO }}>
-                                  {dt.time}
-                                </div>
-                              )}
-                            </td>
-                          );
-                        })()}
-                        <td style={{ ...td, fontSize: 13 }}>
-                          {reply.dispute_status && reply.dispute_status !== 'None' ? (
-                            disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)
-                          ) : (
-                            <span style={{ color: 'var(--qa-text-3)' }}>—</span>
-                          )}
+                        <td style={tdNum}>
+                          {agent.disputes_raised}
                         </td>
                         <td style={{ ...td, textAlign: 'right' }}>
-                          <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--qa-text-2)' }}>
-                            {isExpanded ? 'Hide ▲' : 'View ▼'}
-                          </span>
+                          <button
+                            onClick={() => setSelectedAgent(isSelected ? '' : agent.agent_name)}
+                            style={{
+                              height: 28, padding: '0 10px', borderRadius: 6,
+                              border: '1px solid var(--qa-border)',
+                              background: isSelected ? 'var(--qa-gray-700)' : 'var(--qa-card)',
+                              color: isSelected ? '#fff' : 'var(--qa-text)',
+                              fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                            }}
+                          >
+                            {isSelected ? 'Clear' : 'Filter'}
+                          </button>
                         </td>
                       </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-                      {isExpanded && (
-                        <tr className="eval-panel-row">
-                          <td colSpan={7} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
-                            <EmailSplit
-                              conversation={<>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                {/* 1. Customer Core Query (Collapsed/hidden by default, toggle to open) */}
-                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 10, padding: coreQueryOpen[reply.message_id] ? '10px 14px 14px' : '9px 14px' }}>
-                                  <div
-                                    onClick={() => setCoreQueryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
-                                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', marginBottom: coreQueryOpen[reply.message_id] ? 10 : 0 }}
-                                  >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
-                                        Customer Core Query
-                                      </span>
-                                      <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 4, background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' }}>
-                                        AI Synthesized
-                                      </span>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setCoreQueryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }));
-                                      }}
-                                      style={{ fontSize: 11, fontWeight: 600, color: '#334155', padding: '2px 8px', borderRadius: 5, border: '1px solid #e2e8f0', background: '#FFFFFF', cursor: 'pointer' }}
-                                    >
-                                      {coreQueryOpen[reply.message_id] ? 'Hide ▲' : 'View ▼'}
-                                    </button>
-                                  </div>
-                                  {coreQueryOpen[reply.message_id] && (
-                                    <CustomerCoreQueryCard
-                                      threadSummary={reply.thread_summary}
-                                      customerMessage={reply.customer_message}
-                                      subjectLine={reply.subject_line}
-                                      customerEmail={reply.customer_email}
-                                      parameterScores={reply.parameter_scores}
-                                      showHeader={false}
-                                    />
-                                  )}
-                                </div>
+          {/* ── Evaluated Replies Feed (with Page 6 filters) ── */}
+          <div style={{
+            background: 'var(--qa-card)',
+            border: '1px solid var(--qa-border)',
+            borderRadius: 8,
+          }}>
+            {/* Filter bar, same slots as the chat tables: filters left, count + rows per page right */}
+            <div className="qfilters">
+              <UISelect
+                value={selectedAgent}
+                onChange={e => setSelectedAgent(e.target.value)}
+                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: selectedAgent ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
+              >
+                <option value="">All Agents</option>
+                {(availableAgents.length > 0 ? availableAgents : agents.map(a => a.agent_name)).map(name => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
+              </UISelect>
+              <span className="qf-group">
+                <span className="qf-label">IQS</span>
+                <input
+                  type="number"
+                  value={iqsMin}
+                  onChange={e => setIqsMin(e.target.value)}
+                  placeholder="min"
+                  style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
+                />
+                <input
+                  type="number"
+                  value={iqsMax}
+                  onChange={e => setIqsMax(e.target.value)}
+                  placeholder="max"
+                  style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
+                />
+              </span>
+              <PeriodRangeChip value={period} onChange={setPeriod} />
+              <UISelect
+                value={disputeFilter}
+                onChange={e => setDisputeFilter(e.target.value)}
+                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: disputeFilter ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
+              >
+                <option value="">All Dispute Statuses</option>
+                <option value="forwarded_to_tl">Pending TL review</option>
+                <option value="reviewed">Reviewed Disputes</option>
+                <option value="none">No Dispute</option>
+              </UISelect>
+              <button type="button" className="qf-chip" disabled={!(selectedAgent || disputeFilter || iqsMin || iqsMax || period.period !== 'all')} onClick={() => { setSelectedAgent(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}>
+                Reset Filters
+              </button>
+              <div style={{ flex: 1 }} />
+              <ShowingCount shown={paging.pageItems.length} total={paging.total} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
+            </div>
 
-                                {/* 2. Inbound Customer Query Card (PCG style) */}
-                                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
-                                        {(reply.customer_email || 'C').charAt(0).toUpperCase()}
-                                      </div>
-                                      <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                          <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                                            {reply.customer_email ? reply.customer_email.split('@')[0] : 'Customer'}
-                                          </span>
-                                          <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: '#dbeafe', color: '#1e40af', border: '1px solid #bfdbfe', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                            Customer
-                                          </span>
-                                        </div>
-                                        {reply.customer_email && (
-                                          <div style={{ fontSize: 11, color: '#64748b' }}>{reply.customer_email}</div>
-                                        )}
-                                      </div>
-                                    </div>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                      <span style={{ fontSize: 10, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                                        Inbound Query
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
-                                        style={{
-                                          height: 24, padding: '0 8px', borderRadius: 5, fontSize: 11, fontWeight: 600, cursor: 'pointer',
-                                          border: '1px solid #cbd5e1', background: historyOpen[reply.message_id] ? '#0f172a' : '#FFFFFF', color: historyOpen[reply.message_id] ? '#FFFFFF' : '#475569',
-                                          display: 'inline-flex', alignItems: 'center', gap: 4,
-                                        }}
-                                      >
-                                        {historyOpen[reply.message_id] ? 'Hide History' : 'History'}
-                                      </button>
-                                    </div>
-                                  </div>
-
-                                  {reply.subject_line && (
-                                    <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', background: '#FFFFFF', padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                                      <span style={{ color: '#94a3b8', fontWeight: 400 }}>Subject: </span>
-                                      {reply.subject_line}
-                                    </div>
-                                  )}
-
-                                  {historyOpen[reply.message_id] && (
-                                    <EmailHistoryPanel
-                                      customerEmail={reply.customer_email}
-                                      chatId={reply.chat_id}
-                                      ticketId={reply.ticket_id}
-                                      currentMessageId={reply.message_id}
-                                      onClose={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: false }))}
-                                    />
-                                  )}
-
-                                  <div style={{ background: '#FFFFFF', padding: '12px 14px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                                    <EmailMessageView
-                                      content={reply.customer_message}
-                                      fallback="No inbound customer email text recorded."
-                                    />
-                                  </div>
-                                </div>
-
-                                {/* Internal Working Notes (kept in CX format) */}
-                                {reply.internal_notes && reply.internal_notes.length > 0 && (
-                                  <InternalNotesBlock notes={reply.internal_notes} />
-                                )}
-
-                                {/* 3. Agent Outbound Response (PCG style) */}
-                                <div style={{ background: '#FFFFFF', border: '1px solid #86efac', borderRadius: 12, padding: '14px 16px' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #f1f5f9', paddingBottom: 10, marginBottom: 12 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
-                                        {(reply.agent_name || 'A').charAt(0).toUpperCase()}
-                                      </div>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{reply.agent_name || 'Unassigned'}</span>
-                                        <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: 4, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0' }}>
-                                          IR
-                                        </span>
-                                      </div>
-                                    </div>
-                                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
-                                      {new Date(reply.sent_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                    </span>
-                                  </div>
-                                  <div style={{ maxHeight: 420, overflowY: 'auto' }}>
-                                    <EmailMessageView
-                                      content={reply.agent_reply_text}
-                                      fallback="No text content."
-                                    />
-                                  </div>
-                                  {(reply.effective_score ?? reply.quality_score) !== null && (reply.effective_score ?? reply.quality_score) !== undefined && (
-                                    <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: '#166534' }}>
-                                      <span style={{ fontWeight: 500 }}>
-                                        ✓ Quality evaluation applied to this reply with full preceding thread context.
-                                      </span>
-                                      <span style={{ fontWeight: 700 }}>IQS Score: {Math.round(Number(reply.effective_score ?? reply.quality_score))}%</span>
+            {/* Replies Table */}
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+                <colgroup>
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '17%' }} />
+                  <col style={{ width: '28.4%' }} />
+                  <col style={{ width: '8%' }} />
+                  <col style={{ width: '13%' }} />
+                  <col style={{ width: '13%' }} />
+                  <col style={{ width: '8.6%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th style={th}>Ticket ID</th>
+                    <SortTh k="agent" sort={sortR} onSort={toggleSortR} style={th}>Agent</SortTh>
+                    <SortTh k="intent" sort={sortR} onSort={toggleSortR} style={th}>Disposition</SortTh>
+                    <SortTh k="iqs" sort={sortR} onSort={toggleSortR} style={{ ...th, textAlign: 'right' }}>IQS</SortTh>
+                    <SortTh k="date" sort={sortR} onSort={toggleSortR} style={th}>Date</SortTh>
+                    <SortTh k="dispute" sort={sortR} onSort={toggleSortR} style={th}>Status</SortTh>
+                    <th style={{ ...th, textAlign: 'right' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td colSpan={7} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
+                        Loading team email replies…
+                      </td>
+                    </tr>
+                  ) : paging.pageItems.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
+                        No replies matching selected filters
+                      </td>
+                    </tr>
+                  ) : (
+                    paging.pageItems.map((reply) => {
+                      const isExpanded = expandedId === reply.message_id;
+                      const score = reply.effective_score ?? reply.quality_score;
+                      return (
+                        <React.Fragment key={reply.message_id}>
+                          <tr
+                            onClick={() => setExpandedId(isExpanded ? null : reply.message_id)}
+                            style={{
+                              background: isExpanded ? 'var(--accent-weak)' : undefined,
+                              cursor: 'pointer',
+                            }}
+                            onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
+                            onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = ''; }}
+                          >
+                            <td style={tdMono}>
+                              <TicketLinkButton id={reply.chat_id ?? reply.ticket_id} label={reply.chat_id ?? `${reply.ticket_id.slice(0, 8)}…`} />
+                              {reply.dispute_status === 'Raised' && (
+                                <span style={{ display: 'block', fontSize: 10, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
+                                  Pending TL Review
+                                </span>
+                              )}
+                              {(reply.dispute_status === 'Resolved' || reply.dispute_status === 'TL_Resolved') && (
+                                <span style={{ display: 'block', fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
+                                  Reviewed
+                                </span>
+                              )}
+                            </td>
+                            <td style={{ ...td, fontWeight: 500 }}>
+                              {reply.agent_name || 'Unassigned'}
+                            </td>
+                            <td style={{ ...td, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {intentLabel(reply.intent_l1)}
+                            </td>
+                            <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
+                              {score != null ? Math.round(Number(score)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
+                            </td>
+                            {(() => {
+                              const dt = formatEmailDateTime(reply.sent_at);
+                              return (
+                                <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                                  <div style={{ fontSize: 13, color: 'var(--qa-text)' }}>{dt.date}</div>
+                                  {dt.time && (
+                                    <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginTop: 2, fontFamily: MONO }}>
+                                      {dt.time}
                                     </div>
                                   )}
-                                </div>
+                                </td>
+                              );
+                            })()}
+                            <td style={{ ...td, fontSize: 13 }}>
+                              {reply.dispute_status && reply.dispute_status !== 'None' ? (
+                                disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)
+                              ) : (
+                                <span style={{ color: 'var(--qa-text-3)' }}>—</span>
+                              )}
+                            </td>
+                            <td style={{ ...td, textAlign: 'right' }}>
+                              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--qa-text-2)' }}>
+                                {isExpanded ? 'Hide ▲' : 'View ▼'}
+                              </span>
+                            </td>
+                          </tr>
 
-                                {/* ── Dispute Section (TL, shown when composing or viewing a dispute) ── */}
-                                {((reply.dispute_status && reply.dispute_status !== 'None') || disputingId === reply.message_id || (disputeSuccessMsg && disputingId === null && expandedId === reply.message_id) || (disputeError && disputingId === reply.message_id)) && (
-                                <div style={{
-                                  border: '1px solid var(--qa-border)',
-                                  borderRadius: 8,
-                                  background: 'var(--qa-card)',
-                                  overflow: 'hidden',
-                                }}>
-                                  {disputeSuccessMsg && disputingId === null && expandedId === reply.message_id && (
-                                    <div
-                                      style={{
-                                        padding: '10px 14px',
-                                        fontSize: 12,
-                                        color: '#166534',
-                                        background: '#f0fdf4',
-                                        borderBottom: '1px solid #bbf7d0',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                      }}
-                                    >
-                                      ✓ {disputeSuccessMsg}
-                                    </div>
-                                  )}
-
-                                  {disputeError && disputingId === reply.message_id && (
-                                    <div
-                                      style={{
-                                        padding: '10px 14px',
-                                        fontSize: 12,
-                                        color: '#b91c1c',
-                                        background: '#fef2f2',
-                                        borderBottom: '1px solid #fecaca',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 6,
-                                      }}
-                                    >
-                                      ✕ {disputeError}
-                                    </div>
-                                  )}
-
-                                  {reply.dispute_status && reply.dispute_status !== 'None' ? (
-                                    <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                      <div
-                                        style={{
-                                          background: reply.dispute_status === 'Resolved' ? '#f0fdf4' : (reply.dispute_status === 'Rejected' ? '#fef2f2' : 'var(--qa-fill-light)'),
-                                          border: `1px solid ${reply.dispute_status === 'Resolved' ? '#bbf7d0' : (reply.dispute_status === 'Rejected' ? '#fecaca' : 'var(--qa-border)')}`,
-                                          borderRadius: 8,
-                                          padding: '12px 14px',
-                                          fontSize: 12,
-                                          color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : 'var(--qa-text)'),
-                                        }}
-                                      >
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                                          <div style={{ fontWeight: 600, fontSize: 13 }}>
-                                            Dispute Status: {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
-                                          </div>
-                                        </div>
-
-                                        {reply.challenged_params && reply.challenged_params.length > 0 && (
-                                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 6px' }}>
-                                            <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--qa-text-2)' }}>
-                                              Challenged:
-                                            </span>
-                                            {reply.challenged_params.map(cp => {
-                                              const paramDef = emailParams.find(d => d.key === cp.param);
-                                              return (
-                                                <span
-                                                  key={cp.param}
-                                                  title={cp.note}
-                                                  style={{
-                                                    fontSize: 11, fontWeight: 600,
-                                                    background: 'var(--qa-card)',
-                                                    border: '1px solid var(--qa-border)',
-                                                    borderRadius: 4,
-                                                    padding: '2px 8px',
-                                                    color: 'var(--qa-text)',
-                                                  }}
-                                                >
-                                                  {paramDef?.name || cp.param}
-                                                </span>
-                                              );
-                                            })}
-                                          </div>
-                                        )}
-
-                                        {reply.dispute_notes && (
-                                          <div style={{ marginTop: 4, lineHeight: 1.4, color: 'var(--qa-text-2)' }}>
-                                            &ldquo;{reply.dispute_notes}&rdquo;
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      {/* Integrated Dispute Discussion Thread */}
-                                      <DisputeThread
-                                        flagId={reply.flag_id || reply.message_id}
-                                        agentNote={reply.dispute_notes}
-                                        agentName={reply.agent_name}
-                                        raisedByRole={reply.raised_by_role || (reply.dispute_status === 'Under_Review' ? 'tl' : 'agent')}
-                                        raisedByName={reply.flag_author_name || (reply.raised_by_role === 'tl' ? (session?.user?.name || 'Team Lead') : reply.agent_name)}
-                                        reviewedBy={reply.reviewed_by}
-                                        qaName={(reply as any).qa_name || reply.reviewed_by}
-                                        reviewerRole={reply.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
-                                        flaggedAt={reply.sent_at}
-                                        reviewedAt={reply.reviewed_at}
-                                        compact
+                          {isExpanded && (
+                            <tr className="eval-panel-row">
+                              <td colSpan={7} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
+                                <EmailSplit
+                                  conversation={<>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                      <CxEmailCoreQueryToggle
+                                        isOpen={Boolean(coreQueryOpen[reply.message_id])}
+                                        onToggle={() => setCoreQueryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
+                                        threadSummary={reply.thread_summary}
+                                        customerMessage={reply.customer_message}
+                                        subjectLine={reply.subject_line}
+                                        customerEmail={reply.customer_email}
+                                        parameterScores={reply.parameter_scores}
                                       />
-                                    </div>
-                                  ) : disputingId === reply.message_id ? (
-                                    <div style={{ padding: 16 }}>
-                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
-                                          Raise Dispute to QA
-                                        </div>
-                                        <button
-                                          type="button"
-                                          onClick={cancelDisputeComposition}
-                                          style={{ fontSize: 12, color: 'var(--qa-text-2)', background: 'none', border: 'none', cursor: 'pointer' }}
-                                        >
-                                          Cancel
-                                        </button>
-                                      </div>
 
-                                      <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginBottom: 8 }}>
-                                        Select the parameter(s) you wish to challenge:
-                                      </div>
+                                      <CxEmailInboundCard
+                                        customerEmail={reply.customer_email}
+                                        subjectLine={reply.subject_line}
+                                        customerMessage={reply.customer_message}
+                                        chatId={reply.chat_id}
+                                        ticketId={reply.ticket_id}
+                                        messageId={reply.message_id}
+                                        historyOpen={Boolean(historyOpen[reply.message_id])}
+                                        onToggleHistory={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
+                                        onCloseHistory={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: false }))}
+                                      />
 
-                                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6, marginBottom: 12 }}>
-                                        {emailParams.map(param => {
-                                          const isSelected = selectedParams.has(param.key);
-                                          return (
-                                            <label
-                                              key={param.key}
+                                      {/* Internal Working Notes (kept in CX format) */}
+                                      {reply.internal_notes && reply.internal_notes.length > 0 && (
+                                        <InternalNotesBlock notes={reply.internal_notes} />
+                                      )}
+
+                                      <CxEmailOutboundCard
+                                        authorName={reply.agent_name || 'Unassigned'}
+                                        role="agent"
+                                        sentAt={reply.sent_at}
+                                        content={reply.agent_reply_text}
+                                        isHighlighted
+                                        footerText={
+                                          (reply.effective_score ?? reply.quality_score) !== null && (reply.effective_score ?? reply.quality_score) !== undefined
+                                            ? `✓ Quality evaluation applied to this reply with full preceding thread context. · IQS Score: ${Math.round(Number(reply.effective_score ?? reply.quality_score))}%`
+                                            : null
+                                        }
+                                      />
+
+                                      {/* ── Dispute Section (TL, shown when composing or viewing a dispute) ── */}
+                                      {((reply.dispute_status && reply.dispute_status !== 'None') || disputingId === reply.message_id || (disputeSuccessMsg && disputingId === null && expandedId === reply.message_id) || (disputeError && disputingId === reply.message_id)) && (
+                                        <div style={{
+                                          border: '1px solid var(--qa-border)',
+                                          borderRadius: 8,
+                                          background: 'var(--qa-card)',
+                                          overflow: 'hidden',
+                                        }}>
+                                          {disputeSuccessMsg && disputingId === null && expandedId === reply.message_id && (
+                                            <div
                                               style={{
+                                                padding: '10px 14px',
+                                                fontSize: 12,
+                                                color: '#166534',
+                                                background: '#f0fdf4',
+                                                borderBottom: '1px solid #bbf7d0',
                                                 display: 'flex',
                                                 alignItems: 'center',
-                                                gap: 8,
-                                                padding: '6px 10px',
-                                                borderRadius: 6,
-                                                border: `1px solid ${isSelected ? 'var(--marker, #111111)' : 'var(--qa-border)'}`,
-                                                background: isSelected ? 'var(--qa-fill-light)' : 'var(--qa-card)',
-                                                cursor: 'pointer',
-                                                fontSize: 12,
-                                                fontWeight: 500,
-                                                color: 'var(--qa-text)',
+                                                gap: 6,
                                               }}
                                             >
-                                              <input
-                                                type="checkbox"
-                                                checked={isSelected}
-                                                onChange={() => toggleParamPick(param.key)}
-                                                style={{ cursor: 'pointer' }}
-                                              />
-                                              {param.name}
-                                            </label>
-                                          );
-                                        })}
-                                      </div>
-
-                                      <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginBottom: 4 }}>
-                                        Reason for dispute (required):
-                                      </div>
-                                      <textarea
-                                        rows={3}
-                                        placeholder="Explain specifically why you think the score should be adjusted for QA review..."
-                                        value={disputeNotes}
-                                        onChange={(e) => setDisputeNotes(e.target.value)}
-                                        style={{
-                                          width: '100%',
-                                          padding: '8px 12px',
-                                          border: '1px solid var(--qa-border)',
-                                          borderRadius: 6,
-                                          background: 'var(--qa-card)',
-                                          color: 'var(--qa-text)',
-                                          fontSize: 12,
-                                          fontFamily: SANS,
-                                          outline: 'none',
-                                          resize: 'vertical',
-                                          boxSizing: 'border-box',
-                                          marginBottom: 10,
-                                        }}
-                                      />
-                                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
-                                        <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginRight: 'auto' }}>
-                                          {selectedParams.size} parameter{selectedParams.size === 1 ? '' : 's'} selected
-                                        </span>
-                                        <button
-                                          type="button"
-                                          onClick={cancelDisputeComposition}
-                                          style={{
-                                            height: 32,
-                                            padding: '0 14px',
-                                            borderRadius: 6,
-                                            border: '1px solid var(--qa-border)',
-                                            background: 'var(--qa-card)',
-                                            color: 'var(--qa-text)',
-                                            fontSize: 12,
-                                            fontWeight: 500,
-                                            cursor: 'pointer',
-                                          }}
-                                        >
-                                          Cancel
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRaiseDispute(reply.message_id)}
-                                          disabled={submittingDispute || !disputeNotes.trim() || selectedParams.size === 0}
-                                          style={{
-                                            height: 32,
-                                            padding: '0 16px',
-                                            border: 'none',
-                                            borderRadius: 6,
-                                            background: 'var(--ink, #111111)',
-                                            color: 'var(--ink-fg, #FFFFFF)',
-                                            fontSize: 12,
-                                            fontWeight: 600,
-                                            cursor: !disputeNotes.trim() || selectedParams.size === 0 || submittingDispute ? 'not-allowed' : 'pointer',
-                                            opacity: !disputeNotes.trim() || selectedParams.size === 0 || submittingDispute ? 0.5 : 1,
-                                            fontFamily: SANS,
-                                          }}
-                                        >
-                                          {submittingDispute ? 'Submitting…' : 'Submit Dispute to QA'}
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ) : null}
-                                </div>
-                                )}
-                              </div>
-                              </>}
-                              scoring={<>
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                {/* QUALITY SCORE CARD */}
-                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                                    <ScoreRing score={reply.effective_score ?? reply.quality_score} />
-                                    <div>
-                                      <div style={{ fontSize: 11.5, color: '#64748b' }}>Quality Score</div>
-                                      <div style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>
-                                        {(reply.effective_score ?? reply.quality_score) !== null && (reply.effective_score ?? reply.quality_score) !== undefined
-                                          ? `${Math.round(Number(reply.effective_score ?? reply.quality_score))}%`
-                                          : '—'}
-                                      </div>
-                                    </div>
-                                  </div>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                    {reply.dispute_status && reply.dispute_status !== 'None' && (
-                                      <span style={{
-                                        fontSize: 11.5,
-                                        fontWeight: 600,
-                                        color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : '#334155'),
-                                        padding: '4px 8px',
-                                        borderRadius: 6,
-                                        background: '#f8fafc',
-                                        border: '1px solid #e2e8f0',
-                                      }}>
-                                        {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-
-                                {/* 3. COLLAPSIBLE EMAIL QUALITY PARAMETERS (PCG ACCORDION) */}
-                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                                    <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
-                                      Email Quality Parameters ({emailParams.length})
-                                    </span>
-                                    <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>100% Total Weight</span>
-                                  </div>
-
-                                  {reply.compliance_issues && reply.compliance_issues.length > 0 && (
-                                    <div style={{ fontSize: 12, color: '#b91c1c', fontWeight: 600, background: '#fff1f2', border: '1px solid #fecdd3', borderRadius: 6, padding: '8px 10px' }}>
-                                      Breaches: {reply.compliance_issues.join(', ')}
-                                    </div>
-                                  )}
-
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                    {emailParams.map((def) => {
-                                      const scores = reply.parameter_scores;
-                                      const val = [def.key, ...(def.aliases ?? [])].map(k => scores?.[k]).find(v => v !== undefined);
-                                      const reason = scores?.__reasoning?.[def.key];
-                                      const isDisputedParam = (reply.challenged_params?.some(cp => cp.param === def.key) ?? false) || (disputingId === reply.message_id && selectedParams.has(def.key));
-                                      const norm = String(val ?? '').toLowerCase();
-                                      const defaultExpanded = norm === 'no' || norm === 'half' || norm === 'partial';
-                                      const paramKey = `${reply.message_id}:${def.key}`;
-                                      const isExpanded = expandedParams[paramKey] ?? defaultExpanded;
-                                      const w = def.defaultWeight;
-                                      const badge = norm === 'yes'
-                                        ? { label: `YES (${w}/${w})`, bg: '#dcfce7', color: '#166534', border: '#bbf7d0' }
-                                        : norm === 'half' || norm === 'partial'
-                                          ? { label: `HALF (${w / 2}/${w})`, bg: '#fef3c7', color: '#92400e', border: '#fde68a' }
-                                          : norm === 'no'
-                                            ? { label: `NO (0/${w})`, bg: '#ffe4e6', color: '#9f1239', border: '#fecdd3' }
-                                            : { label: 'NA', bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' };
-
-                                      return (
-                                        <div
-                                          key={def.key}
-                                          style={{
-                                            border: isDisputedParam ? '1px solid #0f172a' : '1px solid #e2e8f0',
-                                            borderRadius: 8,
-                                            overflow: 'hidden',
-                                            background: '#FFFFFF',
-                                          }}
-                                        >
-                                          <div
-                                            onClick={() => toggleParam(paramKey, defaultExpanded)}
-                                            style={{
-                                              padding: '8px 12px',
-                                              background: '#f8fafc',
-                                              display: 'flex',
-                                              alignItems: 'center',
-                                              justifyContent: 'space-between',
-                                              gap: 8,
-                                              cursor: 'pointer',
-                                            }}
-                                          >
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                                              <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                {def.name}
-                                              </span>
-                                              <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>({w}%)</span>
-                                              {isDisputedParam && (
-                                                <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 999, background: '#2D2D31', color: '#fff', textTransform: 'uppercase' }}>
-                                                  Disputed
-                                                </span>
-                                              )}
-                                            </div>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                                              <span style={{
-                                                fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 5,
-                                                background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`,
-                                              }}>
-                                                {badge.label}
-                                              </span>
-                                              <span style={{ fontSize: 10, color: '#64748b' }}>{isExpanded ? '▲' : '▼'}</span>
-                                            </div>
-                                          </div>
-                                          {isExpanded && reason && (
-                                            <div style={{ padding: '10px 12px', fontSize: 12, lineHeight: 1.5, color: '#334155', borderTop: '1px solid #e2e8f0', background: '#FFFFFF' }}>
-                                              <strong style={{ color: '#0f172a' }}>Reasoning: </strong>{reason}
+                                              ✓ {disputeSuccessMsg}
                                             </div>
                                           )}
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              </div>
 
-                              </>}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
-      </div>
-      </>
+                                          {disputeError && disputingId === reply.message_id && (
+                                            <div
+                                              style={{
+                                                padding: '10px 14px',
+                                                fontSize: 12,
+                                                color: '#b91c1c',
+                                                background: '#fef2f2',
+                                                borderBottom: '1px solid #fecaca',
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: 6,
+                                              }}
+                                            >
+                                              ✕ {disputeError}
+                                            </div>
+                                          )}
+
+                                          {reply.dispute_status && reply.dispute_status !== 'None' ? (
+                                            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                              <div
+                                                style={{
+                                                  background: reply.dispute_status === 'Resolved' ? '#f0fdf4' : (reply.dispute_status === 'Rejected' ? '#fef2f2' : 'var(--qa-fill-light)'),
+                                                  border: `1px solid ${reply.dispute_status === 'Resolved' ? '#bbf7d0' : (reply.dispute_status === 'Rejected' ? '#fecaca' : 'var(--qa-border)')}`,
+                                                  borderRadius: 8,
+                                                  padding: '12px 14px',
+                                                  fontSize: 12,
+                                                  color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : 'var(--qa-text)'),
+                                                }}
+                                              >
+                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                                  <div style={{ fontWeight: 600, fontSize: 13 }}>
+                                                    Dispute Status: {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
+                                                  </div>
+                                                </div>
+
+                                                {reply.challenged_params && reply.challenged_params.length > 0 && (
+                                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 6px' }}>
+                                                    <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--qa-text-2)' }}>
+                                                      Challenged:
+                                                    </span>
+                                                    {reply.challenged_params.map(cp => {
+                                                      const paramDef = emailParams.find(d => d.key === cp.param);
+                                                      return (
+                                                        <span
+                                                          key={cp.param}
+                                                          title={cp.note}
+                                                          style={{
+                                                            fontSize: 11, fontWeight: 600,
+                                                            background: 'var(--qa-card)',
+                                                            border: '1px solid var(--qa-border)',
+                                                            borderRadius: 4,
+                                                            padding: '2px 8px',
+                                                            color: 'var(--qa-text)',
+                                                          }}
+                                                        >
+                                                          {paramDef?.name || cp.param}
+                                                        </span>
+                                                      );
+                                                    })}
+                                                  </div>
+                                                )}
+
+                                                {reply.dispute_notes && (
+                                                  <div style={{ marginTop: 4, lineHeight: 1.4, color: 'var(--qa-text-2)' }}>
+                                                    &ldquo;{reply.dispute_notes}&rdquo;
+                                                  </div>
+                                                )}
+                                              </div>
+
+                                              {/* Integrated Dispute Discussion Thread */}
+                                              <DisputeThread
+                                                flagId={reply.flag_id || reply.message_id}
+                                                agentNote={reply.dispute_notes}
+                                                agentName={reply.agent_name}
+                                                raisedByRole={reply.raised_by_role || (reply.dispute_status === 'Under_Review' ? 'tl' : 'agent')}
+                                                raisedByName={reply.flag_author_name || (reply.raised_by_role === 'tl' ? (session?.user?.name || 'Team Lead') : reply.agent_name)}
+                                                reviewedBy={reply.reviewed_by}
+                                                qaName={(reply as any).qa_name || reply.reviewed_by}
+                                                reviewerRole={reply.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
+                                                flaggedAt={reply.sent_at}
+                                                reviewedAt={reply.reviewed_at}
+                                                compact
+                                              />
+                                            </div>
+                                          ) : disputingId === reply.message_id ? (
+                                            <div style={{ padding: 16 }}>
+                                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
+                                                  Raise Dispute to QA
+                                                </div>
+                                                <button
+                                                  type="button"
+                                                  onClick={cancelDisputeComposition}
+                                                  style={{ fontSize: 12, color: 'var(--qa-text-2)', background: 'none', border: 'none', cursor: 'pointer' }}
+                                                >
+                                                  Cancel
+                                                </button>
+                                              </div>
+
+                                              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginBottom: 8 }}>
+                                                Select the parameter(s) you wish to challenge:
+                                              </div>
+
+                                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6, marginBottom: 12 }}>
+                                                {emailParams.map(param => {
+                                                  const isSelected = selectedParams.has(param.key);
+                                                  return (
+                                                    <label
+                                                      key={param.key}
+                                                      style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: 8,
+                                                        padding: '6px 10px',
+                                                        borderRadius: 6,
+                                                        border: `1px solid ${isSelected ? 'var(--marker, #111111)' : 'var(--qa-border)'}`,
+                                                        background: isSelected ? 'var(--qa-fill-light)' : 'var(--qa-card)',
+                                                        cursor: 'pointer',
+                                                        fontSize: 12,
+                                                        fontWeight: 500,
+                                                        color: 'var(--qa-text)',
+                                                      }}
+                                                    >
+                                                      <input
+                                                        type="checkbox"
+                                                        checked={isSelected}
+                                                        onChange={() => toggleParamPick(param.key)}
+                                                        style={{ cursor: 'pointer' }}
+                                                      />
+                                                      {param.name}
+                                                    </label>
+                                                  );
+                                                })}
+                                              </div>
+
+                                              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginBottom: 4 }}>
+                                                Reason for dispute (required):
+                                              </div>
+                                              <textarea
+                                                rows={3}
+                                                placeholder="Explain specifically why you think the score should be adjusted for QA review..."
+                                                value={disputeNotes}
+                                                onChange={(e) => setDisputeNotes(e.target.value)}
+                                                style={{
+                                                  width: '100%',
+                                                  padding: '8px 12px',
+                                                  border: '1px solid var(--qa-border)',
+                                                  borderRadius: 6,
+                                                  background: 'var(--qa-card)',
+                                                  color: 'var(--qa-text)',
+                                                  fontSize: 12,
+                                                  fontFamily: SANS,
+                                                  outline: 'none',
+                                                  resize: 'vertical',
+                                                  boxSizing: 'border-box',
+                                                  marginBottom: 10,
+                                                }}
+                                              />
+                                              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
+                                                <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginRight: 'auto' }}>
+                                                  {selectedParams.size} parameter{selectedParams.size === 1 ? '' : 's'} selected
+                                                </span>
+                                                <button
+                                                  type="button"
+                                                  onClick={cancelDisputeComposition}
+                                                  style={{
+                                                    height: 32,
+                                                    padding: '0 14px',
+                                                    borderRadius: 6,
+                                                    border: '1px solid var(--qa-border)',
+                                                    background: 'var(--qa-card)',
+                                                    color: 'var(--qa-text)',
+                                                    fontSize: 12,
+                                                    fontWeight: 500,
+                                                    cursor: 'pointer',
+                                                  }}
+                                                >
+                                                  Cancel
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleRaiseDispute(reply.message_id)}
+                                                  disabled={submittingDispute || !disputeNotes.trim() || selectedParams.size === 0}
+                                                  style={{
+                                                    height: 32,
+                                                    padding: '0 16px',
+                                                    border: 'none',
+                                                    borderRadius: 6,
+                                                    background: 'var(--ink, #111111)',
+                                                    color: 'var(--ink-fg, #FFFFFF)',
+                                                    fontSize: 12,
+                                                    fontWeight: 600,
+                                                    cursor: !disputeNotes.trim() || selectedParams.size === 0 || submittingDispute ? 'not-allowed' : 'pointer',
+                                                    opacity: !disputeNotes.trim() || selectedParams.size === 0 || submittingDispute ? 0.5 : 1,
+                                                    fontFamily: SANS,
+                                                  }}
+                                                >
+                                                  {submittingDispute ? 'Submitting…' : 'Submit Dispute to QA'}
+                                                </button>
+                                              </div>
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </>}
+                                  scoring={<>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                      <CxEmailScoreCard
+                                        score={reply.effective_score ?? reply.quality_score}
+                                        scoreRing={<ScoreRing score={reply.effective_score ?? reply.quality_score ?? null} />}
+                                        rightAction={
+                                          reply.dispute_status && reply.dispute_status !== 'None' ? (
+                                            <span style={{
+                                              fontSize: 11.5,
+                                              fontWeight: 600,
+                                              color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : '#334155'),
+                                              padding: '4px 8px',
+                                              borderRadius: 6,
+                                              background: '#f8fafc',
+                                              border: '1px solid #e2e8f0',
+                                            }}>
+                                              {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
+                                            </span>
+                                          ) : undefined
+                                        }
+                                      />
+
+                                      <CxEmailComplianceBanner
+                                        parameterScores={reply.parameter_scores}
+                                        complianceIssues={reply.compliance_issues}
+                                        compliancePassed={reply.compliance_passed}
+                                      />
+
+                                      <CxEmailParamsAccordion
+                                        emailParams={emailParams}
+                                        parameterScores={reply.parameter_scores}
+                                        expandedParams={expandedParams}
+                                        onToggleParam={toggleParam}
+                                        paramKeyPrefix={reply.message_id}
+                                        challengedParams={reply.challenged_params}
+                                      />
+                                    </div>
+
+                                  </>}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
+          </div>
+        </>
       )}
     </div>
   );

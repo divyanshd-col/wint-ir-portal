@@ -126,6 +126,7 @@ export interface CallEvalPanelProps {
   hideBorderline?: boolean;
   isPcg?: boolean;
   sopTriggers?: any[];
+  rightPanelSlot?: React.ReactNode;
   onOverrideSubmit?: (data: {
     callId: string;
     scores: Record<string, string>;
@@ -461,6 +462,7 @@ export default function CallEvalPanel({
   hideBorderline = false,
   isPcg = false,
   sopTriggers,
+  rightPanelSlot,
   onOverrideSubmit,
   onReevaluate,
 }: CallEvalPanelProps) {
@@ -1567,6 +1569,11 @@ export default function CallEvalPanel({
           </div>
 
           <div className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
+            {rightPanelSlot && (
+              <div style={{ marginBottom: 14, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--qa-border, #e5e7eb)' }}>
+                {rightPanelSlot}
+              </div>
+            )}
             {/* QA-only AI Evaluation Audit Dropdown (CX pending evaluations only; hidden for PCG & completed) */}
             {showAiAudit && (
               <AiEvaluationAuditBox

@@ -76,11 +76,8 @@ const DISPUTE_LABELS: Record<string, string> = {
 /** Dispute status in plain words (mirrors the chat dispute labels); a dash when there is no dispute. */
 export function disputeLabel(status: string | null | undefined, qaName?: any): string {
   const nameStr = typeof qaName === 'string' && qaName.trim() ? qaName.trim() : null;
-  if (status === 'Raised') {
+  if (status === 'Raised' || status === 'Under_Review') {
     return 'Pending TL review';
-  }
-  if (status === 'Under_Review') {
-    return nameStr && nameStr.toLowerCase() !== 'qa' ? `Forwarded to ${nameStr}` : 'Forwarded to QA';
   }
   if (status === 'TL_Resolved') {
     return 'Reviewed by TL';
