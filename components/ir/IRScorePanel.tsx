@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import {
   PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, ParamScore,
@@ -10,6 +10,7 @@ import {
 } from '@/lib/quality';
 import { resolveParamCell } from '@/lib/param-keys';
 import { DisputeThread } from '@/components/quality/DisputeThread';
+import { COMPLIANCE_GATES_LIST, resolveChatGateData as resolveGateData, type GateParamState } from '@/components/quality/CxEmailSharedBlocks';
 import { renderWithAttachments } from '@/components/quality/attachments';
 import { isActivityEvent } from '@/components/quality/transcript-events';
 
@@ -34,6 +35,7 @@ interface IRScorePanelProps {
   botIqsScore?: number | null;
   closedAt: string;
   parameters: Record<string, any> | null;
+  gates?: any;
   mode: 'evaluated' | 'pending' | 'reviewed';
   challengedParams?: ChallengedParam[];
   agentNote?: string;
@@ -45,6 +47,8 @@ interface IRScorePanelProps {
   flagId?: string;
   flagStatus?: string;
   originalScore?: number | null;
+  initialDisputing?: boolean;
+  hideRaiseDisputeButton?: boolean;
   onClose: () => void;
   onDisputeRaised?: () => void;
 }
@@ -99,9 +103,9 @@ function ScoreRing({ score }: { score: number | null }) {
 }
 
 export default function IRScorePanel({
-  chatId, agentName, iqsScore, botIqsScore, closedAt, parameters, mode,
+  chatId, agentName, iqsScore, botIqsScore, closedAt, parameters, gates, mode,
   challengedParams = [], agentNote, reviewNote, reviewedBy, flaggedAt, reviewedAt, colSpan, flagId,
-  originalScore, onClose, onDisputeRaised, flagStatus,
+  originalScore, initialDisputing = false, hideRaiseDisputeButton = false, onClose, onDisputeRaised, flagStatus,
 }: IRScorePanelProps) {
   const [activeTab, setActiveTab] = useState<'agent' | 'bot'>('agent');
   const isV4 = isV4Evaluation(parameters);
@@ -130,7 +134,29 @@ export default function IRScorePanel({
 
   const [transcript, setTranscript] = useState<TranscriptMsg[]>([]);
   const [txLoading, setTxLoading] = useState(true);
-  const [disputing, setDisputing] = useState(false);
+  const [isComplianceOpen, setIsComplianceOpen] = useState(false);
+  const [isParametersOpen, setIsParametersOpen] = useState(Boolean(initialDisputing));
+  const [disputing, setDisputing] = useState(Boolean(initialDisputing));
+  useEffect(() => {
+    if (initialDisputing) {
+      setDisputing(true);
+      setIsParametersOpen(true);
+    }
+  }, [initialDisputing]);
+
+  const gatesData = gates || (parameters as any)?.__gates || (parameters as any)?.gates;
+  const gateState = useMemo(() => {
+    const map: Record<string, GateParamState> = {};
+    COMPLIANCE_GATES_LIST.forEach(g => {
+      map[g.key] = resolveGateData(gatesData, g.key, g.altKey, parameters);
+    });
+    return map;
+  }, [gatesData, parameters]);
+  const gateFail = useMemo(() => Object.values(gateState).some(g => g.status === 'fail'), [gateState]);
+  const hasBorderline = useMemo(
+    () => !gateFail && Object.values(gateState).some(g => g.status !== 'fail' && (g.hasBorderline || g.reasoning?.includes('Borderline:'))),
+    [gateState, gateFail]
+  );
   const [picks, setPicks] = useState<Set<string>>(new Set());
   const [sharedNote, setSharedNote] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -170,6 +196,7 @@ export default function IRScorePanel({
 
   const startDisputing = useCallback(() => {
     setDisputing(true);
+    setIsParametersOpen(true);
     setPicks(new Set());
   }, []);
 
@@ -291,10 +318,191 @@ export default function IRScorePanel({
 
 
 
-            {/* Params */}
+            {/* Compliance Gates + Collapsible Parameters */}
             <div style={{ flex: 1, overflowY: 'auto' }}>
-              {(() => {
-                return activeParamOrder.map((param, idx) => {
+              {/* Compliance Gates (collapsible, hidden by default) */}
+              <div
+                style={{
+                  margin: '12px 16px',
+                  borderRadius: 8,
+                  border: '1px solid var(--qa-border, #e5e7eb)',
+                  background: 'var(--qa-card, #ffffff)',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsComplianceOpen((prev) => !prev)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: isComplianceOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    transition: 'background 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#4b5563"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{
+                        transform: isComplianceOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.2s ease',
+                      }}
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                      Compliance Gates
+                    </h4>
+                    {hasBorderline && (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          fontSize: 11,
+                          fontWeight: 600,
+                          background: '#fef3c7',
+                          color: '#92400e',
+                          border: '1px solid #f59e0b',
+                        }}
+                      >
+                        Needs Manual Check (Borderline)
+                      </span>
+                    )}
+                  </div>
+                  <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>
+                    {gateFail ? 'BREACHED' : 'PASS'}
+                  </span>
+                </button>
+
+                {isComplianceOpen && (
+                  <div className={`eval-gates${gateFail ? ' failed' : ''}`} style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)', margin: 0, borderRadius: 0 }}>
+                    {COMPLIANCE_GATES_LIST.map(g => {
+                      const gItem = gateState[g.key] || { status: 'pass', reasoning: '' };
+                      const isFail = gItem.status === 'fail';
+                      const isNA = gItem.status === 'not_applicable';
+                      return (
+                        <div key={g.key} className="eval-gate">
+                          <div style={{ minWidth: 0 }}>
+                            <b>{g.shortLabel}</b>
+                            <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
+                            {(gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && !isFail && (
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  marginLeft: 8,
+                                  padding: '2px 8px',
+                                  borderRadius: 999,
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  background: '#fef3c7',
+                                  color: '#92400e',
+                                  border: '1px solid #f59e0b',
+                                }}
+                              >
+                                Needs Manual Check (Borderline)
+                              </span>
+                            )}
+                          </div>
+                          <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
+                            {([
+                              { label: 'Pass', val: 'pass' as const },
+                              { label: 'Breach', val: 'fail' as const },
+                              { label: 'NA', val: 'not_applicable' as const },
+                            ]).map(opt => (
+                              <button
+                                key={opt.val}
+                                type="button"
+                                data-v={opt.val}
+                                aria-pressed={gItem.status === opt.val}
+                                disabled
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                          {(isFail || isNA || gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && gItem.reasoning && (
+                            <div className="eval-gate-extra">
+                              <div className="eval-reason-label">{isFail ? 'Reason for Breach:' : 'Compliance Note:'}</div>
+                              <div className="eval-reason-readonly">{gItem.reasoning}</div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Parameters (collapsible, hidden by default unless disputing) */}
+              <div
+                style={{
+                  margin: '0 16px 12px',
+                  borderRadius: 8,
+                  border: '1px solid var(--qa-border, #e5e7eb)',
+                  background: 'var(--qa-card, #ffffff)',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsParametersOpen((prev) => !prev)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: (isParametersOpen || disputing) ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    transition: 'background 0.15s ease',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#4b5563"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{
+                        transform: (isParametersOpen || disputing) ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.2s ease',
+                      }}
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                      Parameters
+                    </h4>
+                  </div>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
+                    {displayedScore != null ? `IQS ${Math.round(displayedScore)}%` : `${activeParamOrder.length} Parameters`}
+                  </span>
+                </button>
+
+                {(isParametersOpen || disputing) && (
+                <div style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)' }}>
+                {(() => {
+                  return activeParamOrder.map((param, idx) => {
                   const entry = params[param];
                   const score = entry?.score || 'NA';
                   const reasoning = entry?.reasoning || '';
@@ -424,6 +632,9 @@ export default function IRScorePanel({
                 );
               });
             })()}
+                </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -437,7 +648,7 @@ export default function IRScorePanel({
               <div style={{ flex: 1 }} />
 
               {/* Dispute actions */}
-              {mode === 'evaluated' && !disputeDone && !disputing && (
+              {mode === 'evaluated' && !disputeDone && !disputing && !hideRaiseDisputeButton && (
                 <button
                   style={{
                     height: 32, padding: '0 16px', borderRadius: 8,

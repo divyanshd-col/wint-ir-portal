@@ -4,7 +4,9 @@ import React, { useState, useEffect, useCallback, Fragment } from 'react';
 import type { CSSProperties } from 'react';
 import CallEvalPanel from '../quality/CallEvalPanel';
 import { DisputeThread } from '../quality/DisputeThread';
-import { DisputeStatusPill, getDisputeOutcomeKey } from '@/components/tl/QualityChatsPage';
+import { IrDisputeActionCell, type IrDisputeActionState } from './IrDisputeActionCell';
+import { IrDisputeComposeBox, IrDisputeHeaderBlock } from './IrDisputeBlocks';
+import { DisputeStatusPill, getDisputeOutcomeKey, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import { DateRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import UISelect from '@/components/quality/UISelect';
@@ -114,6 +116,7 @@ interface DisputeRow {
   callId?: string;
   agentName?: string;
   iqsScore: number | null;
+  originalScore?: number | null;
   botIqsScore?: number | null;
   callIqsScore?: number | null;
   csatScore?: number | null;
@@ -178,12 +181,14 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Filter state for Disputes
+  const [pendingSearch, setPendingSearch] = useState('');
   const [pendingOutcomeFilter, setPendingOutcomeFilter] = useState('');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
   const [pendingPage, setPendingPage] = useState(1);
   const [pendingLimit, setPendingLimit] = useState(20);
 
+  const [reviewedSearch, setReviewedSearch] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
   const [reviewedToFilter, setReviewedToFilter] = useState('');
@@ -347,7 +352,14 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
 
   // Filter pending disputes
   const filteredPendingDisputes = pendingDisputes.filter(row => {
-    if (pendingOutcomeFilter && getDisputeOutcomeKey(row as any) !== pendingOutcomeFilter) return false;
+    if (pendingSearch.trim()) {
+      const q = pendingSearch.trim().toLowerCase();
+      const idStr = (row.callId || row.chatId || '').toLowerCase();
+      if (!idStr.includes(q)) return false;
+    }
+    if (pendingOutcomeFilter === 'pending_tl') {
+      if (row.status !== 'pending' && row.status !== 'ir_pending_tl' && row.status !== 'tl_forwarded') return false;
+    }
     if (pendingFromFilter) {
       const dDate = row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
       if (dDate < pendingFromFilter) return false;
@@ -361,7 +373,19 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
 
   // Filter reviewed disputes
   const filteredReviewedDisputes = reviewedDisputes.filter(row => {
-    if (reviewedOutcomeFilter && getDisputeOutcomeKey(row as any) !== reviewedOutcomeFilter) return false;
+    if (reviewedSearch.trim()) {
+      const q = reviewedSearch.trim().toLowerCase();
+      const idStr = (row.callId || row.chatId || '').toLowerCase();
+      if (!idStr.includes(q)) return false;
+    }
+    if (reviewedOutcomeFilter) {
+      const rejected = isDisputeRejected(row.status, row.reviewNote, row.parameters);
+      const hasChanges = (Array.isArray(row.parameters?.__answerChanges) && row.parameters.__answerChanges.length > 0) || (row.reviewNote || '').toLowerCase().includes('score updated') || (row.reviewNote || '').toLowerCase().includes('score changed');
+      if (reviewedOutcomeFilter === 'rejected' && !rejected) return false;
+      if (reviewedOutcomeFilter === 'score_updated' && (rejected || !hasChanges)) return false;
+      if (reviewedOutcomeFilter === 'reviewed' && (rejected || hasChanges || (row.status !== 'reviewed' && row.status !== 'tl_resolved'))) return false;
+      if (reviewedOutcomeFilter === 'cancelled' && row.status !== 'cancelled') return false;
+    }
     if (reviewedFromFilter) {
       const dDate = row.reviewedAt ? row.reviewedAt.substring(0, 10) : row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
       if (dDate < reviewedFromFilter) return false;
@@ -540,7 +564,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                   <th style={TH_BASE}>Linked Chat</th>
                   <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>IQS</SortTh>
                   <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                  <th style={{ ...TH_BASE, textAlign: 'center' }}>Action</th>
+                  <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -589,35 +613,23 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                           <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
                             {call.calledAt ? <T.DateTime value={call.calledAt} /> : call.date}
                           </td>
-                          <td style={{ ...TD_BASE, textAlign: 'center' }} onClick={e => e.stopPropagation()}>
-                            {pendingDispute ? (
-                              <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 6, background: '#fefce8', color: '#854d0e', border: '1px solid #fef08a' }}>
-                                Dispute Pending TL
-                              </span>
-                            ) : reviewedDispute ? (
-                              <span style={{ fontSize: 11, fontWeight: 600, padding: '3px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0' }}>
-                                Dispute Reviewed
-                              </span>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  setExpandedCallId(call.callId);
-                                  setRaisingForCallId(call.callId);
-                                }}
-                                style={{
-                                  padding: '4px 10px',
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  background: 'var(--qa-gray-700, #27272A)',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: 6,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                Raise Dispute
-                              </button>
-                            )}
+                          <td style={{ ...TD_BASE, textAlign: 'right' }} onClick={e => e.stopPropagation()}>
+                            {(() => {
+                              const actionState: IrDisputeActionState = pendingDispute
+                                ? 'pending'
+                                : reviewedDispute
+                                  ? (isDisputeRejected(reviewedDispute.status, reviewedDispute.reviewNote, reviewedDispute.parameters) ? 'rejected' : 'reviewed')
+                                  : 'none';
+                              return (
+                                <IrDisputeActionCell
+                                  state={actionState}
+                                  onRaiseDispute={() => {
+                                    setExpandedCallId(call.callId);
+                                    setRaisingForCallId(call.callId);
+                                  }}
+                                />
+                              );
+                            })()}
                           </td>
                         </tr>
 
@@ -635,143 +647,35 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             mode="view"
                             hideBorderline
                             onDone={() => fetchEvaluatedCalls()}
-                            onClose={() => setExpandedCallId(null)}
+                            onClose={() => { setExpandedCallId(null); setRaisingForCallId(null); }}
                             mobileNumber={call.mobileNumber}
                             durationSeconds={call.durationSeconds}
                             colSpan={7}
+                            rightPanelSlot={
+                              isRaising && !pendingDispute && !reviewedDispute ? (
+                                <IrDisputeComposeBox
+                                  selectedCount={Object.values(selectedParams).filter(Boolean).length}
+                                  note={agentDisputeNote}
+                                  onNoteChange={setAgentDisputeNote}
+                                  onCancel={() => setRaisingForCallId(null)}
+                                  onSubmit={() => handleRaiseDisputeSubmit(call.callId, call.chatId)}
+                                  submitting={submittingDispute}
+                                  paramOptions={Object.keys(CALL_PARAM_NAMES).map((pKey) => ({
+                                    key: pKey,
+                                    label: CALL_PARAM_NAMES[pKey],
+                                    score: String(call.scores?.[pKey] ?? 'NA'),
+                                  }))}
+                                  selectedKeys={new Set(Object.entries(selectedParams).filter(([, v]) => v).map(([k]) => k))}
+                                  onToggleParam={(pKey) =>
+                                    setSelectedParams((prev) => ({
+                                      ...prev,
+                                      [pKey]: !prev[pKey],
+                                    }))
+                                  }
+                                />
+                              ) : undefined
+                            }
                           />
-                        )}
-
-                        {/* Inline Dispute Raising Form */}
-                        {isExpanded && isRaising && !pendingDispute && !reviewedDispute && (
-                          <tr>
-                            <td colSpan={7} style={{ padding: 20, background: '#fefce8', borderBottom: '1px solid #fef08a' }}>
-                              <div style={{ maxWidth: 800, margin: '0 auto' }}>
-                                <h4 style={{ margin: '0 0 10px 0', fontSize: 15, fontWeight: 600, color: '#854d0e' }}>
-                                  Raise Call Quality Dispute (ID: {call.callId})
-                                </h4>
-                                <p style={{ fontSize: 13, color: '#713f12', marginBottom: 12 }}>
-                                  Select the parameters you want to challenge and add a brief explanation for your Team Lead:
-                                </p>
-
-                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: 10, marginBottom: 16 }}>
-                                  {Object.keys(CALL_PARAM_NAMES).map((pKey) => {
-                                    const scoreVal = call.scores?.[pKey] ?? 'NA';
-                                    const isChecked = Boolean(selectedParams[pKey]);
-                                    return (
-                                      <div
-                                        key={pKey}
-                                        style={{
-                                          padding: 10,
-                                          background: '#fff',
-                                          border: `1px solid ${isChecked ? '#eab308' : 'var(--qa-border)'}`,
-                                          borderRadius: 8,
-                                        }}
-                                      >
-                                        <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', marginBottom: 4 }}>
-                                          <span style={{ fontSize: 13, fontWeight: 600, color: '#1f2937' }}>
-                                            <input
-                                              type="checkbox"
-                                              checked={isChecked}
-                                              onChange={(e) =>
-                                                setSelectedParams((prev) => ({
-                                                  ...prev,
-                                                  [pKey]: e.target.checked,
-                                                }))
-                                              }
-                                              style={{ marginRight: 8 }}
-                                            />
-                                            {CALL_PARAM_NAMES[pKey]}
-                                          </span>
-                                          <span style={{ fontSize: 11, fontWeight: 600, padding: '2px 6px', borderRadius: 4, background: 'var(--qa-fill-light)', color: 'var(--qa-gray-700)' }}>
-                                            Score: {scoreVal}
-                                          </span>
-                                        </label>
-
-                                        {isChecked && (
-                                          <input
-                                            type="text"
-                                            placeholder="Reasoning for this parameter challenge…"
-                                            value={paramNotes[pKey] || ''}
-                                            onChange={(e) =>
-                                              setParamNotes((prev) => ({
-                                                ...prev,
-                                                [pKey]: e.target.value,
-                                              }))
-                                            }
-                                            style={{
-                                              width: '100%',
-                                              fontSize: 12,
-                                              padding: '6px 8px',
-                                              border: '1px solid #d1d5db',
-                                              borderRadius: 6,
-                                              marginTop: 6,
-                                              outline: 'none',
-                                            }}
-                                          />
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-
-                                <div style={{ marginBottom: 16 }}>
-                                  <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#713f12', marginBottom: 6 }}>
-                                    Overall Explanation Note for TL:
-                                  </label>
-                                  <textarea
-                                    value={agentDisputeNote}
-                                    onChange={(e) => setAgentDisputeNote(e.target.value)}
-                                    placeholder="Explain why you are disputing this call quality evaluation…"
-                                    rows={3}
-                                    style={{
-                                      width: '100%',
-                                      fontSize: 13,
-                                      padding: '8px 10px',
-                                      border: '1px solid #d1d5db',
-                                      borderRadius: 6,
-                                      outline: 'none',
-                                      resize: 'vertical',
-                                    }}
-                                  />
-                                </div>
-
-                                <div style={{ display: 'flex', gap: 10 }}>
-                                  <button
-                                    onClick={() => handleRaiseDisputeSubmit(call.callId, call.chatId)}
-                                    disabled={submittingDispute}
-                                    style={{
-                                      padding: '8px 16px',
-                                      fontSize: 13,
-                                      fontWeight: 600,
-                                      background: '#854d0e',
-                                      color: '#fff',
-                                      border: 'none',
-                                      borderRadius: 6,
-                                      cursor: submittingDispute ? 'not-allowed' : 'pointer',
-                                    }}
-                                  >
-                                    {submittingDispute ? 'Submitting Dispute…' : 'Submit Dispute to TL'}
-                                  </button>
-                                  <button
-                                    onClick={() => setRaisingForCallId(null)}
-                                    style={{
-                                      padding: '8px 16px',
-                                      fontSize: 13,
-                                      fontWeight: 500,
-                                      background: '#fff',
-                                      color: '#4b5563',
-                                      border: '1px solid #d1d5db',
-                                      borderRadius: 6,
-                                      cursor: 'pointer',
-                                    }}
-                                  >
-                                    Cancel
-                                  </button>
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
                         )}
                       </Fragment>
                     );
@@ -811,20 +715,17 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
         <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
           {/* Filters Bar */}
           <div className="qfilters">
-            <UISelect
-              value={pendingOutcomeFilter}
-              onChange={e => { setPendingOutcomeFilter(e.target.value); setPendingPage(1); }}
-              style={{ ...chipInputStyle, minWidth: 140 }}
-            >
-              <option value="">All Statuses</option>
-              <option value="raised_ir">Dispute raised by IR</option>
-              <option value="raised_tl">Dispute raised by TL</option>
-            </UISelect>
-
-
-            <DateRangeChip from={pendingFromFilter} to={pendingToFilter} onChange={(f, t) => { setPendingFromFilter(f); setPendingToFilter(t); }} />
-            <button type="button" className="qf-chip" disabled={!(pendingOutcomeFilter || pendingFromFilter || pendingToFilter)}
+            <input
+              type="text"
+              value={pendingSearch}
+              onChange={e => { setPendingSearch(e.target.value); setPendingPage(1); }}
+              placeholder="Search by Call ID…"
+              style={{ ...chipInputStyle, width: 175 }}
+            />
+            <DateRangeChip from={pendingFromFilter} to={pendingToFilter} onChange={(f, t) => { setPendingFromFilter(f); setPendingToFilter(t); setPendingPage(1); }} />
+            <button type="button" className="qf-chip" disabled={!(pendingSearch || pendingOutcomeFilter || pendingFromFilter || pendingToFilter)}
               onClick={() => {
+                setPendingSearch('');
                 setPendingOutcomeFilter('');
                 setPendingFromFilter('');
                 setPendingToFilter('');
@@ -921,7 +822,21 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             )}
                           </td>
                           <td style={TD_NUM}>
-                            <IQSBadge score={dispute.callIqsScore ?? dispute.iqsScore} />
+                            {(() => {
+                              const finalIqs = dispute.callIqsScore ?? dispute.iqsScore;
+                              if (dispute.originalScore != null && finalIqs != null && dispute.originalScore !== finalIqs) {
+                                return (
+                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                    <span style={{ textDecoration: 'line-through', opacity: 0.65 }}>
+                                      <IQSBadge score={dispute.originalScore} />
+                                    </span>
+                                    <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
+                                    <IQSBadge score={finalIqs} />
+                                  </div>
+                                );
+                              }
+                              return <IQSBadge score={finalIqs} />;
+                            })()}
                           </td>
                           <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
                             {dispute.closedAt ? <T.DateTime value={dispute.closedAt} /> : '—'}
@@ -935,22 +850,56 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             />
                           </td>
                           <td style={{ ...TD_BASE, textAlign: 'right' }} onClick={e => e.stopPropagation()}>
-                            <button
-                              onClick={() => cancelDispute(dispute.flagId)}
-                              disabled={cancellingId === dispute.flagId}
-                              style={{
-                                padding: '4px 10px',
-                                fontSize: 12,
-                                fontWeight: 500,
-                                background: '#fff',
-                                color: '#b91c1c',
-                                border: '1px solid #fecaca',
-                                borderRadius: 6,
-                                cursor: cancellingId === dispute.flagId ? 'not-allowed' : 'pointer',
-                              }}
-                            >
-                              {cancellingId === dispute.flagId ? 'Cancelling…' : 'Cancel Dispute'}
-                            </button>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                              {(dispute.status === 'pending' || dispute.status === 'ir_pending_tl') && (
+                                <button
+                                  onClick={() => cancelDispute(dispute.flagId)}
+                                  disabled={cancellingId === dispute.flagId}
+                                  style={{
+                                    height: 28,
+                                    padding: '0 10px',
+                                    borderRadius: 6,
+                                    fontSize: 12,
+                                    fontWeight: 500,
+                                    background: '#FFFFFF',
+                                    border: '1px solid var(--qa-border)',
+                                    color: 'var(--qa-text)',
+                                    cursor: cancellingId === dispute.flagId ? 'default' : 'pointer',
+                                    fontFamily: SANS,
+                                    opacity: cancellingId === dispute.flagId ? 0.5 : 1,
+                                  }}
+                                >
+                                  {cancellingId === dispute.flagId ? 'Cancelling…' : 'Cancel'}
+                                </button>
+                              )}
+                              <button
+                                onClick={() => setExpandedDisputeId(isOpen ? null : dispute.flagId)}
+                                style={{
+                                  background: 'none',
+                                  border: 0,
+                                  fontSize: 12,
+                                  color: 'var(--qa-text)',
+                                  fontWeight: 500,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                  fontFamily: SANS,
+                                }}
+                              >
+                                {isOpen ? 'Close' : 'View'}
+                                <span
+                                  style={{
+                                    color: 'var(--qa-text-2)',
+                                    fontSize: 11,
+                                    transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                    transition: 'transform 0.15s',
+                                  }}
+                                >
+                                  ▾
+                                </span>
+                              </button>
+                            </div>
                           </td>
                         </tr>
 
@@ -969,7 +918,22 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             dispute={dispute}
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}
-                            colSpan={7}
+                            colSpan={8}
+                            rightPanelSlot={
+                              <IrDisputeHeaderBlock
+                                flagId={dispute.flagId}
+                                challengedParams={dispute.challengedParams}
+                                formatParamName={(k) => CALL_PARAM_NAMES[k] || k}
+                                agentNote={dispute.agentNote}
+                                reviewNote={dispute.reviewNote}
+                                agentName={dispute.agentName || agentName}
+                                raisedByRole={dispute.raisedByRole || 'agent'}
+                                reviewedBy={dispute.reviewedBy}
+                                reviewerRole={dispute.status === 'tl_resolved' ? 'tl' : 'quality'}
+                                flaggedAt={dispute.flaggedAt}
+                                reviewedAt={dispute.reviewedAt}
+                              />
+                            }
                           />
                         )}
                       </Fragment>
@@ -1010,23 +974,29 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
         <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
           {/* Filters Bar */}
           <div className="qfilters">
+            <input
+              type="text"
+              value={reviewedSearch}
+              onChange={e => { setReviewedSearch(e.target.value); setReviewedPage(1); }}
+              placeholder="Search by Call ID…"
+              style={{ ...chipInputStyle, width: 175 }}
+            />
             <UISelect
               value={reviewedOutcomeFilter}
               onChange={e => { setReviewedOutcomeFilter(e.target.value); setReviewedPage(1); }}
-              style={{ ...chipInputStyle, minWidth: 140 }}
+              style={{ ...chipInputStyle, minWidth: 150 }}
             >
               <option value="">All Outcomes</option>
-              <option value="updated">Updated by QA</option>
-              <option value="resolved_qa">Resolved by QA</option>
-              <option value="resolved_tl">Resolved by TL</option>
-              <option value="forwarded">Forwarded by TL</option>
+              <option value="score_updated">Score Updated</option>
+              <option value="reviewed">Reviewed</option>
+              <option value="rejected">Rejected</option>
               <option value="cancelled">Cancelled</option>
             </UISelect>
 
-
-            <DateRangeChip from={reviewedFromFilter} to={reviewedToFilter} onChange={(f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); }} />
-            <button type="button" className="qf-chip" disabled={!(reviewedOutcomeFilter || reviewedFromFilter || reviewedToFilter)}
+            <DateRangeChip from={reviewedFromFilter} to={reviewedToFilter} onChange={(f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); setReviewedPage(1); }} />
+            <button type="button" className="qf-chip" disabled={!(reviewedSearch || reviewedOutcomeFilter || reviewedFromFilter || reviewedToFilter)}
               onClick={() => {
+                setReviewedSearch('');
                 setReviewedOutcomeFilter('');
                 setReviewedFromFilter('');
                 setReviewedToFilter('');
@@ -1123,7 +1093,21 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             )}
                           </td>
                           <td style={TD_NUM}>
-                            <IQSBadge score={dispute.callIqsScore ?? dispute.iqsScore} />
+                            {(() => {
+                              const finalIqs = dispute.callIqsScore ?? dispute.iqsScore;
+                              if (dispute.originalScore != null && finalIqs != null && dispute.originalScore !== finalIqs) {
+                                return (
+                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                    <span style={{ textDecoration: 'line-through', opacity: 0.65 }}>
+                                      <IQSBadge score={dispute.originalScore} />
+                                    </span>
+                                    <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
+                                    <IQSBadge score={finalIqs} />
+                                  </div>
+                                );
+                              }
+                              return <IQSBadge score={finalIqs} />;
+                            })()}
                           </td>
                           <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
                             {dispute.closedAt ? <T.DateTime value={dispute.closedAt} /> : '—'}
@@ -1156,7 +1140,22 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             dispute={dispute}
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}
-                            colSpan={7}
+                            colSpan={8}
+                            rightPanelSlot={
+                              <IrDisputeHeaderBlock
+                                flagId={dispute.flagId}
+                                challengedParams={dispute.challengedParams}
+                                formatParamName={(k) => CALL_PARAM_NAMES[k] || k}
+                                agentNote={dispute.agentNote}
+                                reviewNote={dispute.reviewNote}
+                                agentName={dispute.agentName || agentName}
+                                raisedByRole={dispute.raisedByRole || 'agent'}
+                                reviewedBy={dispute.reviewedBy}
+                                reviewerRole={dispute.status === 'tl_resolved' ? 'tl' : 'quality'}
+                                flaggedAt={dispute.flaggedAt}
+                                reviewedAt={dispute.reviewedAt}
+                              />
+                            }
                           />
                         )}
                       </Fragment>
