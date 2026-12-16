@@ -51,6 +51,7 @@ import {
 } from '@/lib/robylon/db';
 import { storeHasProcessedEvent, storeMarkProcessedEvent } from '@/lib/store';
 import { query } from '@/lib/cx/db';
+import { fireCallSlotMissedAlert } from '@/lib/quality-alert';
 import { executeScoring, scoreLinkedCallsForChat } from '@/lib/scoring/engine';
 import {
   messagesToTranscript,
@@ -197,6 +198,15 @@ async function handleTicketClosed(body: any): Promise<NextResponse> {
     rawPayload: body,
     webhookTrigger: 'TICKET_CLOSED',
   });
+
+  // Bot chats that offered call slots but closed without a booking go to #bot-flag.
+  // Not tied to scoring: an abandoned booking is often tagged junk or left unscored.
+  if (timing.conversationType === 'bot') {
+    waitUntil(
+      fireCallSlotMissedAlert({ chatId, messages: transcriptForStorage })
+        .catch(err => console.error('[webhook] Call slot alert error:', err)),
+    );
+  }
 
   // Check if tags already stored (from a prior CLASSIFICATION_UPDATED)
   const existingConv = await getConversation(chatId);
