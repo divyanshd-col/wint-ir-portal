@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Avatar, Banner, Button, CopyId, DataTable, EmptyState, ErrorState, Field, LoadingState, LopTag, MovedUpTag, PageHeader, QDays, StatusBadge, Tabs, WarningDialog, cx, fd, type Col } from '../ui';
+import { Avatar, Banner, Button, CopyId, DataTable, EmptyState, ErrorState, Field, LoadingState, LopTag, MovedUpTag, PageHeader, QDays, StatusBadge, Tabs, WarningDialog, cx, fd, type Col, flash } from '../ui';
 import { HRMS_CHANGED } from '../HrmsShell';
 import { api, whenIst } from './api';
 import { dayW, fr, halfLabel } from './format';
@@ -136,7 +136,7 @@ export default function ApprovalsScreen() {
   const head = <PageHeader title="Approvals" sub="Requests waiting at your level, oldest first. Only the buttons you can use are shown." />;
   const tabs = TABS.map(t => ({ ...t, count: t.k === 'waiting' && tab === 'waiting' && items ? items.filter(i => !decided[i.request.leave_id]).length : undefined }));
   const switchTab = (k: string) => { setTab(k as 'waiting' | 'done'); setItems(null); setSel(null); };
-  const done = (msg: string) => { if (sel) setDecided(d => ({ ...d, [sel]: true })); setToast(msg); setTimeout(() => setToast(null), 3500); void load(); changed(); };
+  const done = (msg: string) => { if (sel) setDecided(d => ({ ...d, [sel]: true })); flash(setToast, msg, 3500); void load(); changed(); };
   let body: React.ReactNode;
   if (error) body = <div className="card"><ErrorState title="Couldn’t load approvals" body={error} onRetry={load} /></div>;
   else if (!items) body = <div className="card flush"><LoadingState rows={6} /></div>;

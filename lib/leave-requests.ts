@@ -107,6 +107,11 @@ export interface Preview {
 export async function computeRequest(db: Db, userId: number, input: ApplyInput, o: { appliedAt: Date; excludeLeaveId?: string; deciding?: boolean; behalf?: 'tl' | 'admin' }): Promise<Preview> {
   const person = await loadPerson(db, userId);
   if (person.status !== 'active' || !APPLY_ROLES.includes(person.role)) throw new HttpError(403, 'Leave is for agents, team leads and QA.');
+  const lastDay = (await db.query<{ d: string | null }>(`SELECT to_char(last_day_team, 'YYYY-MM-DD') AS d FROM users WHERE user_id = $1`, [userId]))[0]?.d ?? null;
+  if (lastDay && !o.deciding) { // last days are entered: no new leave from the person, and their TL or an admin can add leave only up to the last day
+    if (!o.behalf) throw new HttpError(403, 'Your last days are entered, so you can’t apply for new leave.');
+    if (input.end > lastDay) throw new HttpError(400, `${person.name}’s last day in the team is ${fmtDayLong(lastDay)}. Leave can only be added up to then.`);
+  }
   const { rules, missing } = await loadRules(db);
   if (!rules) throw new HttpError(409, `Leave rules aren’t set up yet (${missing.join(', ')}). Ask an admin.`);
   const appliedDate = toIstDate(o.appliedAt);
@@ -362,6 +367,34 @@ export async function cancelRequest(db: Db, leaveId: string, userId: number, rea
     const tl = await tlOfPerson(db, userId);
     await notify(db, tl ? [tl.userId] : await adminIds(db, userId), `${p.name} cancelled leave ${fmtDayLong(r.start_date)}${r.end_date !== r.start_date ? ` to ${fmtDayLong(r.end_date)}` : ''} (${leaveId})`, leaveId, true);
   }
+}
+
+/**
+ * Last days: a request that runs past the last day in the team is cancelled as 'Cancelled (exit)'. Only the days still to come are cancelled and given back
+ * (days already taken stay taken). Returns the days given back.
+ */
+export async function cancelForExit(db: Db, leaveId: string, actorUserId: number, lastDay: string, reason: string): Promise<{ id: string; given: number } | null> {
+  await lockApplicant(db, leaveId);
+  const r = await getRequest(db, leaveId, true);
+  if (!r || !['In process', 'Pending for approval', 'Approved', 'Auto-approved'].includes(r.status) || r.end_date <= lastDay) return null;
+  const wasApproved = r.status === 'Approved' || r.status === 'Auto-approved';
+  const up = await db.query<{ a: string }>(`SELECT COALESCE(SUM(charge), 0) AS a FROM leave_days WHERE leave_id = $1 AND kind = 'leave' AND state = 'upcoming'`, [leaveId]);
+  const given = wasApproved ? Number(up[0].a) : 0;
+  await db.query(`UPDATE leave_days SET state = 'cancelled' WHERE leave_id = $1 AND state = 'upcoming'`, [leaveId]);
+  await db.query(`UPDATE leave_requests SET status = 'Cancelled (exit)', with_level = NULL, decided_at = NOW() WHERE leave_id = $1`, [leaveId]);
+  if (given > 0) {
+    await db.query(`INSERT INTO leave_ledger (user_id, entry_type, amount, leave_id, description, created_by_user_id) VALUES ($1,'Leave days given back',$2,$3,$4,$5)`,
+      [r.user_id, given, leaveId, `Leave cancelled because the last day in the team is ${fmtDayLong(lastDay)}: ${fmtQ(given)} day${given === 1 ? '' : 's'} given back`, actorUserId]);
+  }
+  const what = `${fmtDayLong(r.start_date)}${r.end_date !== r.start_date ? ` to ${fmtDayLong(r.end_date)}` : ''}`;
+  await addEvent(db, leaveId, actorUserId, 'cancelled', `Cancelled (exit): the last day in the team is ${fmtDayLong(lastDay)}.${given > 0 ? ' The days are back in the balance.' : ''}`, reason);
+  await notify(db, [r.user_id], `Your leave request ${leaveId} (${what}) was cancelled because your last day in the team is ${fmtDayLong(lastDay)}.`, leaveId);
+  if (wasApproved) {
+    const tl = await tlOfPerson(db, r.user_id);
+    const p = await loadPerson(db, r.user_id);
+    await notify(db, tl ? [tl.userId] : await adminIds(db, actorUserId), `${p.name}’s approved leave ${what} (${leaveId}) was cancelled: their last day in the team is ${fmtDayLong(lastDay)}.`, leaveId);
+  }
+  return { id: leaveId, given };
 }
 
 /** The person sends an auto-rejected request to a human. It stays with the TL (an admin if they have no TL) until someone decides. */

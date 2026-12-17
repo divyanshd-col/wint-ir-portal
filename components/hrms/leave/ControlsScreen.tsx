@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Banner, Button, DataTable, EmptyState, ErrorState, LoadingState, PageHeader, Tabs, Toggle, cx, fd, q, type Col } from '../ui';
+import { Banner, Button, DataTable, EmptyState, ErrorState, LoadingState, PageHeader, Tabs, Toggle, cx, fd, q, type Col, flash } from '../ui';
 import { DlgShell, PvRow, ReasonField, DlgFoot } from '../dlg';
 import { HRMS_CHANGED } from '../HrmsShell';
 import { api, whenIst } from './api';
@@ -243,7 +243,7 @@ export default function ControlsScreen() {
   const [tab, setTab] = useState('leave'); const [toast, setToast] = useState<string | null>(null); const [today, setToday] = useState('');
   const load = useCallback(async () => { const r = await api<Data>('/api/leave/controls'); if (r.ok) { setD(r.data); setError(null); } else setError(r.error); }, []);
   useEffect(() => { queueMicrotask(() => { void load(); void api<{ today: string }>('/api/leave/me').then(m => { if (m.ok) setToday(m.data.today); }); }); }, [load]);
-  const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3000); };
+  const say = (m: string) => { flash(setToast, m, 3000); };
   const save: SaveFn = async (body, reason) => { const r = await api('/api/leave/controls', 'PUT', { ...body, reason }); if (!r.ok) return r.error; say('Saved and logged.'); await load(); window.dispatchEvent(new Event(HRMS_CHANGED)); return null; };
   const head = <PageHeader title="Controls" sub="Every setting in one place. Changes are made by HR, the Sr TL and the Manager, need a reason, and go into the change log." />;
   if (error) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load Controls" body={error} onRetry={load} /></div></div>;

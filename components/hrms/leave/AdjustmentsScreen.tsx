@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { roleLabel } from '@/components/roster/ui';
-import { Avatar, Banner, DataTable, EmptyState, ErrorState, Field, LoadingState, PageHeader, QDays, Tabs, fd, q, type Col } from '../ui';
+import { Avatar, Banner, DataTable, EmptyState, ErrorState, Field, LoadingState, PageHeader, QDays, Tabs, fd, q, type Col, flash } from '../ui';
 import { DlgFoot, PvRow, ReasonField } from '../dlg';
 import { HRMS_CHANGED } from '../HrmsShell';
 import { api, whenIst } from './api';
@@ -124,7 +124,7 @@ export default function AdjustmentsScreen() {
   const head = <PageHeader title="Adjustments and cash-outs" sub="Change a balance by hand, record a cash-out or an FnF payout. Every entry shows in the person’s Statement." />;
   if (error) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load adjustments" body={error} onRetry={load} /></div></div>;
   if (!d) return <div className="page">{head}<div className="card flush"><LoadingState rows={5} /></div></div>;
-  const saved = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500); void load(); window.dispatchEvent(new Event(HRMS_CHANGED)); };
+  const saved = (m: string) => { flash(setToast, m, 3500); void load(); window.dispatchEvent(new Event(HRMS_CHANGED)); };
   return (
     <div className="page">
       {head}

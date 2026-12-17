@@ -22,7 +22,7 @@ test('a team lead sees Approvals, Apply on behalf, Team calendar, Team and peopl
   assert.deepEqual(m, ['Me/Home', 'Me/My requests', 'Me/Notifications', 'Me/Statement', 'Team/Approvals', 'Team/Apply on behalf (Own team)', 'Team/Team calendar (Own team)', 'Team/Team and people (Own team)', 'Team/Roster (Own team)']);
 });
 test('an admin (the Manager, and HR) has no My requests or Statement, sees everyone, and has the Admin screens (Manager home is not built yet, so no Home item)', () => {
-  assert.deepEqual(flat('admin', []), ['Me/Notifications', 'Team/Approvals', 'Team/Apply on behalf (Everyone)', 'Team/Team calendar (Everyone)', 'Team/Team and people (Everyone)', 'Team/Roster (Everyone)', 'Admin/Adjustments and cash-outs', 'Admin/Credit status', 'Admin/Audit log', 'Admin/Controls']);
+  assert.deepEqual(flat('admin', []), ['Me/Notifications', 'Team/Approvals', 'Team/Apply on behalf (Everyone)', 'Team/Team calendar (Everyone)', 'Team/Team and people (Everyone)', 'Team/Roster (Everyone)', 'Admin/People management', 'Admin/Adjustments and cash-outs', 'Admin/Payroll report', 'Admin/Credit status', 'Admin/Audit log', 'Admin/Controls']);
 });
 test('unknown roles fall back to agent', () => {
   assert.equal(asPortalRole('sr_tl'), 'agent');
