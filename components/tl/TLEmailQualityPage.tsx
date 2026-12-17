@@ -684,10 +684,20 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     : 0;
 
   const [sortR, toggleSortR] = useSort();
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
   const [disputeFilter, setDisputeFilter] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
   const filteredReplies = replies.filter(r => {
+    if (ticketSearch.trim()) {
+      const q = ticketSearch.trim().toLowerCase();
+      if (!String(r.chat_id || '').toLowerCase().includes(q) && !String(r.ticket_id || '').toLowerCase().includes(q)) {
+        return false;
+      }
+    }
+    if (complianceFilter === 'compliant' && r.compliance_passed === false) return false;
+    if (complianceFilter === 'breach' && r.compliance_passed !== false) return false;
     if (disputeFilter) {
       if (disputeFilter === 'forwarded_to_tl') {
         if (r.dispute_status !== 'Raised') return false;
@@ -714,7 +724,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     iqs: r => r.effective_score ?? r.quality_score,
     dispute: r => r.dispute_status ?? '',
   });
-  const paging = usePaging(sortedReplies, `${selectedAgent}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
+  const paging = usePaging(sortedReplies, `${selectedAgent}|${ticketSearch}|${complianceFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
 
   return (
     <div>
@@ -906,6 +916,13 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
           }}>
             {/* Filter bar, same slots as the chat tables: filters left, count + rows per page right */}
             <div className="qfilters">
+              <input
+                type="text"
+                value={ticketSearch}
+                onChange={e => setTicketSearch(e.target.value)}
+                placeholder="Search by Ticket ID…"
+                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 165 }}
+              />
               <UISelect
                 value={selectedAgent}
                 onChange={e => setSelectedAgent(e.target.value)}
@@ -935,6 +952,15 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
               </span>
               <PeriodRangeChip value={period} onChange={setPeriod} />
               <UISelect
+                value={complianceFilter}
+                onChange={e => setComplianceFilter(e.target.value as '' | 'compliant' | 'breach')}
+                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: complianceFilter ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
+              >
+                <option value="">All Compliance</option>
+                <option value="compliant">Compliant</option>
+                <option value="breach">Compliance Breached</option>
+              </UISelect>
+              <UISelect
                 value={disputeFilter}
                 onChange={e => setDisputeFilter(e.target.value)}
                 style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: disputeFilter ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
@@ -944,7 +970,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                 <option value="reviewed">Reviewed Disputes</option>
                 <option value="none">No Dispute</option>
               </UISelect>
-              <button type="button" className="qf-chip" disabled={!(selectedAgent || disputeFilter || iqsMin || iqsMax || period.period !== 'all')} onClick={() => { setSelectedAgent(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}>
+              <button type="button" className="qf-chip" disabled={!(ticketSearch || selectedAgent || complianceFilter || disputeFilter || iqsMin || iqsMax || period.period !== 'all')} onClick={() => { setTicketSearch(''); setSelectedAgent(''); setComplianceFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}>
                 Reset Filters
               </button>
               <div style={{ flex: 1 }} />

@@ -128,9 +128,10 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // ── Pass 1: chats with transcript but no iqs_scores row (closed > 1h ago) ────
+    // ── Pass 1: chats with transcript but no iqs_scores row (closed > 1h ago, last 7 days) ────
+    const chatFromDate = new Date(Date.now() - 7 * 86400000).toISOString();
     const convs = budget.hasTimeRemaining(15_000)
-      ? (await getUnscoredConversations(1, 50)).filter(c => !failedChatIds.has(String(c.id)))
+      ? (await getUnscoredConversations(1, 50, chatFromDate)).filter(c => !failedChatIds.has(String(c.id)))
       : [];
     const chatResults: { chatId: string; iqs?: number; reason?: string; markedFailed?: boolean }[] = [];
 

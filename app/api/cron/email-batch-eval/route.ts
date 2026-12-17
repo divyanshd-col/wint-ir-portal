@@ -77,10 +77,11 @@ async function handleBatchCron(req: NextRequest) {
         cutoffTime = today3pm.toISOString();
       }
 
-      // Check how many pending items exist (excluding permanently failed items)
+      // Check how many pending items exist from the last 7 days (excluding permanently failed items)
       let pendingSql = `
         SELECT e.message_id FROM email_reply_evaluations e
         WHERE e.evaluation_status = 'Pending'
+          AND e.sent_at >= NOW() - INTERVAL '7 days'
           AND NOT EXISTS (
             SELECT 1 FROM system_item_retries sir
             WHERE sir.entity_type = 'email' AND sir.entity_id = e.message_id AND sir.status = 'failed'
@@ -141,6 +142,7 @@ async function handleBatchCron(req: NextRequest) {
       const pendingPcgRows = await query<any>(
         `SELECT e.message_id FROM pcg_email_evaluations e
          WHERE e.evaluation_status = 'Pending'
+           AND e.sent_at >= NOW() - INTERVAL '7 days'
            AND NOT EXISTS (
              SELECT 1 FROM system_item_retries sir
              WHERE sir.entity_type = 'email' AND sir.entity_id = e.message_id AND sir.status = 'failed'
