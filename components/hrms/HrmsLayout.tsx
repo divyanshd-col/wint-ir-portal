@@ -2,6 +2,8 @@ import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
 import { authOptions } from '@/auth';
 import { hasNavSkill } from '@/lib/nav';
+import { loadPerms } from '@/lib/leave-permissions';
+import { defaultPerms } from '@/lib/leave-permissions-rules';
 import HrmsShell from './HrmsShell';
 import { hrmsFontClass } from './fonts';
 
@@ -18,5 +20,6 @@ export default async function HrmsLayout({ area, children }: { area: 'leave' | '
     ? hasNavSkill(u.role, u.skills, 'leave:use:access') || hasNavSkill(u.role, u.skills, 'leave:approve:access')
     : hasNavSkill(u.role, u.skills, 'roster:view:access');
   if (!ok) redirect('/');
-  return <HrmsShell role={u.role ?? 'agent'} name={u.name ?? ''} email={u.email ?? ''} skills={u.skills} fontClass={hrmsFontClass}>{children}</HrmsShell>;
+  const perms = await loadPerms().catch(() => defaultPerms()); // the Permissions grid decides which screens the menu shows
+  return <HrmsShell role={u.role ?? 'agent'} name={u.name ?? ''} email={u.email ?? ''} skills={u.skills} perms={perms} fontClass={hrmsFontClass}>{children}</HrmsShell>;
 }

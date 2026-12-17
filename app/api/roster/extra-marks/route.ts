@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, withTransaction } from '@/lib/cx/db';
 import { leaveReady } from '@/lib/leave-server';
+import { requireRule } from '@/lib/leave-permissions';
 import { fmtDayLong } from '@/lib/leave';
 import { rosterActor, assertCanEdit, audit, withRosterErrors } from '@/lib/roster-server';
 import { todayIST, isIsoDate, addDays } from '@/lib/ist';
@@ -10,6 +11,7 @@ import { asId, cleanText, cycleOf, extraDayNote, isOff, patternOn, ROSTER_START,
 const GET_ = async (req: NextRequest) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'extra_days'); // Permissions
   const userId = asId(req.nextUrl.searchParams.get('userId'));
   if (userId === null) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
   const today = todayIST();
@@ -29,6 +31,7 @@ export const GET = withRosterErrors(GET_);
 const POST_ = async (req: NextRequest) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'extra_days'); // Permissions
   const b = await req.json().catch(() => ({}));
   const userId = asId(b.userId), half = b.half ?? 'full';
   if (userId === null || !isIsoDate(b.day) || !['full', 'first', 'second'].includes(half)) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });

@@ -4,6 +4,8 @@ import { cycleOf, isOff, patternOn, type Assignment, type Pattern } from '@/lib/
 import { LIVE_STATUSES, fmtDayLong, fmtQ, quarter, type Half } from '@/lib/leave';
 import type { Db } from '@/lib/leave-server';
 import { partMonthCredit } from '@/lib/leave-people-rules';
+import { loadPerms } from '@/lib/leave-permissions';
+import { permOf } from '@/lib/leave-permissions-rules';
 
 /**
  * Credits: the monthly credit, the holiday extra day, LOP turning into leave, and the 9 am check. Every credit line carries a key
@@ -314,7 +316,7 @@ export async function creditCheck(db: Db, t: Trigger): Promise<RunOutcome> {
   if (ok) await db.query(`UPDATE notifications SET acked_at = NOW(), read_at = COALESCE(read_at, NOW()) WHERE kind = 'credit_alert' AND acked_at IS NULL`);
   else {
     const already = await db.query(`SELECT 1 FROM notifications WHERE kind = 'credit_alert' AND acked_at IS NULL AND created_at::date = CURRENT_DATE`);
-    if (!already.length) for (const uid of await adminIds(db)) await db.query(`INSERT INTO notifications (user_id, text, kind) VALUES ($1,$2,'credit_alert')`, [uid, note]);
+    if (!already.length && permOf(await loadPerms(db), 'admin', 'credit_alerts')) for (const uid of await adminIds(db)) await db.query(`INSERT INTO notifications (user_id, text, kind) VALUES ($1,$2,'credit_alert')`, [uid, note]);
   }
   return out;
 }

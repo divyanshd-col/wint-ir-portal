@@ -15,7 +15,7 @@ interface Person {
   scheduled: { id: number; to: string; on: string; reason: string } | null; waiting: number; reports: number; balance: number; isMe: boolean;
 }
 interface Data {
-  me: number; mailer: boolean; today: string; monthly: number | null; people: Person[]; tls: { id: number; name: string }[];
+  me: number; mailer: boolean; can?: { roleChange: boolean; peopleManage: boolean }; today: string; monthly: number | null; people: Person[]; tls: { id: number; name: string }[];
   patterns: { id: number; label: string; off: number[] }[]; roles: string[]; maxAhead: number;
 }
 type Dlg = { d: 'add' } | { d: 'role' | 'tl' | 'last' | 'login'; pid: number };
@@ -240,6 +240,7 @@ export default function PeopleScreen() {
     const r = await api<{ emailed: boolean }>(`/api/leave/people/${p.userId}`, 'PATCH', { action: 'resend' });
     setResent(null); say(r.ok ? (r.data.emailed ? `Invite sent to ${p.email}.` : `The invite for ${p.name} couldn’t be sent. Try again in a moment.`) : r.error);
   };
+  const canRole = d.can?.roleChange !== false, canManage = d.can?.peopleManage !== false; // Permissions: Change roles / Manage people
   const P = dlg && 'pid' in dlg ? d.people.find(x => x.userId === dlg.pid) ?? null : null;
   const cols: Col<Person & Record<string, unknown>>[] = [
     { key: 'n', label: 'Person', render: p => <div className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><Avatar sm name={p.name} /><div><div style={{ fontWeight: 600 }}>{p.name}{p.isMe && <span className="sm12 mut"> · you</span>}</div><div className="sm12 mut">{p.email}</div></div></div> },
@@ -248,15 +249,15 @@ export default function PeopleScreen() {
     { key: 'j', label: 'Joined', w: 120, render: p => <span className="sm12" style={{ whiteSpace: 'nowrap' }}>{joinedShort(p.joined)}</span> },
     { key: 'l', label: 'Last days', w: 150, render: p => p.lastTeam ? <span className="sm12" style={{ whiteSpace: 'nowrap' }}>Team {sdt(p.lastTeam)}<div className="mut">Org {sdt(p.lastOrg ?? p.lastTeam)}</div></span> : <span className="mut">–</span> },
     { key: 'g', label: 'Login', w: 120, render: p => p.status === 'disabled' ? <Chip>Stopped</Chip> : p.status === 'invited'
-      ? <div className="col" style={{ gap: 2, alignItems: 'flex-start' }}><Chip kind="part">Invited</Chip>{!p.isMe && <Button kind="tertiary" size="sm" disabled={resent === p.email} onClick={() => { setResent(p.email); void resend(p); }}>Resend invite</Button>}</div>
+      ? <div className="col" style={{ gap: 2, alignItems: 'flex-start' }}><Chip kind="part">Invited</Chip>{!p.isMe && canManage && <Button kind="tertiary" size="sm" disabled={resent === p.email} onClick={() => { setResent(p.email); void resend(p); }}>Resend invite</Button>}</div>
       : <Chip kind="yes">Active</Chip> },
     { key: 'a', label: '', w: 300, render: p => p.isMe ? <span className="sm12 mut">You can’t edit your own record</span>
-      : p.status === 'disabled' ? <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'login', pid: p.userId })}>Login</Button>
+      : p.status === 'disabled' ? (canManage ? <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'login', pid: p.userId })}>Login</Button> : <span />)
         : <div className="row" style={{ gap: 4, flexWrap: 'nowrap' }}>
-          <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'role', pid: p.userId })}>{p.scheduled ? 'Edit role change' : 'Role'}</Button>
-          <Button kind="tertiary" size="sm" disabled={p.role !== 'agent'} onClick={() => setDlg({ d: 'tl', pid: p.userId })}>TL</Button>
-          <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'last', pid: p.userId })}>Last days</Button>
-          <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'login', pid: p.userId })}>Login</Button>
+          {canRole && <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'role', pid: p.userId })}>{p.scheduled ? 'Edit role change' : 'Role'}</Button>}
+          {canRole && <Button kind="tertiary" size="sm" disabled={p.role !== 'agent'} onClick={() => setDlg({ d: 'tl', pid: p.userId })}>TL</Button>}
+          {canManage && <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'last', pid: p.userId })}>Last days</Button>}
+          {canManage && <Button kind="tertiary" size="sm" onClick={() => setDlg({ d: 'login', pid: p.userId })}>Login</Button>}
         </div> },
   ];
   const active = d.people.filter(p => p.status !== 'disabled').length, left = d.people.filter(p => p.left).length, stoppedOnly = d.people.filter(p => p.status === 'disabled' && !p.left).length;
@@ -265,7 +266,7 @@ export default function PeopleScreen() {
       {head}
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 16 }}>
         <Field label="Search"><input className="input" aria-label="Search" style={{ width: 260 }} placeholder="Name" value={search} onChange={e => setSearch(e.target.value)} /></Field>
-        <Button onClick={() => setDlg({ d: 'add' })}>Add a person</Button>
+        {canManage ? <Button onClick={() => setDlg({ d: 'add' })}>Add a person</Button> : <span />}
       </div>
       {rows.length === 0
         ? <div className="card"><EmptyState title="No one matches" body="Try a different name or email." /></div>

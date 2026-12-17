@@ -16,7 +16,7 @@ export const GET = withLeaveErrors(GET_);
 
 /** Body: { day, name, reason }. A date that has passed is credited now to everyone rostered that day. */
 const POST_ = async (req: NextRequest) => {
-  const { actor, response } = await adminActor();
+  const { actor, response } = await adminActor('controls');
   if (response) return response;
   const b = await req.json().catch(() => ({}));
   return NextResponse.json({ ok: true, ...(await withTransaction(tx => addHoliday(tx, { userId: actor.userId }, b))) });
@@ -25,7 +25,7 @@ export const POST = withLeaveErrors(POST_);
 
 /** Body: { day, reason }. Credits that already ran are taken back, even below the negative limit. */
 const DELETE_ = async (req: NextRequest) => {
-  const { actor, response } = await adminActor();
+  const { actor, response } = await adminActor('controls');
   if (response) return response;
   const b = await req.json().catch(() => ({}));
   return NextResponse.json({ ok: true, ...(await withTransaction(tx => deleteHoliday(tx, { userId: actor.userId }, b))) });

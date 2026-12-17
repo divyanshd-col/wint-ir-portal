@@ -45,3 +45,15 @@ CREATE TABLE IF NOT EXISTS payroll_pulls (
   reversals         INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_payroll_pulls_month ON payroll_pulls (month, pulled_at DESC);
+
+-- ── Permissions ─────────────────────────────────────────────────────────────────────────────────────────
+-- Who can do what, per role (the Permissions screen). Only changes from the defaults are stored: a rule and role with no row here follow the default in the code.
+-- Every change is also written to hrms_audit (action 'permission_changed') with the reason; that is the change log.
+CREATE TABLE IF NOT EXISTS hrms_permissions (
+  rule_key           VARCHAR(40) NOT NULL,
+  role               VARCHAR(10) NOT NULL CHECK (role IN ('agent', 'tl', 'quality', 'admin')),
+  allowed            BOOLEAN NOT NULL,
+  updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by_user_id INTEGER REFERENCES users(user_id) ON DELETE SET NULL,
+  PRIMARY KEY (rule_key, role)
+);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query, withTransaction } from '@/lib/cx/db';
 import { rosterActor, assertCanEdit, audit, HttpError, withRosterErrors } from '@/lib/roster-server';
+import { requireRule } from '@/lib/leave-permissions';
 import { applyReconciled, planMutation, scheduledRow } from '@/lib/leave-server';
 import { fmtDayLong } from '@/lib/leave';
 import { todayIST, isIsoDate } from '@/lib/ist';
@@ -10,6 +11,7 @@ import { asId, cleanText } from '@/lib/roster';
 const PATCH_ = async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'roster_set'); // Permissions
   const rawId = asId((await ctx.params).id), today = todayIST();
   const b = await req.json().catch(() => ({}));
   const row = rawId === null ? null : await scheduledRow({ query }, rawId, today);
@@ -43,6 +45,7 @@ export const PATCH = withRosterErrors(PATCH_);
 const DELETE_ = async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'roster_set'); // Permissions
   const rawId = asId((await ctx.params).id), today = todayIST();
   const b = await req.json().catch(() => ({}));
   const row = rawId === null ? null : await scheduledRow({ query }, rawId, today);

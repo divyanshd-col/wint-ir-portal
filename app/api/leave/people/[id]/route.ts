@@ -6,6 +6,7 @@ import { HttpError } from '@/lib/roster-server';
 import { cancelRoleChange, changeRole, changeTl, inviteTarget, previewLastDays, saveLastDays, setLogin } from '@/lib/leave-people';
 import { validateLastDays } from '@/lib/leave-people-rules';
 import { toIstDate } from '@/lib/ist';
+import { requireRule } from '@/lib/leave-permissions';
 import { createSignupToken } from '@/lib/users';
 import { mailerConfigured, sendInviteEmail } from '@/lib/mailer';
 
@@ -13,7 +14,7 @@ const idOf = async (ctx: { params: Promise<{ id: string }> }) => { const n = Num
 
 /** What last days would cancel for this person, for the team last day in ?team=YYYY-MM-DD. */
 const GET_ = async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
-  const { actor, response } = await adminActor();
+  const { actor, response } = await adminActor('people_manage');
   if (response) return response;
   const id = await idOf(ctx);
   if (id === null || id === actor.userId) return NextResponse.json({ error: 'Person not found.' }, { status: 404 });
@@ -29,10 +30,12 @@ export const GET = withLeaveErrors(GET_);
  *   role { to, on } · cancel-role · tl { tlId } · last-days { team, org } · login { on } · resend
  */
 const PATCH_ = async (req: NextRequest, ctx: { params: Promise<{ id: string }> }) => {
-  const { actor, response } = await adminActor();
+  const { actor, response } = await adminActor('role_change', 'people_manage');
   if (response) return response;
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object' || Array.isArray(b)) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });
+  // Permissions: roles and reporting lines are one switch; last days, logins and invites are the other
+  await requireRule('admin', b.action === 'role' || b.action === 'cancel-role' || b.action === 'tl' ? 'role_change' : 'people_manage');
   const id = await idOf(ctx);
   if (id === null) throw new HttpError(404, 'Person not found.');
   const me = { userId: actor.userId, name: actor.name, email: actor.email };

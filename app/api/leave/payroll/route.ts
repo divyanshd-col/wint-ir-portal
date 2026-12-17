@@ -9,7 +9,7 @@ const KEY = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** The payroll months, and one of them in detail (`?month=2026-11`, the current one by default). Admins only. */
 const GET_ = async (req: NextRequest) => {
-  const { response } = await adminActor();
+  const { response } = await adminActor('payroll');
   if (response) return response;
   if (!(await requestsReady({ query }))) return NextResponse.json({ error: 'Leave tables are missing. Run migrations 038 and 039 on this database.' }, { status: 503 });
   const month = req.nextUrl.searchParams.get('month');
@@ -21,7 +21,7 @@ export const GET = withLeaveErrors(GET_);
 
 /** Body: { month: '2026-11' }. Returns the .xlsx (a month that has locked comes from its frozen copy) and writes the pull down. */
 const POST_ = async (req: NextRequest) => {
-  const { actor, response } = await adminActor();
+  const { actor, response } = await adminActor('payroll');
   if (response) return response;
   const b = await req.json().catch(() => null);
   const month = b && typeof b === 'object' && !Array.isArray(b) ? (b as { month?: unknown }).month : null;

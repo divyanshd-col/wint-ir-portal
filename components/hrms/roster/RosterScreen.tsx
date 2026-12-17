@@ -137,7 +137,7 @@ export default function RosterScreen() {
                       <td className="sm12" style={{ whiteSpace: 'nowrap' }}>{typeCell(p)}</td>
                       {p.cells.map((c, i) => { const d = data.days[i]; return <td key={d} className={cx('rc', CELL_CLASS[c], d === data.today && 'today', d < data.today && 'past')} title={`${fd(d)}: ${label(c, d) || 'No roster type set'}`}>{isDay ? label(c, d) : SHORT[c] ?? ''}</td>; })}
                       {showBalance && <td className="r">{p.balance === null ? <span className="mut">–</span> : <button type="button" className="rbal" title="Open statement" onClick={() => setDlg({ t: 'statement', p })}><QDays v={p.balance} /></button>}</td>}
-                      {anyEdit && <td style={{ whiteSpace: 'nowrap' }}>{p.canEdit ? <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><Button kind="secondary" size="sm" onClick={() => setDlg({ t: 'pattern', p })}>Change type</Button><Button kind="secondary" size="sm" onClick={() => setDlg({ t: 'mark', p })}>Mark</Button></div> : <span className="sm12 mut">–</span>}</td>}
+                      {anyEdit && <td style={{ whiteSpace: 'nowrap' }}>{p.canEdit ? <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>{data.can?.pattern !== false && <Button kind="secondary" size="sm" onClick={() => setDlg({ t: 'pattern', p })}>Change type</Button>}{data.can?.extra !== false && <Button kind="secondary" size="sm" onClick={() => setDlg({ t: 'mark', p })}>Mark</Button>}</div> : <span className="sm12 mut">–</span>}</td>}
                     </tr>))}
                 </React.Fragment>))}</tbody>
             </table>
@@ -152,7 +152,7 @@ export default function RosterScreen() {
           { key: 'c', label: 'Change', render: s => <span className="sm12">{tname(s.from_pattern)} → <b>{tname(s.to_pattern)}</b> · {pat(s.to_pattern)?.label}<div className="mut">{s.reason}</div></span> },
           { key: 's', label: 'Starts', w: 180, render: s => fd(s.starts_on) },
           { key: 'b', label: 'Set by', w: 240, render: s => <span className="sm12">{s.set_by ?? '–'}<div className="mut">{new Date(s.set_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST</div></span> },
-          ...(anyEdit ? [{ key: 'a', label: '', w: 190, render: (s: Scheduled) => s.canEdit ? <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><Button kind="secondary" size="sm" onClick={() => { const p = data.people.find(x => x.userId === s.user_id); if (p) setDlg({ t: 'pattern', p, edit: s }); }}>Edit</Button><Button kind="secondary" size="sm" onClick={() => setDlg({ t: 'cancel', s })}>Cancel</Button></div> : null }] : []),
+          ...(anyEdit ? [{ key: 'a', label: '', w: 190, render: (s: Scheduled) => s.canEdit && data.can?.pattern !== false ? <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><Button kind="secondary" size="sm" onClick={() => { const p = data.people.find(x => x.userId === s.user_id); if (p) setDlg({ t: 'pattern', p, edit: s }); }}>Edit</Button><Button kind="secondary" size="sm" onClick={() => setDlg({ t: 'cancel', s })}>Cancel</Button></div> : null }] : []),
         ]} rows={data.scheduled as (Scheduled & Record<string, unknown>)[]} foot={<><span>Can be edited or cancelled until the start date</span><span>Past days never change</span></>} />;
   } else if (tab === 'teams') {
     const tls = data.people.filter(p => p.role === 'tl');
@@ -169,7 +169,7 @@ export default function RosterScreen() {
       <div className="card flush"><table className="tbl"><thead><tr><th>Person</th><th style={{ width: 160 }}>Role</th>{CHANNELS.map(c => <th key={c} style={{ width: 110 }}>{c}</th>)}</tr></thead>
         <tbody>{data.people.map(p => (
           <tr key={p.userId}><td style={{ fontWeight: 600 }}>{p.name}</td><td className="sm12 mut">{roleLabel(p.role)}</td>
-            {CHANNELS.map(c => <td key={c}><Toggle label={`${c} for ${p.name}`} on={p.channels.includes(c)} disabled={!p.canEdit} onChange={v => setChannel(p, c, v)} /></td>)}</tr>))}</tbody></table>
+            {CHANNELS.map(c => <td key={c}><Toggle label={`${c} for ${p.name}`} on={p.channels.includes(c)} disabled={!p.canEdit || data.can?.pattern === false} onChange={v => setChannel(p, c, v)} /></td>)}</tr>))}</tbody></table>
         <div className="tfoot"><span>Skills are for information only. They aren’t used in any leave decision.</span><span>{anyEdit ? 'Changes save straight away and are logged' : 'View only'}</span></div></div>);
   }
 

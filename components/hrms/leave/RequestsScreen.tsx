@@ -80,7 +80,7 @@ const stateOf = (status: string, k: string, day: string, today: string) => {
   if (status === 'Approved' || status === 'Auto-approved' || status === 'Taken') return day < today ? 'Taken' : 'Upcoming';
   return 'Waiting';
 };
-const KIND: Record<string, TlItem['k']> = { approved: 'ok', auto_approved: 'ok', rejected: 'no', auto_rejected: 'no', cancelled: 'no', auto_cancelled: 'no', moved_up: 'up', forwarded: 'up', sent: 'up' };
+const KIND: Record<string, TlItem['k']> = { approved: 'ok', auto_approved: 'ok', rejected: 'no', auto_rejected: 'no', cancelled: 'no', auto_cancelled: 'no', moved_up: 'up', moved_down: 'up', forwarded: 'up', sent: 'up' };
 
 function RequestDetail({ id, today }: { id: string; today: string }) {
   const [d, setD] = useState<Detail | null>(null);

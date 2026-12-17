@@ -11,7 +11,13 @@ export interface Rules {
   /** Approval routing for people who have a TL (Controls > Approval routing). Missing means the default: the TL before the date, an admin from the date. */
   routingBefore?: 'tl' | 'admin';
   routingAfter?: 'admin' | 'tl';
+  /** What the Permissions screen allows for deciding (leave-permissions.ts). Missing means the defaults. */
+  perms?: RulePerms;
 }
+/** The Permissions cells that change how requests are routed and decided. */
+export interface RulePerms { tlApprove: boolean; adminApprove: boolean; tlAboveT2: boolean; adminAboveT2: boolean; tlOverLimit: boolean; adminOverLimit: boolean; tlForward: boolean }
+export const DEFAULT_RULE_PERMS: RulePerms = { tlApprove: true, adminApprove: true, tlAboveT2: false, adminAboveT2: true, tlOverLimit: false, adminOverLimit: true, tlForward: true };
+export const rulePermsOf = (r: Rules): RulePerms => r.perms ?? DEFAULT_RULE_PERMS;
 export const RULE_KEYS = ['threshold_1', 'threshold_2', 'max_length', 'notice_band_1_length', 'notice_band_1_days', 'notice_band_2_length', 'notice_band_2_days', 'notice_band_3_days'] as const;
 
 /** The agent row of the approval routing setting: {"agent":{"before":"tl"|"admin","after":"admin"|"tl"}}. Anything else is the default. */
@@ -114,8 +120,9 @@ export interface DecideInput {
 
 /** Who decides the stretch: above threshold 2 an admin, above threshold 1 the TL (an admin when the person has no TL). */
 export function levelForStretch(stretch: number, r: Rules, applicantHasTl: boolean): Level | null {
-  if (stretch > r.threshold2) return 'admin';
-  if (stretch > r.threshold1) return applicantHasTl ? 'tl' : 'admin';
+  const p = rulePermsOf(r); const tl = applicantHasTl && p.tlApprove; // a TL who may not approve leave decides nothing
+  if (stretch > r.threshold2) return tl && p.tlAboveT2 ? 'tl' : 'admin';
+  if (stretch > r.threshold1) return tl ? 'tl' : 'admin';
   return null;
 }
 
@@ -136,14 +143,15 @@ export function decide(i: DecideInput): Decision {
   if (i.stretch > i.rules.maxLength) {
     return { outcome: 'reject', code: 'too_long', note: `${i.stretch} days away in a row is longer than the maximum of ${i.rules.maxLength}` };
   }
+  const hasTl = i.applicantHasTl && rulePermsOf(i.rules).tlApprove; // the TL decides only while Permissions lets TLs approve
   const byStretch = levelForStretch(i.stretch, i.rules, i.applicantHasTl);
   const onOrAfterDate = i.startDate <= i.appliedDate;
-  const adminBefore = i.applicantHasTl && i.rules.routingBefore === 'admin';
-  const tlAfter = i.applicantHasTl && i.rules.routingAfter === 'tl';
+  const adminBefore = hasTl && i.rules.routingBefore === 'admin';
+  const tlAfter = hasTl && i.rules.routingAfter === 'tl';
   let level: Level | null = byStretch === 'tl' && adminBefore ? 'admin' : byStretch;
   let why = '';
   if (byStretch) why = byStretch === 'admin' && i.stretch > i.rules.threshold2 ? `${i.stretch} days away in a row is above ${i.rules.threshold2}: needs an admin` : i.stretch > i.rules.threshold1 ? `${i.stretch} days away in a row is above ${i.rules.threshold1}: needs ${byStretch === 'tl' ? 'your TL' : 'an admin'}` : '';
-  if (i.lop > 0) { level = level ?? (i.applicantHasTl && !adminBefore ? 'tl' : 'admin'); why = why || 'Part of it is LOP, which always needs a person to approve'; }
+  if (i.lop > 0) { level = level ?? (hasTl && !adminBefore ? 'tl' : 'admin'); why = why || 'Part of it is LOP, which always needs a person to approve'; }
   if (onOrAfterDate) {
     if (tlAfter) { level = level ?? (adminBefore ? 'admin' : 'tl'); why = why || 'The leave starts today, so a person has to decide it'; }
     else { level = 'admin'; why = 'The leave starts today, so only an admin can decide it'; }
@@ -162,16 +170,24 @@ export interface Actions { approve: boolean; reject: boolean; forward: boolean; 
  * request the system rejected and the person sent up, not one that has grown past the TL's level or starts today.
  */
 export function actionsFor(who: Approver, w: WaitingRequest, rules: Rules, applicantHasTl: boolean): Actions {
+  const p = rulePermsOf(rules);
   if (who.userId === w.applicantUserId) return { approve: false, reject: false, forward: false };
   // applied on someone's behalf by a TL: it goes to an admin, never back to a TL (not the one who applied, not the person's own TL)
   if (w.appliedByUserId != null && (who.userId === w.appliedByUserId || who.role !== 'admin')) return { approve: false, reject: false, forward: false };
-  if (who.role === 'admin') return { approve: true, reject: true, forward: false, needsOverLimitOk: w.fullDay };
+  const fromDate = w.startDate <= w.today, aboveT2 = w.stretch > rules.threshold2;
+  const not = (what: string) => `Your role isn’t allowed to ${what}. The Sr TL or the Manager can change that in Permissions.`;
+  if (who.role === 'admin') {
+    // an admin can decide anything first, as far as Permissions allows: before the date, above threshold 2 and over the daily limit each have their own switch
+    const why = !fromDate && !p.adminApprove ? not('approve leave before the date') : aboveT2 && !p.adminAboveT2 ? not('approve above threshold 2') : w.fullDay && !p.adminOverLimit ? not('approve over the daily limit') : undefined;
+    return { approve: !why, reject: fromDate || p.adminApprove, forward: false, approveBlockedWhy: why, needsOverLimitOk: w.fullDay };
+  }
   if (who.role !== 'tl' || !who.isTlOfApplicant) return { approve: false, reject: false, forward: false };
+  if (!p.tlApprove) return { approve: false, reject: false, forward: p.tlForward, approveBlockedWhy: not('approve or reject leave') };
   const level = applicantHasTl && rules.routingBefore === 'admin' ? 'admin' : levelForStretch(w.stretch, rules, applicantHasTl);
   const adminAfterDate = !(applicantHasTl && rules.routingAfter === 'tl');
   let why: string | undefined;
-  if (w.fullDay) why = 'Limit crossed for this day. Please reach out to your Sr TL.';
+  if (w.fullDay && !p.tlOverLimit) why = 'Limit crossed for this day. Please reach out to your Sr TL.';
   else if (w.sentToTl) why = 'The system rejected this and it was sent to you. Only an admin can approve it. You can reject it or forward it.';
-  else if (level === 'admin' || (w.startDate <= w.today && adminAfterDate)) why = 'This needs an admin. You can forward it or reject it.';
-  return { approve: !why, reject: true, forward: true, approveBlockedWhy: why };
+  else if (level === 'admin' || (w.startDate <= w.today && adminAfterDate)) why = p.tlForward ? 'This needs an admin. You can forward it or reject it.' : 'This needs an admin. You can reject it.';
+  return { approve: !why, reject: true, forward: p.tlForward, approveBlockedWhy: why, ...(!why && w.fullDay ? { needsOverLimitOk: true } : {}) };
 }

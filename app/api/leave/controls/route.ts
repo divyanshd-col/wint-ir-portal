@@ -16,7 +16,7 @@ export const GET = withLeaveErrors(GET_);
 
 /** Body: { settings?, routing?, limits?, base?, reason }. Needs a reason. All or nothing. */
 const PUT_ = async (req: NextRequest) => {
-  const { actor, response } = await adminActor();
+  const { actor, response } = await adminActor('controls'); // changing Controls (viewing them is open to every admin)
   if (response) return response;
   const b = await req.json().catch(() => null);
   if (!b || typeof b !== 'object' || Array.isArray(b)) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });

@@ -6,12 +6,12 @@ import type { Db } from '@/lib/leave-server';
  * (applied, decided, cancelled…) and the log of everything else (roster, Controls, adjustments, credits).
  */
 const LEAVE_LABELS: Record<string, string> = {
-  applied: 'Applied', in_process: 'In process', edited: 'Edited', sent: 'Sent for approval', forwarded: 'Forwarded', moved_up: 'Moved up', approved: 'Approved', auto_approved: 'Auto-approved',
+  applied: 'Applied', in_process: 'In process', edited: 'Edited', sent: 'Sent for approval', forwarded: 'Forwarded', moved_up: 'Moved up', moved_down: 'Moved to the TL', approved: 'Approved', auto_approved: 'Auto-approved',
   rejected: 'Rejected', auto_rejected: 'Auto-rejected', cancelled: 'Cancelled', auto_cancelled: 'Auto-cancelled', lop_converted: 'LOP converted to leave', reminder: 'Reminder sent',
 };
 const AUDIT_LABELS: Record<string, string> = {
   roster_pattern_scheduled: 'Roster type scheduled', roster_pattern_edited: 'Roster change edited', roster_pattern_cancelled: 'Roster change cancelled', roster_extra_marked: 'Extra day marked',
-  roster_channels_set: 'Skills changed', roster_team_lead_changed: 'Team lead changed', control_changed: 'Controls changed', holiday_added: 'Holiday added', holiday_deleted: 'Holiday deleted',
+  roster_channels_set: 'Skills changed', roster_team_lead_changed: 'Team lead changed', control_changed: 'Controls changed', permission_changed: 'Permission changed', holiday_added: 'Holiday added', holiday_deleted: 'Holiday deleted',
   adjustment: 'Adjustment', cash_out: 'Cash-out', fnf_payout: 'Paid in FnF', credit_retry: 'Credit retry',
   person_added: 'Person added', role_changed: 'Role changed', role_change_scheduled: 'Role change scheduled', role_change_edited: 'Role change edited', role_change_cancelled: 'Role change cancelled',
   last_days_set: 'Last days entered', login_stopped: 'Login stopped', login_on: 'Login turned on', invite_resent: 'Invite resent', person_exited: 'Login stopped (last day passed)', payroll_pulled: 'Payroll report pulled',
@@ -24,7 +24,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 export function detailOf(code: string, j: Record<string, unknown> | null): string {
   if (!j) return '';
   const s = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
-  if (['control_changed', 'holiday_added', 'holiday_deleted'].includes(code)) return `${s(j.what)}: ${s(j.old) || '–'} → ${s(j.new) || '–'}`;
+  if (['control_changed', 'holiday_added', 'holiday_deleted', 'permission_changed'].includes(code)) return `${s(j.what)}: ${s(j.old) || '–'} → ${s(j.new) || '–'}`;
   if (['adjustment', 'cash_out', 'fnf_payout'].includes(code)) {
     const a = Number(j.amount); const pm = s(j.payrollMonth);
     return `${a > 0 ? '+' : ''}${Number.isFinite(a) ? fmtQ(a) : ''}${pm ? ` · ${MON[Number(pm.slice(5, 7)) - 1]} payroll` : ''}`;
