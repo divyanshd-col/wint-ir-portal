@@ -246,16 +246,16 @@ export async function POST(req: NextRequest) {
 
   // 2. Process & Upsert into dedicated `pcg_call_recordings` table
   try {
-    const callerId     = body.callerId ? String(body.callerId).trim() : null;
-    const calledBy     = body.calledBy ? String(body.calledBy).trim() : null;
-    const agentName    = body.name ? String(body.name).trim() : null;
-    const customerId   = body.customerId ? String(body.customerId).trim() : null;
-    const phoneNumber  = body.phoneNumber ? String(body.phoneNumber).trim() : null;
-    const userPhone    = body.userPhone ? String(body.userPhone).trim() : null;
-    const processId    = body.processId ? String(body.processId).trim() : null;
-    const tag          = body.tag ? String(body.tag).trim() : null;
-    const duration     = body.duration != null ? Math.max(0, parseInt(body.duration, 10) || 0) : 0;
-    const startTime    = parseEpochTime(body.startTime);
+    const callerId = body.callerId ? String(body.callerId).trim() : null;
+    const calledBy = body.calledBy ? String(body.calledBy).trim() : null;
+    const agentName = body.name ? String(body.name).trim() : null;
+    const customerId = body.customerId ? String(body.customerId).trim() : null;
+    const phoneNumber = body.phoneNumber ? String(body.phoneNumber).trim() : null;
+    const userPhone = body.userPhone ? String(body.userPhone).trim() : null;
+    const processId = body.processId ? String(body.processId).trim() : null;
+    const tag = body.tag ? String(body.tag).trim() : null;
+    const duration = body.duration != null ? Math.max(0, parseInt(body.duration, 10) || 0) : 0;
+    const startTime = parseEpochTime(body.startTime);
     const createdAtTime = parseEpochTime(body.createdAt);
 
     // Identify if call is from a known internal excluded number or an unverified unanswered non-client
@@ -400,24 +400,26 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Automatically trigger AI evaluation in the background without blocking Runo webhook response
-    after(async () => {
-      try {
-        const { runPcgCallPipeline } = await import('@/lib/scoring/pcg-pipeline');
-        await runPcgCallPipeline(callId);
-        await recordItemSuccess('pcg_call', callId);
-        console.log(`[runo-webhook] Auto-evaluation finished for call ${callId}`);
-      } catch (pipeErr: any) {
-        console.error(`[runo-webhook] Auto-evaluation failed for call ${callId}:`, pipeErr?.message || pipeErr);
-        await recordItemFailure({
-          source: 'webhook:runo',
-          domain: 'pcg',
-          entityType: 'pcg_call',
-          entityId: callId,
-          err: pipeErr,
-        });
-      }
-    });
+    // Automatically trigger AI evaluation in the background once recordingUrl is available (or if internal/short unanswered)
+    if (recordingUrl || isInternalExcluded) {
+      after(async () => {
+        try {
+          const { runPcgCallPipeline } = await import('@/lib/scoring/pcg-pipeline');
+          await runPcgCallPipeline(callId);
+          await recordItemSuccess('pcg_call', callId);
+          console.log(`[runo-webhook] Auto-evaluation finished for call ${callId}`);
+        } catch (pipeErr: any) {
+          console.error(`[runo-webhook] Auto-evaluation failed for call ${callId}:`, pipeErr?.message || pipeErr);
+          await recordItemFailure({
+            source: 'webhook:runo',
+            domain: 'pcg',
+            entityType: 'pcg_call',
+            entityId: callId,
+            err: pipeErr,
+          });
+        }
+      });
+    }
 
     return NextResponse.json({
       success: true,

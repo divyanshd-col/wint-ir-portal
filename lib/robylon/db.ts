@@ -1,4 +1,5 @@
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
 import { PARAM_ORDER, calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -507,8 +508,9 @@ export async function recordLinkedCallsScoringFailure(chatId: string, errorMsg: 
   `, [chatId, errorMsg.slice(0, 500)]);
 }
 
-/** Get stranded calls from the last 7 days (stuck transcribing, pending_link, received, stored) with < 3 retries. */
-export async function getStrandedCallsLast7Days(limit = 20): Promise<CallRecordingRow[]> {
+/** Get stranded calls from the last 7 days (stuck transcribing, pending_link, received, stored) with < 3 retries.
+ *  Ordered oldest-first (called_at ASC) so 48h+ standalone calls are never starved by newer incoming calls. */
+export async function getStrandedCallsLast7Days(limit = 100): Promise<CallRecordingRow[]> {
   await ensureRetryColumns();
   return query<CallRecordingRow>(`
     SELECT * FROM call_recordings
@@ -518,7 +520,7 @@ export async function getStrandedCallsLast7Days(limit = 20): Promise<CallRecordi
         (status = 'pending_link' AND updated_at < NOW() - INTERVAL '15 minutes')
         OR (status IN ('received', 'stored', 'transcribing') AND updated_at < NOW() - INTERVAL '30 minutes')
       )
-    ORDER BY called_at DESC
+    ORDER BY called_at ASC
     LIMIT $1
   `, [limit]);
 }
@@ -725,9 +727,9 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
          )
     )`);
   } else if (opts.conversationType === 'human_only') {
-    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (15, 447, 784))`);
+    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType === 'bot_only') {
-    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (15, 447, 784))`);
+    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType && opts.conversationType !== 'all') {
     params.push(opts.conversationType);
     conditions.push(`c.conversation_type = $${params.length}`);
@@ -1366,7 +1368,7 @@ export async function findClosedConversationForCall(
         AND started_at <= ($2::timestamptz + INTERVAL '10 minutes')
         AND closed_at >= ($2::timestamptz - INTERVAL '10 minutes')
         AND closed_at IS NOT NULL
-      ORDER BY CASE WHEN agent_id = 447 THEN 0 ELSE 1 END ASC,
+      ORDER BY CASE WHEN agent_id = ${PRIMARY_BOT_AGENT_ID} THEN 0 ELSE 1 END ASC,
                ABS(EXTRACT(EPOCH FROM (closed_at - $2::timestamptz))) ASC
       LIMIT 1
     `, [contactId, calledAt]);
@@ -1439,6 +1441,7 @@ export async function getAllScoredCalls(opts: {
   dateFrom?: string;
   dateTo?: string;
   callId?: string;
+  phone?: string;
   minScore?: number;
   maxScore?: number;
   unreviewedOnly?: boolean;
@@ -1454,6 +1457,11 @@ export async function getAllScoredCalls(opts: {
   if (opts.callId) {
     params.push(`%${opts.callId.trim()}%`);
     conditions.push(`r.id ILIKE $${params.length}`);
+  }
+  if (opts.phone) {
+    const cleanPhone = opts.phone.replace(/[^\d+]/g, '').trim() || opts.phone.trim();
+    params.push(`%${cleanPhone}%`);
+    conditions.push(`COALESCE(ct_cr.phone, ct_c.phone, '') ILIKE $${params.length}`);
   }
 
   if (opts.dateFrom) {
@@ -1520,6 +1528,8 @@ export async function getAllScoredCalls(opts: {
     LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
     LEFT JOIN conversations conv ON conv.id = r.chat_id
     LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
+    LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
+    LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
     ${where}
   `, params);
   const total = parseInt(countRows[0]?.count ?? '0', 10);

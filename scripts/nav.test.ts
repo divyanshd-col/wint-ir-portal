@@ -43,7 +43,6 @@ test('activeTab - Analytics group, Quality group, Chat, Settings (incl. Token Us
   assert.equal(activeTab('/chat'), 'chat');
   assert.equal(activeTab('/settings'), 'settings'); // no tab shows it: Settings is in the account menu
   assert.equal(activeTab('/tokens'), 'settings');
-  assert.equal(activeTab('/kb-gaps'), null);
   assert.equal(activeTab('/roster'), 'roster'); // its own tab, not Quality
   assert.equal(activeTab('/leave'), 'leave'); assert.equal(activeTab('/leave/requests'), 'leave');
   assert.equal(activeTab('/qualityx'), null); // segment match, not prefix match

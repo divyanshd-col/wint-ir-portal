@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { isBotAgentId } from '@/lib/cx/bots';
 import { storeGetIQSFlags } from '@/lib/store';
 import type { IQSFlag } from '@/lib/store';
 import { log, withLogging } from '@/lib/log';
@@ -66,7 +67,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   }
 
   if (!agentNames.length) {
-    return NextResponse.json({ disputes: [] });
+    return NextResponse.json({ disputes: [], availableAgents: [] });
   }
 
   const t0 = Date.now();
@@ -220,7 +221,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       const isBot = db ? (
         db.agent_name === 'Robylon AI'
         || db.conversation_type === 'bot'
-        || (db.agent_id !== null && [15, 447, 784].includes(Number(db.agent_id)))
+        || isBotAgentId(db.agent_id)
       ) : false;
 
       if (iqsScore === null && !isBot && !callDb) {
@@ -298,7 +299,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   });
 
   const definedDispositions = await getDefinedDispositions().catch(() => [] as string[]);
-  return NextResponse.json({ disputes: finalDisputes, definedDispositions, disputesOwner: owner }, {
+  const availableAgents = Array.from(new Set(agentNames.map(n => n.trim()).filter(Boolean))).sort();
+  return NextResponse.json({ disputes: finalDisputes, definedDispositions, disputesOwner: owner, availableAgents }, {
     headers: {
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     },

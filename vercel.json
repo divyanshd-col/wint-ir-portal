@@ -9,9 +9,6 @@
     "app/api/cron/process-pcg-evaluations/route.ts": {
       "maxDuration": 300
     },
-    "app/api/cron/generate-kb-suggestions/route.ts": {
-      "maxDuration": 300
-    },
     "app/api/cron/email-batch-eval/route.ts": {
       "maxDuration": 300
     },
@@ -27,11 +24,20 @@
     "app/api/cron/process-calls/route.ts": {
       "maxDuration": 300
     },
+    "app/api/cron/daily-audit/route.ts": {
+      "maxDuration": 300
+    },
+    "app/api/cron/sync-exotel-calls/route.ts": {
+      "maxDuration": 300
+    },
     "app/api/cron/scrape-bonds/route.ts": {
       "maxDuration": 120
     },
     "app/api/bonds/route.ts": {
       "maxDuration": 120
+    },
+    "app/api/webhooks/runo/route.ts": {
+      "maxDuration": 300
     }
   },
   "crons": [
@@ -41,11 +47,11 @@
     },
     {
       "path": "/api/cron/process-pending-scores",
-      "schedule": "0 2 * * *"
+      "schedule": "0 */2 * * *"
     },
     {
       "path": "/api/cron/process-pcg-evaluations",
-      "schedule": "0 2 * * *"
+      "schedule": "0 */2 * * *"
     },
     {
       "path": "/api/cron/process-pcg-chat-evaluations",
@@ -58,10 +64,6 @@
     {
       "path": "/api/cron/generate-pcg-scorecards",
       "schedule": "30 2 * * 1"
-    },
-    {
-      "path": "/api/cron/generate-kb-suggestions",
-      "schedule": "0 3 * * 1"
     },
     {
       "path": "/api/cron/email-batch-eval",
@@ -82,6 +84,10 @@
     {
       "path": "/api/cron/leave-sweep",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/cron/daily-audit",
+      "schedule": "30 6 * * *"
     },
     {
       "path": "/api/cron/system-health-report",

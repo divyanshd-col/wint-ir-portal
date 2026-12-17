@@ -3,7 +3,7 @@ import { syncExotelCalls } from '@/lib/exotel/sync';
 import { logFailure } from '@/lib/system-health/logger';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function handle(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET;
@@ -16,7 +16,15 @@ async function handle(req: NextRequest) {
   }
 
   try {
-    const result = await syncExotelCalls();
+    // ?since=2026-11-13&until=2026-11-16 re-reads history (backfill after an outage or a sync
+    // bug). Without `until` it covers 30 days, the most Exotel allows in one request.
+    const params = new URL(req.url).searchParams;
+    const since = params.get('since') || undefined;
+    const until = params.get('until') || undefined;
+    if ([since, until].some(d => d && Number.isNaN(Date.parse(d)))) {
+      return NextResponse.json({ success: false, error: 'since and until must be dates' }, { status: 400 });
+    }
+    const result = await syncExotelCalls({ startDateOverride: since, endDateOverride: until });
     if (!result.success) {
       await logFailure({
         source: 'cron:sync-exotel-calls',

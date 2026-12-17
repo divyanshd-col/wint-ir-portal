@@ -3,9 +3,10 @@ import { query } from '@/lib/cx/db';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-// Roles allowed to use the Analytics MCP — mirrors the /analytics page gate
-// (admin + tl). Kept here so both the token API and the MCP endpoint agree.
-export const MCP_ALLOWED_ROLES = ['admin', 'tl'] as const;
+// Roles allowed to use the Analytics MCP (admin, TL, QA). The /analytics page
+// also needs the analytics:access skill. Kept here so the token API, the OAuth
+// consent page and the MCP endpoint agree.
+export const MCP_ALLOWED_ROLES = ['admin', 'tl', 'quality'] as const;
 
 export interface McpTokenUser {
   userId: number;

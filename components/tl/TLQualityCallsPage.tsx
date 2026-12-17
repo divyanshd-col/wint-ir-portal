@@ -5,7 +5,7 @@ import type { CSSProperties } from 'react';
 import CallEvalPanel from '../quality/CallEvalPanel';
 import { DisputeThread } from '../quality/DisputeThread';
 import type { TLDisputeRow } from '@/app/api/cx/tl/disputes/route';
-import { DisputeStatusPill, getDisputeOutcomeKey } from './QualityChatsPage';
+import { DisputeStatusPill, getDisputeOutcomeKey, isDisputeRejected } from './QualityChatsPage';
 import { DateRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import UISelect from '@/components/quality/UISelect';
@@ -110,6 +110,8 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
 
   // Filters State for Evaluated Calls
+  const [callIdSearch, setCallIdSearch] = useState('');
+  const [phoneSearch, setPhoneSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
   const [agentsList, setAgentsList] = useState<string[]>([]);
   const [dateFrom, setDateFrom] = useState('');
@@ -124,6 +126,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   // Disputes State
   const [pendingDisputes, setPendingDisputes] = useState<TLDisputeRow[]>([]);
   const [reviewedDisputes, setReviewedDisputes] = useState<TLDisputeRow[]>([]);
+  const [mappedDisputeAgents, setMappedDisputeAgents] = useState<string[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
   const [loadingReviewed, setLoadingReviewed] = useState(true);
   const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(null);
@@ -161,6 +164,8 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     setLoadingEntries(true);
     try {
       const p = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (callIdSearch.trim()) p.set('callId', callIdSearch.trim());
+      if (phoneSearch.trim()) p.set('phone', phoneSearch.trim());
       if (agentFilter) p.set('agent', agentFilter);
       if (dateFrom) p.set('dateFrom', dateFrom);
       if (dateTo) p.set('dateTo', dateTo);
@@ -188,7 +193,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     } finally {
       setLoadingEntries(false);
     }
-  }, [agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
+  }, [callIdSearch, phoneSearch, agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
 
   useEffect(() => {
     fetchEvaluatedCalls();
@@ -213,6 +218,12 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
 
       setPendingDisputes(pAll.filter(isCallDispute));
       setReviewedDisputes(rAll.filter(isCallDispute));
+      const avail = Array.isArray(pData.availableAgents)
+        ? pData.availableAgents
+        : Array.isArray(rData.availableAgents)
+          ? rData.availableAgents
+          : [];
+      setMappedDisputeAgents(avail);
     } catch {
       setPendingDisputes([]);
       setReviewedDisputes([]);
@@ -303,13 +314,12 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   const filteredReviewedDisputes = reviewedDisputes.filter(d => {
     if (reviewedAgentFilter && d.agentName !== reviewedAgentFilter) return false;
     if (reviewedOutcomeFilter) {
-      if (reviewedOutcomeFilter === 'reviewed_tl') {
-        if (d.status !== 'tl_resolved' && !(d.status === 'reviewed' && (d.reviewNote?.toLowerCase().includes('tl') || d.reviewedBy?.toLowerCase().includes('tl')))) return false;
-      } else if (reviewedOutcomeFilter === 'reviewed') {
-        if (d.status !== 'reviewed' && d.status !== 'tl_resolved') return false;
-      } else if (getDisputeOutcomeKey(d) !== reviewedOutcomeFilter) {
-        return false;
-      }
+      const rejected = isDisputeRejected(d.status, d.reviewNote, d.parameters);
+      const hasChanges = (Array.isArray(d.parameters?.__answerChanges) && d.parameters.__answerChanges.length > 0) || (d.reviewNote || '').toLowerCase().includes('score updated') || (d.reviewNote || '').toLowerCase().includes('score changed');
+      if (reviewedOutcomeFilter === 'rejected' && !rejected) return false;
+      if (reviewedOutcomeFilter === 'score_updated' && (rejected || !hasChanges)) return false;
+      if (reviewedOutcomeFilter === 'reviewed' && (rejected || hasChanges || (d.status !== 'reviewed' && d.status !== 'tl_resolved'))) return false;
+      if (reviewedOutcomeFilter === 'cancelled' && d.status !== 'cancelled') return false;
     }
     if (reviewedFromFilter) {
       const dDate = d.raisedAt ? d.raisedAt.substring(0, 10) : '';
@@ -398,6 +408,20 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
         <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
           {/* Filters Bar */}
           <div className="qfilters">
+            <input
+              type="text"
+              placeholder="Search by Call ID…"
+              value={callIdSearch}
+              onChange={e => { setCallIdSearch(e.target.value); setPage(0); }}
+              style={{ ...chipInputStyle, width: 145 }}
+            />
+            <input
+              type="text"
+              placeholder="Search by Phone…"
+              value={phoneSearch}
+              onChange={e => { setPhoneSearch(e.target.value); setPage(0); }}
+              style={{ ...chipInputStyle, width: 170 }}
+            />
             <UISelect
               value={agentFilter}
               onChange={e => { setAgentFilter(e.target.value); setPage(0); }}
@@ -411,22 +435,22 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
 
 
             <span className="qf-group">
-<span className="qf-label">IQS</span>
-<input
-              type="number"
-              placeholder="min"
-              value={iqsMin}
-              onChange={e => { setIqsMin(e.target.value); setPage(0); }}
-              style={{ ...chipInputStyle, width: 80 }}
-            />
-<input
-              type="number"
-              placeholder="max"
-              value={iqsMax}
-              onChange={e => { setIqsMax(e.target.value); setPage(0); }}
-              style={{ ...chipInputStyle, width: 80 }}
-            />
-</span>
+              <span className="qf-label">IQS</span>
+              <input
+                type="number"
+                placeholder="min"
+                value={iqsMin}
+                onChange={e => { setIqsMin(e.target.value); setPage(0); }}
+                style={{ ...chipInputStyle, width: 80 }}
+              />
+              <input
+                type="number"
+                placeholder="max"
+                value={iqsMax}
+                onChange={e => { setIqsMax(e.target.value); setPage(0); }}
+                style={{ ...chipInputStyle, width: 80 }}
+              />
+            </span>
 
             <DateRangeChip from={dateFrom} to={dateTo} onChange={(f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }} />
             <UISelect
@@ -439,17 +463,19 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               <option value="reviewed">Reviewed Disputes</option>
               <option value="none">No Dispute</option>
             </UISelect>
-            <button type="button" className="qf-chip" disabled={!(agentFilter || dateFrom || dateTo || iqsMin || iqsMax || disputeFilter)}
-                onClick={() => {
-                  setAgentFilter('');
-                  setDateFrom('');
-                  setDateTo('');
-                  setIqsMin('');
-                  setIqsMax('');
-                  setDisputeFilter('');
-                  setPage(0);
-                }}
-              >
+            <button type="button" className="qf-chip" disabled={!(callIdSearch || phoneSearch || agentFilter || dateFrom || dateTo || iqsMin || iqsMax || disputeFilter)}
+              onClick={() => {
+                setCallIdSearch('');
+                setPhoneSearch('');
+                setAgentFilter('');
+                setDateFrom('');
+                setDateTo('');
+                setIqsMin('');
+                setIqsMax('');
+                setDisputeFilter('');
+                setPage(0);
+              }}
+            >
               Reset Filters
             </button>
 
@@ -463,7 +489,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                   onClick={() => setOpenPageDrop(openPageDrop === 'tab1' ? null : 'tab1')}
                   title="Rows per page" style={{ width: 32, height: 32, border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" /></svg>
                 </button>
                 {openPageDrop === 'tab1' && (
                   <div style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50, background: '#fff', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', overflow: 'hidden' }}>
@@ -486,15 +512,15 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', textAlign: 'left', tableLayout: 'fixed' }}>
               <colgroup>
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '13%' }} />
-              <col style={{ width: '18%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '10%' }} />
-              <col style={{ width: '12%' }} />
-              <col style={{ width: '12.4%' }} />
-              <col style={{ width: '12.6%' }} />
-            </colgroup>
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '13%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '12.4%' }} />
+                <col style={{ width: '12.6%' }} />
+              </colgroup>
               <thead>
                 <tr>
                   <th style={TH_BASE}>Call ID</th>
@@ -647,34 +673,22 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               style={{ ...chipInputStyle, minWidth: 140 }}
             >
               <option value="">All Agents</option>
-              {Array.from(new Set(pendingDisputes.map(d => d.agentName).filter(Boolean))).sort().map(a => (
+              {Array.from(new Set([...mappedDisputeAgents, ...pendingDisputes.map(d => d.agentName)].filter(Boolean))).sort().map(a => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </UISelect>
 
-            <UISelect
-              value={pendingOutcomeFilter}
-              onChange={e => { setPendingOutcomeFilter(e.target.value); setPendingPage(1); }}
-              style={{ ...chipInputStyle, minWidth: 180 }}
-            >
-              <option value="">All Dispute Statuses</option>
-              <option value="forwarded_to_tl">Pending TL review</option>
-              <option value="raised_ir">Dispute raised by IR</option>
-              <option value="raised_tl">Dispute raised by TL</option>
-            </UISelect>
-
-
             <DateRangeChip from={pendingFromFilter} to={pendingToFilter} onChange={(f, t) => { setPendingFromFilter(f); setPendingToFilter(t); }} />
             <button type="button" className="qf-chip" disabled={!(pendingSearch || pendingAgentFilter || pendingOutcomeFilter || pendingFromFilter || pendingToFilter)}
-                onClick={() => {
-                  setPendingSearch('');
-                  setPendingAgentFilter('');
-                  setPendingOutcomeFilter('');
-                  setPendingFromFilter('');
-                  setPendingToFilter('');
-                  setPendingPage(1);
-                }}
-              >
+              onClick={() => {
+                setPendingSearch('');
+                setPendingAgentFilter('');
+                setPendingOutcomeFilter('');
+                setPendingFromFilter('');
+                setPendingToFilter('');
+                setPendingPage(1);
+              }}
+            >
               Reset Filters
             </button>
 
@@ -687,7 +701,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                   onClick={() => setOpenPageDrop(openPageDrop === 'tab2' ? null : 'tab2')}
                   title="Rows per page" style={{ width: 32, height: 32, border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" /></svg>
                 </button>
                 {openPageDrop === 'tab2' && (
                   <div style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50, background: '#fff', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', overflow: 'hidden' }}>
@@ -783,40 +797,40 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                                 {isOpen ? 'Hide ▲' : 'Review ▼'}
                               </button>
                             ) : (
-                            <div style={{ display: 'inline-flex', gap: 6 }}>
-                              <button
-                                onClick={() => handleForwardToQA(dispute.flagId)}
-                                disabled={actioningId === dispute.flagId}
-                                style={{
-                                  padding: '4px 10px',
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  background: '#0284c7',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: 6,
-                                  cursor: actioningId === dispute.flagId ? 'not-allowed' : 'pointer',
-                                }}
-                              >
-                                {actioningId === dispute.flagId ? '…' : 'Forward to QA'}
-                              </button>
-                              <button
-                                onClick={() => handleResolveAtTLLevel(dispute.flagId)}
-                                disabled={actioningId === dispute.flagId}
-                                style={{
-                                  padding: '4px 10px',
-                                  fontSize: 12,
-                                  fontWeight: 600,
-                                  background: '#166534',
-                                  color: '#fff',
-                                  border: 'none',
-                                  borderRadius: 6,
-                                  cursor: actioningId === dispute.flagId ? 'not-allowed' : 'pointer',
-                                }}
-                              >
-                                Resolve
-                              </button>
-                            </div>
+                              <div style={{ display: 'inline-flex', gap: 6 }}>
+                                <button
+                                  onClick={() => handleForwardToQA(dispute.flagId)}
+                                  disabled={actioningId === dispute.flagId}
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    background: '#0284c7',
+                                    color: '#fff',
+                                    border: 'none',
+                                    borderRadius: 6,
+                                    cursor: actioningId === dispute.flagId ? 'not-allowed' : 'pointer',
+                                  }}
+                                >
+                                  {actioningId === dispute.flagId ? '…' : 'Forward to QA'}
+                                </button>
+                                <button
+                                  onClick={() => handleResolveAtTLLevel(dispute.flagId)}
+                                  disabled={actioningId === dispute.flagId}
+                                  style={{
+                                    padding: '4px 10px',
+                                    fontSize: 12,
+                                    fontWeight: 600,
+                                    background: '#166534',
+                                    color: '#fff',
+                                    border: 'none',
+                                    borderRadius: 6,
+                                    cursor: actioningId === dispute.flagId ? 'not-allowed' : 'pointer',
+                                  }}
+                                >
+                                  Resolve
+                                </button>
+                              </div>
                             )}
                           </td>
                         </tr>
@@ -883,7 +897,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               style={{ ...chipInputStyle, minWidth: 140 }}
             >
               <option value="">All Agents</option>
-              {Array.from(new Set(reviewedDisputes.map(d => d.agentName).filter(Boolean))).sort().map(a => (
+              {Array.from(new Set([...mappedDisputeAgents, ...reviewedDisputes.map(d => d.agentName)].filter(Boolean))).sort().map(a => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </UISelect>
@@ -894,24 +908,23 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               style={{ ...chipInputStyle, minWidth: 150 }}
             >
               <option value="">All Outcomes</option>
-              <option value="reviewed_tl">Reviewed by TL</option>
-              <option value="resolved_qa">Resolved by QA</option>
-              <option value="updated">Updated by QA</option>
-              <option value="forwarded">Forwarded to QA</option>
+              <option value="score_updated">Score Updated</option>
+              <option value="reviewed">Reviewed</option>
+              <option value="rejected">Rejected</option>
               <option value="cancelled">Cancelled</option>
             </UISelect>
 
 
             <DateRangeChip from={reviewedFromFilter} to={reviewedToFilter} onChange={(f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); }} />
             <button type="button" className="qf-chip" disabled={!(reviewedAgentFilter || reviewedOutcomeFilter || reviewedFromFilter || reviewedToFilter)}
-                onClick={() => {
-                  setReviewedAgentFilter('');
-                  setReviewedOutcomeFilter('');
-                  setReviewedFromFilter('');
-                  setReviewedToFilter('');
-                  setReviewedPage(1);
-                }}
-              >
+              onClick={() => {
+                setReviewedAgentFilter('');
+                setReviewedOutcomeFilter('');
+                setReviewedFromFilter('');
+                setReviewedToFilter('');
+                setReviewedPage(1);
+              }}
+            >
               Reset Filters
             </button>
 
@@ -924,7 +937,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                   onClick={() => setOpenPageDrop(openPageDrop === 'tab3' ? null : 'tab3')}
                   title="Rows per page" style={{ width: 32, height: 32, border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
                 >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" /><line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" /></svg>
                 </button>
                 {openPageDrop === 'tab3' && (
                   <div style={{ position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50, background: '#fff', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', overflow: 'hidden' }}>
