@@ -1,4 +1,4 @@
--- Migration 050: People management, Payroll report and Permissions (additive, safe to run again)
+-- Migration 052: People management, Payroll report and Permissions (additive, safe to run again)
 
 -- ── People management ───────────────────────────────────────────────────────────────────
 -- Joining date and last days. Nothing here changes who can log in on its own: the daily job stops the login after the last day in the team.

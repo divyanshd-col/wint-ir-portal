@@ -26,10 +26,10 @@ const pool = new Pool({
   ssl: { rejectUnauthorized: false },
 });
 
-const sql = readFileSync(join(ROOT, 'db/migrations/050_hrms_admin.sql'), 'utf-8');
+const sql = readFileSync(join(ROOT, 'db/migrations/052_hrms_admin.sql'), 'utf-8');
 
 try {
-  console.log('Running 050 people, payroll and permissions migration…');
+  console.log('Running 052 people, payroll and permissions migration…');
   await pool.query(sql);
   console.log('✅ Migration complete.');
 } catch (err) {

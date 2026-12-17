@@ -7,7 +7,7 @@ import type { Db } from '@/lib/leave-server';
 /**
  * Reading the Permissions: what each role may do. The defaults live in code (leave-permissions-rules.ts); only changes are stored (hrms_permissions).
  * Cells that are fixed stay at their default, and the TL's "decide from the leave date onwards" follows Approval routing in Controls. A database
- * that doesn't have the table yet (migration 050) simply uses the defaults.
+ * that doesn't have the table yet (migration 052) simply uses the defaults.
  */
 let tableSeen = false;
 async function tableThere(db: Db): Promise<boolean> {
