@@ -76,7 +76,7 @@ export default function HomeScreen() {
           <div className="card"><CardHead t="Needs your action" />
             {me.needsAction.length === 0 ? <div className="b14 mut">Nothing needs your action.</div> : me.needsAction.map(n => (
               <div key={n.leave_id} className="col" style={{ gap: 12 }}>
-                <ReqLine id={n.leave_id} s={n.start_date} e={n.end_date} sh={n.start_half ?? 'full'} eh={n.end_half ?? 'full'} days={0} right={<StatusBadge status="Auto-rejected" />} />
+                <ReqLine id={n.leave_id} s={n.start_date} e={n.end_date} sh={n.start_half ?? 'full'} eh={n.end_half ?? 'full'} days={n.days} right={<StatusBadge status="Auto-rejected" />} />
                 <Banner kind="error"><b>{WHY[n.reject_code ?? ''] ?? 'Rejected.'}</b> {n.reject_note}</Banner>
                 <CountdownDeadline deadline={n.cancel_deadline} />
                 <div className="row"><Button kind="secondary" size="sm" onClick={() => setDlg({ req: { leave_id: n.leave_id, status: 'Auto-rejected', start_date: n.start_date, end_date: n.end_date, start_half: n.start_half ?? 'full', end_half: n.end_half ?? 'full' }, act: 'cancel' })}>Cancel</Button><Button size="sm" onClick={() => setDlg({ req: { leave_id: n.leave_id, status: 'Auto-rejected', start_date: n.start_date, end_date: n.end_date, start_half: n.start_half ?? 'full', end_half: n.end_half ?? 'full' }, act: 'send' })}>Send to TL</Button></div>

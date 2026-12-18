@@ -99,13 +99,14 @@ function Detail({ it, onDone }: { it: Item; onDone: (msg: string) => void }) {
   return (
     <div className="col" style={{ gap: 16 }}>
       <div className="card col" style={{ gap: 14 }}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div className="row" style={{ gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap', minWidth: 0, flex: 1 }}><Avatar name={it.person.name} />
-            <div className="col" style={{ gap: 4, minWidth: 0 }}>
-              <div className="row" style={{ gap: 8 }}><span className="h2s">{it.person.name}</span><span className="sm12 mut">{ROLE(it.person.role)}{it.tlName ? ` · ${it.tlName}’s team` : ''}{it.appliedBy ? ` · applied by ${it.appliedBy}` : ''}</span></div>
-              <div className="dh" style={{ fontSize: 22, lineHeight: '28px', display: 'block' }}>{fr(r.start_date, r.end_date)}</div>
-              <div className="row sm12 mut" style={{ gap: 8 }}><CopyId id={r.leave_id} /><span>{typeOf(it.leave, it.lop)} · {halfLabel(r.start_date, r.end_date, r.start_half, r.end_half)} · {dayW(charged)}</span></div></div></div>
-          <div className="row" style={{ gap: 6 }}><StatusBadge status={r.status} />{it.lop > 0 && <LopTag />}{it.whyHere?.toLowerCase().includes('moved') && <MovedUpTag />}</div></div>
+        {/* The badges share the name line, so the date below gets the full width of the card. */}
+        <div className="row" style={{ gap: 12, alignItems: 'flex-start', flexWrap: 'nowrap' }}><Avatar name={it.person.name} />
+          <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
+            <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'nowrap', gap: 12 }}>
+              <div className="row" style={{ gap: 8, minWidth: 0 }}><span className="h2s">{it.person.name}</span><span className="sm12 mut">{ROLE(it.person.role)}{it.tlName ? ` · ${it.tlName}’s team` : ''}{it.appliedBy ? ` · applied by ${it.appliedBy}` : ''}</span></div>
+              <div className="row" style={{ gap: 6, flexShrink: 0, flexWrap: 'nowrap' }}><StatusBadge status={r.status} />{it.lop > 0 && <LopTag />}{it.whyHere?.toLowerCase().includes('moved') && <MovedUpTag />}</div></div>
+            <div className="dh" style={{ fontSize: 22, lineHeight: '28px', display: 'block' }}>{fr(r.start_date, r.end_date)}</div>
+            <div className="row sm12 mut" style={{ gap: 8 }}><CopyId id={r.leave_id} /><span>{typeOf(it.leave, it.lop)} · {halfLabel(r.start_date, r.end_date, r.start_half, r.end_half)} · {dayW(charged)}</span></div></div></div>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{it.whyHere && <span className="chip" style={{ whiteSpace: 'normal', height: 'auto', padding: '2px 8px' }}>{it.whyHere.replace(/^(Sent|Forwarded) to [^.]*\.\s*/, '')}</span>}<span className="sm12 mut" style={{ minWidth: 0 }}>With {holder} since {since(r.with_since)}</span></div>
         <div style={{ borderTop: '1px solid var(--hair)', paddingTop: 14 }}><ActionPanel key={r.leave_id} it={it} onDone={onDone} /></div>
       </div>

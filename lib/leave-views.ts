@@ -109,7 +109,9 @@ export async function leaveMe(db: Db, userId: number) {
       WHERE a.user_id = $1 AND a.cancelled_at IS NULL AND a.effective_from > $2 ORDER BY a.effective_from LIMIT 1`, [userId, today]))[0];
   const scheduled = sch ? { type: sch.pattern_id, label: patterns.find(p => p.id === sch.pattern_id)?.label ?? null, starts_on: sch.starts_on, set_by: sch.set_by } : null;
   const needsAction = await db.query(
-    `SELECT leave_id, to_char(start_date,'YYYY-MM-DD') AS start_date, to_char(end_date,'YYYY-MM-DD') AS end_date, reject_note, reject_code, start_half, end_half, cancel_deadline FROM leave_requests WHERE user_id = $1 AND status = 'Auto-rejected' ORDER BY cancel_deadline`, [userId]);
+    `SELECT r.leave_id, to_char(r.start_date,'YYYY-MM-DD') AS start_date, to_char(r.end_date,'YYYY-MM-DD') AS end_date, r.reject_note, r.reject_code, r.start_half, r.end_half, r.cancel_deadline,
+            COALESCE((SELECT SUM(charge) FROM leave_days d WHERE d.leave_id = r.leave_id AND d.state <> 'cancelled'), 0)::float AS days
+       FROM leave_requests r WHERE r.user_id = $1 AND r.status = 'Auto-rejected' ORDER BY r.cancel_deadline`, [userId]);
   return { ...base, userId, balance, held: quarter(held), available: quarter(balance - held), upcoming, inProcess, needsAction, lopMonth, nextCredit, holidays, scheduled };
 }
 

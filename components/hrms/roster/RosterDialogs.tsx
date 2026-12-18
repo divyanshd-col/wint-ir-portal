@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { extraDayNote } from '@/lib/roster';
 import type { Pattern, Person, Scheduled } from '@/components/roster/ui';
 import { Avatar, Banner, Button, Ico, Field, WarningDialog, fd, q, cx } from '../ui';
+import { useDlgEdges } from '../dlg';
 
 async function send(url: string, method: string, body: unknown): Promise<string | null> {
   try {
@@ -43,8 +44,9 @@ function usePreview(body: Record<string, unknown> | null) {
 const PersonHead = ({ p, sub }: { p: Person; sub: string }) => <div className="row" style={{ gap: 10 }}><Avatar name={p.name} /><div><div className="b14" style={{ fontWeight: 600 }}>{p.name}</div><div className="sm12 mut">{sub}</div></div></div>;
 const nowText = (p: Person, patterns: Pattern[]) => { const cur = patterns.find(x => x.id === p.pattern); return cur ? `Now: Type ${cur.id} · ${cur.label}` : 'No roster type set yet'; };
 const DlgShell = ({ title, width, onClose, children }: { title: string; width?: number; onClose: () => void; children: React.ReactNode }) => {
+  const [ref, edges] = useDlgEdges();
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
-  return <div className="scrim" role="dialog" aria-modal="true" aria-label={title}><div className="dlg col" style={{ gap: 16, width: width ?? 520, maxHeight: '92vh', overflow: 'auto' }}><div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span className="h2s">{title}</span><button type="button" className="iconbtn" aria-label="Close" onClick={onClose}><Ico n="x" /></button></div>{children}</div></div>;
+  return <div className="scrim" role="dialog" aria-modal="true" aria-label={title}><div ref={ref} className={`dlg col ${edges}`} style={{ gap: 16, width: width ?? 520 }}><div className="row dlg-head" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span className="h2s">{title}</span><button type="button" className="iconbtn" aria-label="Close" onClick={onClose}><Ico n="x" /></button></div>{children}</div></div>;
 };
 
 /** "Leave that will be recalculated": the prototype's .pv panel, on the server's preview. */
@@ -114,7 +116,7 @@ export function PatternDialog({ person, patterns, today, edit, onClose, onDone }
       <div className="sm12 mut">{first(person.name)} isn’t sent a message. The change shows in their Statement.</div>
       <Field label="Reason" req help={reason.trim() ? null : 'Required. The button stays off until it’s filled.'}><textarea className="input" placeholder="Write your reason" value={reason} onChange={e => setReason(e.target.value)} /></Field>
       {err && <Banner kind="error">{err}</Banner>}
-      <div className="row" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || !inputsOk || st.s !== 'ok' || busy} onClick={() => (warnings.length ? setWarn(true) : save())}>Save change</Button></div>
+      <div className="row dlg-foot" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || !inputsOk || st.s !== 'ok' || busy} onClick={() => (warnings.length ? setWarn(true) : save())}>Save change</Button></div>
     </DlgShell>
   );
 }
@@ -138,7 +140,7 @@ export function CancelDialog({ s, onClose, onDone }: { s: Scheduled; onClose: ()
       <RecalcPanel st={st} title="Leave that will be put back" />
       <Field label="Reason" req help={reason.trim() ? null : 'Required.'}><textarea className="input" placeholder="Write your reason" value={reason} onChange={e => setReason(e.target.value)} /></Field>
       {err && <Banner kind="error">{err}</Banner>}
-      <div className="row" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || st.s !== 'ok' || busy} onClick={go}>Cancel change</Button></div>
+      <div className="row dlg-foot" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || st.s !== 'ok' || busy} onClick={go}>Cancel change</Button></div>
     </DlgShell>
   );
 }
@@ -188,7 +190,7 @@ export function MarkExtraDialog({ person, patterns, today, onClose, onDone }: { 
         </>)}
       <Field label="Reason" req help={reason.trim() ? null : 'Required.'}><textarea className="input" placeholder="For example: called in for the weekend backlog" value={reason} onChange={e => setReason(e.target.value)} /></Field>
       {err && <Banner kind="error">{err}</Banner>}
-      <div className="row" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || !day || busy} onClick={go}>Mark extra day</Button></div>
+      <div className="row dlg-foot" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || !day || busy} onClick={go}>Mark extra day</Button></div>
     </DlgShell>
   );
 }
@@ -210,7 +212,7 @@ export function TeamLeadDialog({ person, tl, onClose, onDone }: { person: Person
       <div className="b14">{person.name}: {person.tlName ? `from ${person.tlName} ` : ''}to <b>{tl.name}</b>, from today. Team leads can change the roster of the people who report to them.</div>
       <Field label="Reason" req help={reason.trim() ? null : 'Required.'}><textarea className="input" placeholder="Write your reason" value={reason} onChange={e => setReason(e.target.value)} /></Field>
       {err && <Banner kind="error">{err}</Banner>}
-      <div className="row" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || busy} onClick={go}>Change team lead</Button></div>
+      <div className="row dlg-foot" style={{ justifyContent: 'flex-end' }}><Button kind="secondary" onClick={onClose}>Go back</Button><Button disabled={!reason.trim() || busy} onClick={go}>Change team lead</Button></div>
     </DlgShell>
   );
 }

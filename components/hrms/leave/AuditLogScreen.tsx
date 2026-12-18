@@ -24,13 +24,14 @@ export default function AuditLogScreen() {
   if (error && !d) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load the audit log" body={error} onRetry={() => { setLoading(true); void load(f); }} /></div></div>;
   const filtered = !!(f.p || f.a || f.from || f.lid);
   const cols: Col<Row & Record<string, unknown>>[] = [
-    { key: 'at', label: 'When', w: 190, render: r => <span className="sm12">{whenIst(r.at, true)} IST</span> },
-    { key: 'who', label: 'Who', w: 190, render: r => <span className="sm12">{r.who}</span> },
-    { key: 'action', label: 'Action', w: 190, render: r => <span style={{ fontWeight: 600 }}>{r.action}</span> },
+    // Date over time, as on the Statement, so the fixed columns leave room for Detail and Reason.
+    { key: 'at', label: 'When', w: 150, render: r => { const w = whenIst(r.at, true).split(' · '); return <span className="sm12" style={{ whiteSpace: 'nowrap' }}><div>{w[0]}</div><div className="mut">{w[1]} IST</div></span>; } },
+    { key: 'who', label: 'Who', w: 140, render: r => <span className="sm12">{r.who}</span> },
+    { key: 'action', label: 'Action', w: 160, render: r => <span style={{ fontWeight: 600 }}>{r.action}</span> },
     { key: 'person', label: 'Person', w: 150, render: r => r.person ?? <span className="mut">–</span> },
-    { key: 'leaveId', label: 'Leave ID', w: 130, render: r => r.leaveId ? <CopyId id={r.leaveId} /> : <span className="mut">–</span> },
-    { key: 'detail', label: 'Detail', render: r => <span className="sm12">{r.detail}</span> },
-    { key: 'reason', label: 'Reason', w: 240, render: r => r.reason ? <span className="sm12 mut">{r.reason}</span> : <span className="mut">–</span> },
+    { key: 'leaveId', label: 'Leave ID', w: 120, render: r => r.leaveId ? <CopyId id={r.leaveId} /> : <span className="mut">–</span> },
+    { key: 'detail', label: 'Detail', w: 220, render: r => <span className="sm12">{r.detail}</span> },
+    { key: 'reason', label: 'Reason', render: r => r.reason ? <span className="sm12 mut">{r.reason}</span> : <span className="mut">–</span> },
   ];
   return (
     <div className="page">

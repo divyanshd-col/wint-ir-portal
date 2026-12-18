@@ -720,7 +720,7 @@
 .hrms .st-pending{background:var(--yellow-600);color:#161616}
 .hrms .st-approved{background:var(--green-800);color:var(--green-400)}
 .hrms .st-auto-ok{background:var(--teal-800);color:var(--teal-300)}
-.hrms .st-rejected{background:var(--red-500);color:#fff}
+.hrms .st-rejected{background:var(--red-600);color:#fff}
 .hrms .st-auto-no{background:var(--orange-800);color:var(--orange-300)}
 .hrms .st-auto-can{background:var(--purple-900);color:var(--purple-300)}
 .hrms .st-cancelled{background:var(--neutral-700);color:#fff}
@@ -764,7 +764,11 @@
 .hrms .bn-error{background:#2a1316;color:var(--red-200);box-shadow:inset 0 0 0 1px var(--red-600)}
 .hrms .bn-ok{background:#0e2014;color:var(--green-200);box-shadow:inset 0 0 0 1px var(--green-700)}
 .hrms .scrim{position:fixed;inset:0;background:var(--bg-overlay-backdrop);display:grid;place-items:center;z-index:100}
-.hrms .dlg{width:480px;background:var(--bg-card-default);border:1px solid var(--stroke-emphasized);border-radius:16px;padding:24px;box-shadow:var(--shadow-3)}
+.hrms .dlg{width:480px;max-height:92vh;overflow:auto;background:var(--bg-card-default);border:1px solid var(--stroke-emphasized);border-radius:16px;padding:24px;box-shadow:var(--shadow-3)}
+/* Title and buttons stay in view while the middle of a tall dialog scrolls. Sticky offsets count from the dialog's content edge, hence -24px (its padding); the negative margins keep the layout identical when nothing scrolls. */
+.hrms .dlg .dlg-head{position:sticky;top:-24px;z-index:2;margin:-24px 0 -8px;padding:24px 0 8px;background:var(--bg-card-default)}
+.hrms .dlg .dlg-foot{position:sticky;bottom:-24px;z-index:2;margin:-8px 0 -24px;padding:8px 0 24px;background:var(--bg-card-default)}
+.hrms .dlg.dlg-under .dlg-head{box-shadow:0 1px 0 var(--hair)}.hrms .dlg.dlg-more .dlg-foot{box-shadow:0 -1px 0 var(--hair),0 -12px 16px -12px rgba(0,0,0,.7)}
 .hrms .tbl{width:100%;border-collapse:collapse;font:400 14px/20px var(--font-sans)}
 .hrms .tbl th{padding:10px 16px;text-align:left;font:600 12px/16px var(--font-sans);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--hair);background:var(--neutral-920);white-space:nowrap}
 .hrms .tbl th.r,.hrms .tbl td.r{text-align:right}.hrms .tbl th.sortable{cursor:pointer}.hrms .tbl th.sortable:hover{color:#fff}
@@ -826,7 +830,11 @@
 .hrms .tcal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.hrms .tdc{width:100%}.hrms .tdc .h b{font-size:11px}.hrms .tdc .dn small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70px}
 .hrms .tbl.wk th.on{background:var(--neutral-850);color:#fff}.hrms .tbl.wk td{padding:8px 10px}.hrms .wkc{padding:4px!important;min-width:84px}.hrms .wkc>div{height:18px;border-radius:3px;margin:2px 0;font:600 10px/18px var(--font-sans);padding:0 6px;border:1px solid var(--hair)}
 .hrms .tbl.rt td,.hrms .tbl.rt th{padding:8px 10px}.hrms .tbl.rt th.rc{padding:8px 4px;text-align:center;font-size:10px;letter-spacing:.04em}.hrms .tbl.rt td.rc{padding:0;text-align:center;font:600 10px/16px var(--font-sans);border-left:1px solid var(--hair);min-width:44px;height:48px}
-.hrms .tbl.rt td.rc.past{opacity:.6}.hrms .tbl.rt .today{box-shadow:inset 0 0 0 2px #fff}.hrms .tbl.rt tr.grp td{background:var(--neutral-920);font:600 12px/16px var(--font-sans);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+/* Past days: dim the fill only, so the label keeps its contrast. */
+.hrms .tbl.rt td.rc.past{box-shadow:inset 0 0 0 9999px rgba(26,26,26,.5)}.hrms .tbl.rt td.rc.past.k-work{color:var(--muted)}
+/* Today: a bar under the header and thin side lines down the column, instead of a box round every cell. */
+.hrms .tbl.rt th.today{color:#fff;box-shadow:inset 0 -2px 0 #fff}.hrms .tbl.rt td.today{box-shadow:inset 1px 0 0 rgba(255,255,255,.35),inset -1px 0 0 rgba(255,255,255,.35)}.hrms .tbl.rt td.today.k-work{background:rgba(255,255,255,.04)}
+.hrms .tbl.rt tr.grp td{background:var(--neutral-920);font:600 12px/16px var(--font-sans);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .hrms .tbl.rt tbody tr:hover td.rc{filter:brightness(1.15)}.hrms .tbl.rt tbody tr:hover td.k-work{background:#1f1f1f}
 .hrms .radio{display:flex;gap:10px;align-items:center;border:1px solid var(--hair);border-radius:8px;padding:10px 12px;cursor:pointer;font:400 14px/20px var(--font-sans)}.hrms .radio.on{border-color:#fff}.hrms .radio b{font-weight:600}.hrms .radio input{accent-color:#fff}.hrms .radio:has(input:disabled){opacity:.5;cursor:not-allowed}
 .hrms .tgl{width:36px;height:20px;border-radius:10px;border:0;background:var(--neutral-700);position:relative;cursor:pointer;padding:0}.hrms .tgl i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left 120ms}.hrms .tgl.on{background:var(--green-600)}.hrms .tgl.on i{left:18px}.hrms .tgl:disabled{opacity:.4;cursor:not-allowed}.hrms .tgl:focus-visible{box-shadow:0 0 0 3px rgba(83,187,83,.35);outline:0}

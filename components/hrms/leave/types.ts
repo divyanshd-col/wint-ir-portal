@@ -6,7 +6,7 @@ export interface Me {
   balance: number; held: number; available: number;
   upcoming: (ReqBrief & { status: string })[];
   inProcess: (ReqBrief & { window_ends_at: string })[];
-  needsAction: { leave_id: string; start_date: string; end_date: string; start_half?: Half; end_half?: Half; reject_note: string | null; reject_code?: string | null; cancel_deadline: string }[];
+  needsAction: { leave_id: string; start_date: string; end_date: string; start_half?: Half; end_half?: Half; days: number; reject_note: string | null; reject_code?: string | null; cancel_deadline: string }[];
   lopMonth: { label: string; approved: number; waiting: number };
   nextCredit: { date: string; amount: number | null };
   holidays: { day: string; name: string }[];

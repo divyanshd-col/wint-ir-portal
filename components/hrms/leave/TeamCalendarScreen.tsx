@@ -44,10 +44,10 @@ function DayPanel({ d, day, ids, empty, today }: { d: Data; day: string | null; 
           <div className="row" style={{ gap: 6 }}><b className="qd" style={{ fontSize: 20, color: a ? 'var(--red-300)' : '#fff' }}>{x.agents}{x.agentLimit !== null ? ` of ${x.agentLimit}` : ''}</b><span className="sm12">agents</span>{a && <span className="tag" style={red}>Full</span>}</div>
           <div className="sm12 mut">{x.tls}{x.tlLimit !== null ? ` of ${x.tlLimit}` : ''} TLs off</div></div>); })}</div>
       <div className="col" style={{ gap: 0 }}>
-        {empty || !offs.length ? <div className="b14 mut" style={{ padding: '8px 0' }}>{empty ? 'No one matches these filters.' : 'No one is off on this day.'}</div> : offs.map(o => (
+        {empty || !offs.length ? <div className="b14 mut" style={{ padding: '8px 0' }}>{empty ? 'No one matches these filters.' : hidden > 0 ? 'No one from your team is off on this day.' : 'No one is off on this day.'}</div> : offs.map(o => (
           <div key={o.userId} className="offrow"><Avatar sm name={o.name} /><div style={{ flex: 1, minWidth: 0 }}><div className="b14" style={{ fontWeight: 600 }}>{o.name}</div><div className="sm12 mut">{o.half === 'full' ? 'Full day' : o.half === 'first' ? 'First half' : 'Second half'} · {roleLabel(o.role)}{o.tlName ? ` · ${o.tlName.split(' ')[0]}’s team` : ''}</div></div>{o.lop ? <LopTag /> : null}<StatusBadge status={o.status} /></div>))}
       </div>
-      {hidden > 0 && <div className="sm12 mut">and {hidden} from other teams. Counts are for the whole CX team.</div>}
+      {hidden > 0 && <div className="sm12 mut">{offs.length && !empty ? 'Also off: ' : 'Off from other teams: '}{hidden === 1 ? '1 person' : `${hidden} people`}{offs.length && !empty ? ' from other teams' : ''}. Counts are for the whole CX team.</div>}
       <div className="sm12 mut">On week-off this day: {wo} of {ids.size} people in this view.</div>
     </div>
   );

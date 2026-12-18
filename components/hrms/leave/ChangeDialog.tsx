@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api';
 import { Banner, Button, CopyId, Field, Ico, WarningDialog, fd } from '../ui';
+import { useDlgEdges } from '../dlg';
 import { fr } from './format';
 import type { Half } from './types';
 
@@ -21,6 +22,7 @@ export default function ChangeDialog({ req, act, onClose, onDone }: { req: ReqLi
   const [ne, setNe] = useState(req.end_date);
   const [reason, setReason] = useState('');
   const [warn, setWarn] = useState(false);
+  const [ref, edges] = useDlgEdges(warn);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (warn) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [warn, onClose]);
@@ -41,8 +43,8 @@ export default function ChangeDialog({ req, act, onClose, onDone }: { req: ReqLi
       {waiting ? `Your request for ${fr(req.start_date, req.end_date)} will be cancelled and its days go back to your balance.` : `Your leave for ${fr(req.start_date, req.end_date)} will be cancelled straight away and its days go back to your balance. Your TL is told.`}
     </WarningDialog>);
   return (
-    <div className="scrim" role="dialog" aria-modal="true" aria-label={A.t}><div className="dlg col" style={{ gap: 16, width: 520 }}>
-      <div className="row" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span className="h2s">{A.t}</span><button type="button" className="iconbtn" aria-label="Close" onClick={onClose}><Ico n="x" /></button></div>
+    <div className="scrim" role="dialog" aria-modal="true" aria-label={A.t}><div ref={ref} className={`dlg col ${edges}`} style={{ gap: 16, width: 520 }}>
+      <div className="row dlg-head" style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}><span className="h2s">{A.t}</span><button type="button" className="iconbtn" aria-label="Close" onClick={onClose}><Ico n="x" /></button></div>
       <div className="row sm12 mut" style={{ gap: 8 }}><CopyId id={req.leave_id} /><span>{fr(req.start_date, req.end_date)}</span></div>
       {act === 'edit' && <div className="grid2" style={{ gap: 12 }}>
         <Field label="New start date" req><input type="date" className="input" value={ns} onChange={x => setNs(x.target.value)} /></Field>
@@ -51,7 +53,7 @@ export default function ChangeDialog({ req, act, onClose, onDone }: { req: ReqLi
       {A.note && <Banner kind="info">{A.note}</Banner>}
       <Field label="Reason" req help={reason.trim() ? null : 'Required. The button stays off until it’s filled.'}><textarea className="input" placeholder="Write your reason" value={reason} maxLength={500} onChange={x => setReason(x.target.value)} /></Field>
       {err && <Banner kind="error">{err}</Banner>}
-      <div className="row" style={{ justifyContent: 'flex-end' }}>
+      <div className="row dlg-foot" style={{ justifyContent: 'flex-end' }}>
         <Button kind="secondary" onClick={onClose}>Go back</Button>
         <Button disabled={!reason.trim() || busy || (act === 'edit' && (!ns || !ne || ne < ns || (ns === req.start_date && ne === req.end_date)))} onClick={() => (act === 'cancel' ? setWarn(true) : finish())}>{A.btn}</Button>
       </div>
