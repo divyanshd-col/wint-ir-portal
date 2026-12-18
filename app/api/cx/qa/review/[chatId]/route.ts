@@ -70,7 +70,7 @@ export async function PATCH(
        WHERE i.chat_id = $1`, [chatId]
     );
     // A TL may only resolve an open dispute of their own team, and only by 'resolve' (never a plain submit/override/reopen).
-    // The TL re-scores only the disputed parameters; the AI's reasons, gates, breaches and KB flag stay as stored.
+    // The TL re-scores only the disputed parameters (and may override compliance breaches); the AI's reasons and KB flag stay as stored.
     let tlMay: ((key: string, tab: 'agent' | 'bot') => boolean) | null = null;
     if (role === 'tl') {
       const allowed = action !== 'resolve'
@@ -136,9 +136,11 @@ export async function PATCH(
         }
 
         for (const [key, val] of Object.entries(parameters) as [string, any][]) {
-          if (tlMay && key.startsWith('__')) continue;
-          if (tlMay && !tlMay(key, 'agent')) continue;
-          if (tlMay) val.reasoning = (existingParams[key] ?? existingParams.__agent_parameters?.[key])?.reasoning ?? '';
+          // A TL may also override compliance breaches (gates + breach list); everything else outside the disputed parameters stays as stored.
+          const tlGate = !!tlMay && (key === '__gates' || key === '__breaches' || key === 'breaches');
+          if (tlMay && !tlGate && key.startsWith('__')) continue;
+          if (tlMay && !tlGate && !tlMay(key, 'agent')) continue;
+          if (tlMay && !tlGate) val.reasoning = (existingParams[key] ?? existingParams.__agent_parameters?.[key])?.reasoning ?? '';
           if (key === '__needs_kb_update') {
             merged['__needs_kb_update'] = val;
           } else if (key === '__gates') {
