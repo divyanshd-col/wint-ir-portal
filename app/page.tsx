@@ -9,10 +9,11 @@ import SindhuHomePage from '@/components/ir/SindhuHomePage';
 // "/" has no page of its own: it sends each user to their home. Chat lives at /chat (top bar tab).
 // The checks below are the same ones the target pages make, so a redirect can never bounce back here.
 export default async function Home() {
-  const config = await readConfig();
+  const [config, session] = await Promise.all([
+    readConfig(),
+    getServerSession(authOptions),
+  ]);
   if (!config.isConfigured) redirect('/setup');
-
-  const session = await getServerSession(authOptions);
   if (!session) redirect('/login');
 
   const user = session.user as any;

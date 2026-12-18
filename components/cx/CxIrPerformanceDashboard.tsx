@@ -127,15 +127,14 @@ export default function CxIrPerformanceDashboard({
 
   useEffect(() => {
     if (!propScorecards) {
-      fetchPerformanceData(period, period === 'custom' ? customFrom : undefined, period === 'custom' ? customTo : undefined);
+      if (period !== 'custom') {
+        fetchPerformanceData(period);
+      }
     }
-  }, [propScorecards, period, fetchPerformanceData, customFrom, customTo]);
+  }, [propScorecards, period, fetchPerformanceData]);
 
   const handlePeriodChange = (newPeriod: string) => {
     setPeriod(newPeriod);
-    if (newPeriod !== 'custom') {
-      fetchPerformanceData(newPeriod);
-    }
   };
 
   const handleApplyCustomDates = () => {

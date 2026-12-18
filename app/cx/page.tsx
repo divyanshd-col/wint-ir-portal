@@ -21,9 +21,10 @@ export default async function CXPage() {
   const isAdmin = !!user.isAdmin;
 
   const { getSkillsForPersona, hasSkill } = await import('@/lib/skills');
-  const skills = user.skills || (await getSkillsForPersona(role));
-
-  const config = await readConfig();
+  const [skills, config] = await Promise.all([
+    user.skills ? Promise.resolve(user.skills) : getSkillsForPersona(role),
+    readConfig(),
+  ]);
   if (!config.cxDashboardEnabled || !hasSkill({ ...user, skills }, 'cx_dashboard:access')) {
     redirect('/');
   }

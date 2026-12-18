@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import TimeAgo from '../TimeAgo';
 
 import SkillsManager from './SkillsManager';
+import KeepAliveTab from '../KeepAliveTab';
 
 export interface User {
   userId?: number;
@@ -644,9 +645,9 @@ export default function UsersManager({
       )}
 
       {/* ══════════════ SKILLS & PERMISSIONS ══════════════ */}
-      {tab === 'skills' && (
+      <KeepAliveTab active={tab === 'skills'}>
         <SkillsManager showToast={showToast} />
-      )}
+      </KeepAliveTab>
 
       {/* ── Invite modal ── */}
       {inviteOpen && (

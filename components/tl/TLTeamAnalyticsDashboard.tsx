@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import DateRangePicker from '@/components/quality/DateRangePicker';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
+import KeepAliveTab from '@/components/KeepAliveTab';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 

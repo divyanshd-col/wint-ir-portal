@@ -77,6 +77,7 @@ export async function GET(req: NextRequest) {
         SELECT DISTINCT reviewed_by AS name FROM email_reply_evaluations WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
         UNION
         SELECT DISTINCT reviewed_by AS name FROM iqs_scores WHERE reviewed_by IS NOT NULL AND reviewed_by != ''
+        LIMIT 50
       `).catch(() => []);
       qas = revRows.map(r => r.name).filter(Boolean).sort();
     }

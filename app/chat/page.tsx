@@ -5,10 +5,11 @@ import { readConfig } from '@/lib/config';
 import HomeClient from '@/components/HomeClient';
 
 export default async function ChatPage() {
-  const config = await readConfig();
+  const [config, session] = await Promise.all([
+    readConfig(),
+    getServerSession(authOptions),
+  ]);
   if (!config.isConfigured) redirect('/setup');
-
-  const session = await getServerSession(authOptions);
   if (!session) redirect('/login');
 
   const isAdmin = (session.user as any)?.isAdmin ?? false;

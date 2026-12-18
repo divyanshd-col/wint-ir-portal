@@ -213,11 +213,14 @@ export async function GET(req: NextRequest) {
     const customFrom = url.searchParams.get('from');
     const customTo = url.searchParams.get('to');
 
-    // Build period SQL clause for Top & Bottom performers
-    // Most Improved ALWAYS uses rolling 14-day window: (curr_14d vs prior_14d)
+    // Build period SQL clause for Top & Bottom performers + outer scan bound
+    // Most Improved ALWAYS uses rolling 14-day window: (curr_14d vs prior_14d), so 28 days is the minimum window needed.
     let callPeriodCond = `cr.called_at >= (SELECT max_ts FROM max_ref) - INTERVAL '7 days'`;
     let chatPeriodCond = `c.closed_at >= (SELECT max_ts FROM max_ref) - INTERVAL '7 days'`;
     let emailPeriodCond = `COALESCE(e.sent_at, e.evaluated_at) >= (SELECT max_ts FROM max_ref) - INTERVAL '7 days'`;
+    let callScanCond = `cr.called_at >= (SELECT max_ts FROM max_ref) - INTERVAL '28 days'`;
+    let chatScanCond = `c.closed_at >= (SELECT max_ts FROM max_ref) - INTERVAL '28 days'`;
+    let emailScanCond = `COALESCE(e.sent_at, e.evaluated_at) >= (SELECT max_ts FROM max_ref) - INTERVAL '28 days'`;
     let queryParams: any[] = [];
 
     if (period === 'custom' && customFrom && customTo) {
@@ -227,6 +230,9 @@ export async function GET(req: NextRequest) {
       callPeriodCond = `cr.called_at >= $1 AND cr.called_at <= $2`;
       chatPeriodCond = `c.closed_at >= $1 AND c.closed_at <= $2`;
       emailPeriodCond = `COALESCE(e.sent_at, e.evaluated_at) >= $1 AND COALESCE(e.sent_at, e.evaluated_at) <= $2`;
+      callScanCond = `(cr.called_at >= LEAST($1::timestamptz, (SELECT max_ts FROM max_ref) - INTERVAL '28 days'))`;
+      chatScanCond = `(c.closed_at >= LEAST($1::timestamptz, (SELECT max_ts FROM max_ref) - INTERVAL '28 days'))`;
+      emailScanCond = `(COALESCE(e.sent_at, e.evaluated_at) >= LEAST($1::timestamptz, (SELECT max_ts FROM max_ref) - INTERVAL '28 days'))`;
     } else if (period === '14d') {
       callPeriodCond = `cr.called_at >= (SELECT max_ts FROM max_ref) - INTERVAL '14 days'`;
       chatPeriodCond = `c.closed_at >= (SELECT max_ts FROM max_ref) - INTERVAL '14 days'`;
@@ -235,62 +241,29 @@ export async function GET(req: NextRequest) {
       callPeriodCond = `cr.called_at >= (SELECT max_ts FROM max_ref) - INTERVAL '30 days'`;
       chatPeriodCond = `c.closed_at >= (SELECT max_ts FROM max_ref) - INTERVAL '30 days'`;
       emailPeriodCond = `COALESCE(e.sent_at, e.evaluated_at) >= (SELECT max_ts FROM max_ref) - INTERVAL '30 days'`;
+      callScanCond = callPeriodCond;
+      chatScanCond = chatPeriodCond;
+      emailScanCond = emailPeriodCond;
     } else if (period === '90d') {
       callPeriodCond = `cr.called_at >= (SELECT max_ts FROM max_ref) - INTERVAL '90 days'`;
       chatPeriodCond = `c.closed_at >= (SELECT max_ts FROM max_ref) - INTERVAL '90 days'`;
       emailPeriodCond = `COALESCE(e.sent_at, e.evaluated_at) >= (SELECT max_ts FROM max_ref) - INTERVAL '90 days'`;
+      callScanCond = callPeriodCond;
+      chatScanCond = chatPeriodCond;
+      emailScanCond = emailPeriodCond;
     } else if (period === 'all') {
       callPeriodCond = `1=1`;
       chatPeriodCond = `1=1`;
       emailPeriodCond = `1=1`;
+      callScanCond = `1=1`;
+      chatScanCond = `1=1`;
+      emailScanCond = `1=1`;
     }
 
-    const config = await readConfig();
-
-    // 1. Compile exclusion list of non-IR entities (Admins, TLs, Bots, External Accounts)
-    const configAdmins = (config.users as any[])
-      .filter((u: any) => u.role === 'admin' || u.isAdmin)
-      .map((u: any) => (u.agentName || u.name || u.email || '').toLowerCase().trim())
-      .filter(Boolean);
-
-    const configTLs = (config.users as any[])
-      .filter((u: any) => u.role === 'tl')
-      .map((u: any) => (u.agentName || u.name || u.email || '').toLowerCase().trim())
-      .filter(Boolean);
-
-    const dbTLsRows = await query<{ tl: string }>(`
-      SELECT DISTINCT LOWER(TRIM(tl_name)) AS tl
-      FROM agents
-      WHERE tl_name IS NOT NULL AND TRIM(tl_name) != ''
-    `).catch(() => []);
-    const dbTLs = dbTLsRows.map(r => r.tl).filter(Boolean);
-
-    const knownExclusions = new Set<string>([
-      ...configAdmins,
-      ...configTLs,
-      ...dbTLs,
-      'aahan thaker',
-      'aahan',
-      'dheeraj bhojwani',
-      'saiyam rastogi',
-      'tanisha mittal',
-      'swetha',
-      'swetha jayakumar',
-      'gokul_admin',
-      'gokul',
-      'unknown rm',
-      'unknown agent',
-      'unknown',
-      'meta account support',
-      'pinterest',
-      'unassigned',
-      'robylon',
-      'robylon ai',
-      'robylon automation',
-    ]);
-
-    // 2. Fetch queries across Calls, Chats, and Emails in parallel
+    // Fetch config, TL exclusion list, and Calls/Chats/Emails stats in parallel
     const [
+      config,
+      dbTLsRows,
       callsRows,
       chatsRows,
       emailsRows,
@@ -298,6 +271,12 @@ export async function GET(req: NextRequest) {
       chatsParamRows,
       emailsParamRows,
     ] = await Promise.all([
+      readConfig(),
+      query<{ tl: string }>(`
+        SELECT DISTINCT LOWER(TRIM(tl_name)) AS tl
+        FROM agents
+        WHERE tl_name IS NOT NULL AND TRIM(tl_name) != ''
+      `).catch(() => []),
       // CALLS STATS: Top & Bottom use selected period; Most Improved uses rolling 14-day comparison
       query<AgentStatsRow>(`
         WITH max_ref AS (SELECT COALESCE(MAX(called_at), NOW()) AS max_ts FROM call_recordings)
@@ -325,7 +304,7 @@ export async function GET(req: NextRequest) {
         FROM agents a
         JOIN call_recordings cr ON cr.agent_id = a.id
         LEFT JOIN call_evaluations ce ON (ce.call_id = cr.id OR (ce.chat_id IS NOT NULL AND ce.chat_id = cr.chat_id))
-        WHERE a.status = 'active'
+        WHERE a.status = 'active' AND ${callScanCond}
         GROUP BY a.id, a.name, a.tl_name
       `, queryParams).catch(() => []),
 
@@ -348,7 +327,7 @@ export async function GET(req: NextRequest) {
         FROM agents a
         JOIN conversations c ON c.agent_id = a.id
         LEFT JOIN iqs_scores s ON s.chat_id = c.id
-        WHERE a.status = 'active'
+        WHERE a.status = 'active' AND ${chatScanCond}
         GROUP BY a.id, a.name, a.tl_name
       `, queryParams).catch(() => []),
 
@@ -370,12 +349,13 @@ export async function GET(req: NextRequest) {
           COUNT(DISTINCT CASE WHEN ${emailPeriodCond} AND (e.compliance_passed = false OR (e.compliance_issues IS NOT NULL AND e.compliance_issues::text != '[]')) THEN e.id END)::int AS compliance_breaches
         FROM agents a
         JOIN email_reply_evaluations e ON (LOWER(TRIM(e.agent_name)) = LOWER(TRIM(a.name)) OR e.agent_id = a.id::text)
-        WHERE a.status = 'active'
+        WHERE a.status = 'active' AND ${emailScanCond}
         GROUP BY a.id, a.name, a.tl_name
       `, queryParams).catch(() => []),
 
-      // CALLS PARAMETERS
+      // CALLS PARAMETERS (bounded to selected period)
       query<{ agent_id: number; param_key: string; total_evals: number; earned_score: number }>(`
+        WITH max_ref AS (SELECT COALESCE(MAX(called_at), NOW()) AS max_ts FROM call_recordings)
         SELECT
           ce.agent_id,
           p.key AS param_key,
@@ -389,18 +369,20 @@ export async function GET(req: NextRequest) {
             END
           )::float AS earned_score
         FROM call_evaluations ce
+        JOIN call_recordings cr ON (ce.call_id = cr.id OR (ce.chat_id IS NOT NULL AND ce.chat_id = cr.chat_id))
         CROSS JOIN LATERAL jsonb_each_text(
           CASE
             WHEN ce.iqs_scores::jsonb ? 'scores' THEN ce.iqs_scores::jsonb->'scores'
             ELSE ce.iqs_scores::jsonb
           END
         ) AS p(key, val)
-        WHERE ce.agent_id IS NOT NULL AND p.val NOT IN ('NA', 'na', 'null', '')
+        WHERE ce.agent_id IS NOT NULL AND p.val NOT IN ('NA', 'na', 'null', '') AND ${callPeriodCond}
         GROUP BY ce.agent_id, p.key
-      `).catch(() => []),
+      `, queryParams).catch(() => []),
 
-      // CHATS PARAMETERS
+      // CHATS PARAMETERS (bounded to selected period)
       query<{ agent_id: number; param_key: string; total_evals: number; earned_score: number }>(`
+        WITH max_ref AS (SELECT COALESCE(MAX(closed_at), NOW()) AS max_ts FROM conversations)
         SELECT
           c.agent_id,
           p.key AS param_key,
@@ -420,12 +402,13 @@ export async function GET(req: NextRequest) {
             ELSE '{}'::jsonb
           END
         ) AS p(key, val)
-        WHERE c.agent_id IS NOT NULL AND p.val->>'score' IS NOT NULL AND p.val->>'score' NOT IN ('null', 'NA')
+        WHERE c.agent_id IS NOT NULL AND p.val->>'score' IS NOT NULL AND p.val->>'score' NOT IN ('null', 'NA') AND ${chatPeriodCond}
         GROUP BY c.agent_id, p.key
-      `).catch(() => []),
+      `, queryParams).catch(() => []),
 
-      // EMAILS PARAMETERS
+      // EMAILS PARAMETERS (bounded to selected period)
       query<{ agent_id: number; param_key: string; total_evals: number; earned_score: number }>(`
+        WITH max_ref AS (SELECT COALESCE(MAX(COALESCE(sent_at, evaluated_at)), NOW()) AS max_ts FROM email_reply_evaluations)
         SELECT
           a.id AS agent_id,
           p.key AS param_key,
@@ -445,9 +428,46 @@ export async function GET(req: NextRequest) {
             ELSE COALESCE(e.parameter_scores::jsonb, '{}'::jsonb)
           END
         ) AS p(key, val)
-        WHERE a.status = 'active' AND p.key != '__reasoning'
+        WHERE a.status = 'active' AND p.key != '__reasoning' AND ${emailPeriodCond}
         GROUP BY a.id, p.key
-      `).catch(() => [])
+      `, queryParams).catch(() => []),
+    ]);
+
+    // 1. Compile exclusion list of non-IR entities (Admins, TLs, Bots, External Accounts)
+    const configAdmins = (config.users as any[])
+      .filter((u: any) => u.role === 'admin' || u.isAdmin)
+      .map((u: any) => (u.agentName || u.name || u.email || '').toLowerCase().trim())
+      .filter(Boolean);
+
+    const configTLs = (config.users as any[])
+      .filter((u: any) => u.role === 'tl')
+      .map((u: any) => (u.agentName || u.name || u.email || '').toLowerCase().trim())
+      .filter(Boolean);
+
+    const dbTLs = dbTLsRows.map(r => r.tl).filter(Boolean);
+
+    const knownExclusions = new Set<string>([
+      ...configAdmins,
+      ...configTLs,
+      ...dbTLs,
+      'aahan thaker',
+      'aahan',
+      'dheeraj bhojwani',
+      'saiyam rastogi',
+      'tanisha mittal',
+      'swetha',
+      'swetha jayakumar',
+      'gokul_admin',
+      'gokul',
+      'unknown rm',
+      'unknown agent',
+      'unknown',
+      'meta account support',
+      'pinterest',
+      'unassigned',
+      'robylon',
+      'robylon ai',
+      'robylon automation',
     ]);
 
     // Helper to map parameter averages
