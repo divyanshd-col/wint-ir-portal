@@ -266,7 +266,7 @@ export default function EvalPanel({
   const { data: session, status: sessionStatus } = useSession();
   const userRole = (session?.user as any)?.role as string | undefined;
   const isQA = (userRole || reviewerRole || '').toLowerCase() === 'quality';
-  // A TL resolving a dispute re-scores only the disputed parameters; the AI's reasons and the gates stay read-only (the API enforces the same).
+  // A TL resolving a dispute re-scores only the disputed parameters and may override compliance breaches; the AI's reasons stay read-only (the API enforces the same).
   // While the session loads, resolve mode is locked so there is no editable flash.
   const roleLoading = sessionStatus === 'loading' && mode === 'resolve';
   const aiLocked = isReadOnly || roleLoading || (mode === 'resolve' && (userRole || reviewerRole || '').toLowerCase() === 'tl');
@@ -1301,8 +1301,8 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                               <button
                                 key={opt.val} type="button" data-v={opt.val}
                                 aria-pressed={gItem.status === opt.val}
-                                disabled={aiLocked}
-                                onClick={() => !aiLocked && handleGateStatusChange(g.key, opt.val)}
+                                disabled={isReadOnly || roleLoading}
+                                onClick={() => !(isReadOnly || roleLoading) && handleGateStatusChange(g.key, opt.val)}
                               >
                                 {opt.label}
                               </button>
@@ -1311,7 +1311,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
 
                           {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
                           {(gItem.status === 'fail' || gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && (
-                            aiLocked ? (
+                            (isReadOnly || roleLoading) ? (
                               gItem.reasoning ? (
                                 <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
                                   <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
