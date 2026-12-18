@@ -54,7 +54,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     dispositions = userDisps ?? [];
   } else if (role === 'admin') {
     const rows = await query<{ d: string }>(
-      `SELECT DISTINCT call_disposition AS d FROM call_recordings WHERE call_disposition IS NOT NULL AND call_disposition != ''`
+      `SELECT DISTINCT call_disposition AS d FROM call_recordings
+       WHERE called_at >= NOW() - INTERVAL '60 days'
+         AND call_disposition IS NOT NULL AND call_disposition != ''
+       LIMIT 100`
     );
     dispositions = rows.map(r => r.d);
   } else {
@@ -202,43 +205,43 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '50')));
   const offset = (page - 1) * limit;
 
-  // Count query
-  const countRows = await query<{ total: string }>(
-    `SELECT COUNT(*) AS total
-     FROM call_evaluations ce
-     JOIN call_recordings cr ON cr.id = ce.call_id
-     LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
-     LEFT JOIN agents a ON a.id = ce.agent_id
-     LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
-     LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
-     WHERE ${baseWhere}${extraWhere}`,
-    sqlParams
-  );
-  const total = parseInt(countRows[0]?.total ?? '0');
-
-  // Data query
   const dataSqlParams = [...sqlParams, limit, offset];
   const limitParamIdx = paramIdx++;
   const offsetParamIdx = paramIdx++;
 
-  const rows = await query<any>(
-    `SELECT ce.call_id, COALESCE(ce.chat_id, cr.chat_id) as chat_id, COALESCE(a.name, 'Unknown') as agent_name,
-            ce.iqs_percent, ce.verdict, cr.called_at, cr.call_disposition, cr.call_sub_disposition,
-            cr.duration_seconds, cr.transcript, cr.language, cr.interruption_count, cr.dead_air_count,
-            ce.reviewed_by, ce.reviewed_at, ce.review_note, ce.status, ce.gates, ce.iqs_scores,
-            c.tags AS chat_tags,
-            COALESCE(ct_cr.phone, ct_c.phone, c.phone_number) AS mobile_number
-     FROM call_evaluations ce
-     JOIN call_recordings cr ON cr.id = ce.call_id
-     LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
-     LEFT JOIN agents a ON a.id = ce.agent_id
-     LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
-     LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
-     WHERE ${baseWhere}${extraWhere}
-     ORDER BY cr.called_at DESC NULLS LAST, ${reviewedMode ? 'ce.reviewed_at DESC NULLS LAST' : 'ce.scored_at DESC NULLS LAST'}
-     LIMIT $${limitParamIdx} OFFSET $${offsetParamIdx}`,
-    dataSqlParams
-  );
+  // Count and data queries in parallel
+  const [countRows, rows] = await Promise.all([
+    query<{ total: string }>(
+      `SELECT COUNT(*) AS total
+       FROM call_evaluations ce
+       JOIN call_recordings cr ON cr.id = ce.call_id
+       LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
+       LEFT JOIN agents a ON a.id = ce.agent_id
+       LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
+       LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
+       WHERE ${baseWhere}${extraWhere}`,
+      sqlParams
+    ),
+    query<any>(
+      `SELECT ce.call_id, COALESCE(ce.chat_id, cr.chat_id) as chat_id, COALESCE(a.name, 'Unknown') as agent_name,
+              ce.iqs_percent, ce.verdict, cr.called_at, cr.call_disposition, cr.call_sub_disposition,
+              cr.duration_seconds, cr.transcript, cr.language, cr.interruption_count, cr.dead_air_count,
+              ce.reviewed_by, ce.reviewed_at, ce.review_note, ce.status, ce.gates, ce.iqs_scores,
+              c.tags AS chat_tags,
+              COALESCE(ct_cr.phone, ct_c.phone, c.phone_number) AS mobile_number
+       FROM call_evaluations ce
+       JOIN call_recordings cr ON cr.id = ce.call_id
+       LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
+       LEFT JOIN agents a ON a.id = ce.agent_id
+       LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
+       LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
+       WHERE ${baseWhere}${extraWhere}
+       ORDER BY cr.called_at DESC NULLS LAST, ${reviewedMode ? 'ce.reviewed_at DESC NULLS LAST' : 'ce.scored_at DESC NULLS LAST'}
+       LIMIT $${limitParamIdx} OFFSET $${offsetParamIdx}`,
+      dataSqlParams
+    ),
+  ]);
+  const total = parseInt(countRows[0]?.total ?? '0');
 
   const calls: CallToReviewRow[] = rows.map(r => {
     let dur = r.duration_seconds && r.duration_seconds > 0 ? Number(r.duration_seconds) : null;
