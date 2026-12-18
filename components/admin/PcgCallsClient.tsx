@@ -25,6 +25,7 @@ import PcgPeriodFilter, { type PcgPeriod } from './PcgPeriodFilter';
 import PcgChatQualityView from './PcgChatQualityView';
 import PcgRmHomeView from './PcgRmHomeView';
 import PcgEmailQualityView from './PcgEmailQualityView';
+import KeepAliveTab from '@/components/KeepAliveTab';
 
 // Type definitions
 interface CallParameter {
@@ -2389,7 +2390,7 @@ export default function PcgCallsClient() {
                   ))}
                 </div>
               </div>
-              {qualityChannel === 'chats' ? (
+              <KeepAliveTab active={qualityChannel === 'chats'}>
                 <PcgChatQualityView
                   key="quality-chats"
                   activePersona={activePersona}
@@ -2399,7 +2400,8 @@ export default function PcgCallsClient() {
                   teamRms={teamRms}
                   qualityOnly={true}
                 />
-              ) : (
+              </KeepAliveTab>
+              <KeepAliveTab active={qualityChannel === 'emails'}>
                 <PcgEmailQualityView
                   key="quality-emails"
                   activePersona={activePersona}
@@ -2409,7 +2411,7 @@ export default function PcgCallsClient() {
                   teamRms={teamRms}
                   qualityOnly={true}
                 />
-              )}
+              </KeepAliveTab>
             </div>
           ) : activeTab === 'disputes_hub' && hasUnifiedPcgHome && disputesChannel !== 'calls' ? (
             <div className="space-y-5">
@@ -2435,7 +2437,7 @@ export default function PcgCallsClient() {
                   ))}
                 </div>
               </div>
-              {disputesChannel === 'chats' ? (
+              <KeepAliveTab active={disputesChannel === 'chats'}>
                 <PcgChatQualityView
                   key="disputes-chats"
                   activePersona={activePersona}
@@ -2445,7 +2447,8 @@ export default function PcgCallsClient() {
                   teamRms={teamRms}
                   disputesOnly={true}
                 />
-              ) : (
+              </KeepAliveTab>
+              <KeepAliveTab active={disputesChannel === 'emails'}>
                 <PcgEmailQualityView
                   key="disputes-emails"
                   activePersona={activePersona}
@@ -2455,7 +2458,7 @@ export default function PcgCallsClient() {
                   teamRms={teamRms}
                   disputesOnly={true}
                 />
-              )}
+              </KeepAliveTab>
             </div>
           ) : activeTab === 'security' ? (
             <div>

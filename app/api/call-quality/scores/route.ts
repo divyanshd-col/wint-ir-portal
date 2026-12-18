@@ -114,15 +114,19 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   let assignedDispositions: string[] | null = null;
   let strictDispositions: string[] | null = null;
 
-  const { readConfig } = await import('@/lib/config');
-  const config = await readConfig();
+  const [{ readConfig }, { getUserByEmail }] = await Promise.all([
+    import('@/lib/config'),
+    import('@/lib/users'),
+  ]);
+  const [config, dbUser] = await Promise.all([
+    readConfig(),
+    userEmail ? getUserByEmail(userEmail).catch(() => null) : Promise.resolve(null),
+  ]);
 
   if (role === 'agent') {
     const configUser = config.users.find(u => (u.email || u.username || '').toLowerCase() === userEmail.toLowerCase());
     let selfName = configUser?.agentName || user?.agentName || '';
     if (userEmail) {
-      const { getUserByEmail } = await import('@/lib/users');
-      const dbUser = await getUserByEmail(userEmail).catch(() => null);
       if (dbUser?.name && !selfName) selfName = dbUser.name;
       if (dbUser?.user_id) {
         const { query } = await import('@/lib/cx/db');
@@ -143,10 +147,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   } else if (role === 'tl') {
     const configUser = config.users.find(u => (u.email || u.username || '').toLowerCase() === userEmail.toLowerCase());
     let tlAgentName: string = configUser?.agentName || '';
-    if (!tlAgentName && userEmail) {
-      const { getUserByEmail } = await import('@/lib/users');
-      const dbUser = await getUserByEmail(userEmail).catch(() => null);
-      if (dbUser?.name) tlAgentName = dbUser.name;
+    if (!tlAgentName && dbUser?.name) {
+      tlAgentName = dbUser.name;
     }
     if (!tlAgentName) tlAgentName = userEmail || '';
     const tlAgents = await getAgentNamesByTL(tlAgentName);

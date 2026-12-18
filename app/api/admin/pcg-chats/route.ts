@@ -502,8 +502,22 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const baseWhereClause = baseConditions.join(' AND ');
   const scopeWhereClause = scopeConditions.join(' AND ');
 
-  // Fetch summary (overall analytics for selected agent/rm/tl & date range), section counts & table total count concurrently
-  const [summaryRows, sectionCountsRows, countRows] = await Promise.all([
+  const isScopedTlView = mappedMembers.length > 0 && personaParam !== 'admin';
+
+  // Fetch summary, section counts, table count, paginated chats, RM/TL filters, dual stats, and config concurrently
+  const [
+    summaryRows,
+    sectionCountsRows,
+    countRows,
+    chatRows,
+    dualRows,
+    config,
+    rmCountsRows,
+    dirRmRows,
+    evalRmRows,
+    dirTlRows,
+    evalTlRows,
+  ] = await Promise.all([
     query<any>(`
       SELECT
         COUNT(*) AS total_count,
@@ -531,6 +545,71 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       FROM pcg_chat_evaluations
       WHERE ${tableWhereClause}
     `, params),
+    query<any>(`
+      SELECT
+        id, conversation_id, customer_phone, waba_number, customer_name, rm_name, tl_name,
+        iqs_score, process_score, communication_score, customer_service_score,
+        applicable_weight, verdict, is_evaluable, exclusion_reason, summary,
+        parameters, compliance_flags, compliance_tripwire, compliance_reason,
+        ai_coaching_tip, total_messages, first_response_time_seconds,
+        transcript_turns, chat_closed_at, scored_at,
+        dispute_status, dispute_reason, dispute_comments, tl_override_note, reviewed_by, reviewed_at,
+        is_am, preceding_rm_name
+      FROM pcg_chat_evaluations
+      WHERE ${tableWhereClause}
+      ORDER BY chat_closed_at DESC, id DESC
+      LIMIT $${paramIdx} OFFSET $${paramIdx + 1}
+    `, [...params, limit, offset]),
+    query<any>(`
+      SELECT preceding_rm_name, rm_name, COUNT(*) as count
+      FROM pcg_chat_evaluations
+      WHERE preceding_rm_name IS NOT NULL AND TRIM(preceding_rm_name) != ''
+        AND (is_tl = false OR is_tl IS NULL)
+        AND verdict != 'NOT_SCOREABLE' AND is_evaluable IS NOT FALSE AND iqs_score IS NOT NULL
+      GROUP BY preceding_rm_name, rm_name
+    `).catch(() => []),
+    readConfig().catch(() => null),
+    isScopedTlView
+      ? query<any>(`
+          SELECT rm, COUNT(*) as count FROM (
+            SELECT rm_name as rm FROM pcg_chat_evaluations WHERE rm_name = ANY($1::text[])
+            UNION ALL
+            SELECT preceding_rm_name as rm FROM pcg_chat_evaluations WHERE preceding_rm_name = ANY($1::text[])
+          ) t
+          GROUP BY rm
+        `, [mappedMembers]).catch(() => null)
+      : Promise.resolve(null),
+    !isScopedTlView
+      ? query<any>(`
+          SELECT DISTINCT rm_name
+          FROM pcg_rm_directory
+          WHERE role != 'tl' AND status = 'active'
+        `).catch(() => [])
+      : Promise.resolve([]),
+    !isScopedTlView
+      ? query<any>(`
+          SELECT rm, COUNT(*) as count FROM (
+            SELECT rm_name as rm FROM pcg_chat_evaluations WHERE rm_name IS NOT NULL
+            UNION ALL
+            SELECT preceding_rm_name as rm FROM pcg_chat_evaluations WHERE preceding_rm_name IS NOT NULL AND TRIM(preceding_rm_name) != ''
+          ) t
+          GROUP BY rm
+        `).catch(() => [])
+      : Promise.resolve([]),
+    !isScopedTlView
+      ? query<any>(`
+          SELECT DISTINCT tl_name
+          FROM pcg_rm_directory
+          WHERE tl_name IS NOT NULL AND status = 'active' AND tl_name != 'Team Admin'
+        `).catch(() => [])
+      : Promise.resolve([]),
+    !isScopedTlView
+      ? query<any>(`
+          SELECT tl_name, COUNT(*) as count
+          FROM pcg_chat_evaluations
+          GROUP BY tl_name
+        `).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   const summary = summaryRows[0] || {};
@@ -542,23 +621,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   };
   const total = Number(countRows[0]?.total || 0);
   const totalPages = Math.max(1, Math.ceil(total / limit));
-
-  // Fetch paginated chats
-  const chatRows = await query<any>(`
-    SELECT
-      id, conversation_id, customer_phone, waba_number, customer_name, rm_name, tl_name,
-      iqs_score, process_score, communication_score, customer_service_score,
-      applicable_weight, verdict, is_evaluable, exclusion_reason, summary,
-      parameters, compliance_flags, compliance_tripwire, compliance_reason,
-      ai_coaching_tip, total_messages, first_response_time_seconds,
-      transcript_turns, chat_closed_at, scored_at,
-      dispute_status, dispute_reason, dispute_comments, tl_override_note, reviewed_by, reviewed_at,
-      is_am, preceding_rm_name
-    FROM pcg_chat_evaluations
-    WHERE ${tableWhereClause}
-    ORDER BY chat_closed_at DESC, id DESC
-    LIMIT $${paramIdx} OFFSET $${paramIdx + 1}
-  `, [...params, limit, offset]);
 
   // Fetch available RMs and TLs for filter options
   let availableRms: Array<{ name: string; count: number }> = [];
@@ -573,20 +635,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     'Tanisha Mittal',
   ];
 
-  if (mappedMembers.length > 0 && personaParam !== 'admin') {
-    // Strictly return only this TL's mapped members!
-    try {
-      const rmCounts = await query<any>(`
-        SELECT rm, COUNT(*) as count FROM (
-          SELECT rm_name as rm FROM pcg_chat_evaluations WHERE rm_name = ANY($1::text[])
-          UNION ALL
-          SELECT preceding_rm_name as rm FROM pcg_chat_evaluations WHERE preceding_rm_name = ANY($1::text[])
-        ) t
-        GROUP BY rm
-      `, [mappedMembers]);
-
+  if (isScopedTlView) {
+    if (rmCountsRows) {
       const countMap = new Map<string, number>();
-      for (const r of rmCounts) {
+      for (const r of rmCountsRows) {
         countMap.set(canonicalizePcgRmName(r.rm), Number(r.count));
       }
 
@@ -594,80 +646,43 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
         name,
         count: countMap.get(name) || 0,
       }));
-    } catch {
+    } else {
       availableRms = mappedMembers.map(name => ({ name, count: 0 }));
     }
   } else {
     // Admin cross-team view: include all master directory RMs merged with chat evaluation counts
-    try {
-      const [dirRmRows, evalRmRows] = await Promise.all([
-        query<any>(`
-          SELECT DISTINCT rm_name
-          FROM pcg_rm_directory
-          WHERE role != 'tl' AND status = 'active'
-        `).catch(() => []),
-        query<any>(`
-          SELECT rm, COUNT(*) as count FROM (
-            SELECT rm_name as rm FROM pcg_chat_evaluations WHERE rm_name IS NOT NULL
-            UNION ALL
-            SELECT preceding_rm_name as rm FROM pcg_chat_evaluations WHERE preceding_rm_name IS NOT NULL AND TRIM(preceding_rm_name) != ''
-          ) t
-          GROUP BY rm
-        `).catch(() => []),
-      ]);
+    const countMap = new Map<string, number>();
+    evalRmRows.forEach((r: any) => countMap.set(canonicalizePcgRmName(r.rm).toLowerCase(), Number(r.count)));
 
-      const countMap = new Map<string, number>();
-      evalRmRows.forEach((r: any) => countMap.set(canonicalizePcgRmName(r.rm).toLowerCase(), Number(r.count)));
+    const allRmNames = new Set<string>();
+    dirRmRows.forEach((r: any) => allRmNames.add(canonicalizePcgRmName(r.rm_name)));
+    evalRmRows.forEach((r: any) => allRmNames.add(canonicalizePcgRmName(r.rm_name || r.rm)));
 
-      const allRmNames = new Set<string>();
-      dirRmRows.forEach((r: any) => allRmNames.add(canonicalizePcgRmName(r.rm_name)));
-      evalRmRows.forEach((r: any) => allRmNames.add(canonicalizePcgRmName(r.rm_name)));
-
-      availableRms = Array.from(allRmNames)
-        .sort((a, b) => a.localeCompare(b))
-        .map((name) => ({
-          name,
-          count: countMap.get(name.toLowerCase()) || 0,
-        }));
-    } catch {
-      availableRms = [];
-    }
+    availableRms = Array.from(allRmNames)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({
+        name,
+        count: countMap.get(name.toLowerCase()) || 0,
+      }));
 
     // TL options for Admin: include all canonical & directory TL teams
-    try {
-      const [dirTlRows, evalTlRows] = await Promise.all([
-        query<any>(`
-          SELECT DISTINCT tl_name
-          FROM pcg_rm_directory
-          WHERE tl_name IS NOT NULL AND status = 'active' AND tl_name != 'Team Admin'
-        `).catch(() => []),
-        query<any>(`
-          SELECT tl_name, COUNT(*) as count
-          FROM pcg_chat_evaluations
-          GROUP BY tl_name
-        `).catch(() => []),
-      ]);
+    const tlCountMap = new Map<string, number>();
+    evalTlRows.forEach((r: any) => tlCountMap.set((r.tl_name || '').toLowerCase(), Number(r.count)));
 
-      const tlCountMap = new Map<string, number>();
-      evalTlRows.forEach((r: any) => tlCountMap.set((r.tl_name || '').toLowerCase(), Number(r.count)));
+    const allTlNames = new Set<string>(CANONICAL_TLS);
+    dirTlRows.forEach((r: any) => {
+      if (r.tl_name) allTlNames.add(r.tl_name.replace(/^Team\s+/i, ''));
+    });
+    evalTlRows.forEach((r: any) => {
+      if (r.tl_name) allTlNames.add(r.tl_name.replace(/^Team\s+/i, ''));
+    });
 
-      const allTlNames = new Set<string>(CANONICAL_TLS);
-      dirTlRows.forEach((r: any) => {
-        if (r.tl_name) allTlNames.add(r.tl_name.replace(/^Team\s+/i, ''));
-      });
-      evalTlRows.forEach((r: any) => {
-        if (r.tl_name) allTlNames.add(r.tl_name.replace(/^Team\s+/i, ''));
-      });
-
-      availableTls = Array.from(allTlNames)
-        .sort((a, b) => a.localeCompare(b))
-        .map((name) => ({
-          name,
-          count: tlCountMap.get(name.toLowerCase()) || tlCountMap.get(`team ${name}`.toLowerCase()) || 0,
-        }));
-    } catch {
-      availableTls = CANONICAL_TLS.map((name) => ({ name, count: 0 }));
-    }
+    availableTls = Array.from(allTlNames)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => ({
+        name,
+        count: tlCountMap.get(name.toLowerCase()) || tlCountMap.get(`team ${name}`.toLowerCase()) || 0,
+      }));
   }
 
   // Group all linked sessions for customers on this page
@@ -697,7 +712,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     }
   }
 
-  const config = await readConfig().catch(() => null);
   const tlAdminMap = config?.pcgTlAdminAssignments || {};
 
   let chats = chatRows.map(r => {

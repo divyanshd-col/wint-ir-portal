@@ -8,7 +8,7 @@ import DateRangePicker from './DateRangePicker';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import * as T from '@/components/quality/tableStyles';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
-import { usePaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { getDisputeClassification } from '@/lib/quality';
 import {
@@ -322,6 +322,8 @@ export default function EmailEvaluationPage({
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
   const [showFilterBarPicker, setShowFilterBarPicker] = useState(false);
   const [sort, setSort] = useState<{ col: SortCol; dir: 'asc' | 'desc' } | null>(null);
+  const [serverTotal, setServerTotal] = useState(0);
+  const serverPaging = useServerPaging(`${tab}|${search}|${agentFilter}|${dispositionFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
 
   // QA action state
   const [overrideScores, setOverrideScores] = useState<Record<string, number | null>>({});
@@ -484,8 +486,7 @@ export default function EmailEvaluationPage({
     }));
   };
 
-  // Only the latest request may update the list: the 500-row Pending fetch is slower than Disputes (6 rows), and without
-  // this guard switching tabs let the stale Pending response land last and show Pending rows under the Disputes tab.
+  // Only the latest request may update the list: switching tabs or pages ignores stale responses.
   const fetchSeq = useRef(0);
   const fetchData = useCallback(async () => {
     const seq = ++fetchSeq.current;
@@ -495,13 +496,16 @@ export default function EmailEvaluationPage({
       if (search) params.set('search', search);
       if (agentFilter) params.set('agentName', agentFilter);
       if (dispositionFilter) params.set('disposition', dispositionFilter);
+      if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) params.set('minScore', iqsMin);
+      if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) params.set('maxScore', iqsMax);
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
       if (from) params.set('from', from);
       if (to) params.set('to', to);
       if (disputeFilter) params.set('disputeStatus', disputeFilter);
       params.set('tab', tab);
       if (embedded) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too
-      params.set('limit', '500');
+      params.set('limit', String(serverPaging.pageSize));
+      params.set('offset', String((serverPaging.page - 1) * serverPaging.pageSize));
 
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
@@ -522,13 +526,14 @@ export default function EmailEvaluationPage({
           setAvailableDispositions(data.assignedDispositions);
         }
         setItems(data.items || []);
+        setServerTotal(Number(data.total ?? data.items?.length ?? 0));
       }
     } catch (err) {
       console.error('[email-eval] Failed to load data:', err);
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, period, embedded]);
+  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchData();
@@ -763,7 +768,12 @@ export default function EmailEvaluationPage({
     return sort.dir === 'asc' ? cmp : -cmp;
   });
 
-  const paging = usePaging(sortedItems, `${tab}|${search}|${agentFilter}|${dispositionFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
+  const paging = {
+    ...serverPaging,
+    pageItems: sortedItems,
+    pages: serverPaging.pageCount(serverTotal),
+    total: serverTotal,
+  };
 
   const agentOptions = Array.from(new Set([
     ...availableAgents,

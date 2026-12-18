@@ -369,6 +369,8 @@ async function _GET(req: NextRequest) {
 
     if (complianceFailed === 'true') {
       whereClauses.push(`(e.compliance_passed = FALSE OR array_length(e.compliance_issues, 1) > 0)`);
+    } else if (complianceFailed === 'false') {
+      whereClauses.push(`(e.compliance_passed IS NOT FALSE AND (e.compliance_issues IS NULL OR array_length(e.compliance_issues, 1) IS NULL OR array_length(e.compliance_issues, 1) = 0))`);
     }
 
     // When TLs own disputes, every open IR dispute (including ones already forwarded to QA) is in the TL queue; TL-raised ones stay with QA.
@@ -484,142 +486,15 @@ async function _GET(req: NextRequest) {
       LIMIT ${limit} OFFSET ${offset}
     `;
 
-    const items = await query<any>(itemsQuery, params);
-
-    // Attach internal notes from robylon_webhook_payloads for the retrieved items
-    if (items.length > 0) {
-      const chatIds = Array.from(
-        new Set(items.flatMap((i: any) => [i.chat_id, i.ticket_id].filter(Boolean)))
-      );
-
-      if (chatIds.length > 0) {
-        try {
-          const noteRows = await query<any>(
-            `SELECT 
-               w.chat_id,
-               COALESCE(
-                 w.payload->'human_agent_info'->>'name',
-                 w.payload->'data'->'message'->>'sender',
-                 w.payload->'data'->'message'->>'from_email',
-                 'Internal Note'
-               ) AS sender,
-               COALESCE(
-                 w.payload->'data'->'message'->>'content',
-                 w.payload->'data'->>'content',
-                 w.payload->>'content'
-               ) AS content,
-               COALESCE(
-                 (w.payload->'data'->'message'->>'created_at')::timestamptz,
-                 w.received_at
-               ) AS created_at
-             FROM robylon_webhook_payloads w
-             WHERE w.event_type = 'INTERNAL_NOTE_ADDED'
-               AND w.chat_id = ANY($1::text[])
-             ORDER BY created_at ASC`,
-            [chatIds]
-          );
-
-          const notesByChatId: Record<string, any[]> = {};
-          for (const row of noteRows) {
-            const key = String(row.chat_id);
-            if (!notesByChatId[key]) notesByChatId[key] = [];
-            if (row.content && String(row.content).trim()) {
-              notesByChatId[key].push({
-                sender: (row.sender || 'Agent').trim(),
-                content: String(row.content).trim(),
-                created_at: row.created_at,
-              });
-            }
-          }
-
-          for (const item of items) {
-            item.internal_notes =
-              notesByChatId[String(item.chat_id)] ||
-              notesByChatId[String(item.ticket_id)] ||
-              [];
-            const tsObj = typeof item.thread_summary === 'string'
-              ? (() => { try { return JSON.parse(item.thread_summary); } catch { return null; } })()
-              : item.thread_summary;
-            item.ticket_summary = tsObj?.ticket_summary || tsObj?.core_query || null;
-          }
-        } catch (err) {
-          console.error('[email-evaluations] Error attaching internal notes:', err);
-        }
-
-        // Attach Customer Email Journey (chronological inbound + outbound turns, up to latest 3)
-        try {
-          const { stripQuotedEmailChain } = await import('@/lib/email/context-builder');
-          const msgRows = await query<any>(
-            `SELECT w.chat_id, w.event_type, w.received_at, w.payload
-             FROM robylon_webhook_payloads w
-             WHERE w.source = 'email'
-               AND w.event_type IN ('TICKET_CREATED', 'NEW_MESSAGE', 'REPLY_SENT')
-               AND w.chat_id = ANY($1::text[])
-             ORDER BY COALESCE((w.payload->'data'->'message'->>'created_at')::timestamptz, w.received_at) ASC`,
-            [chatIds]
-          );
-
-          const turnsByChat: Record<string, any[]> = {};
-          for (const r of msgRows) {
-            const p = r.payload || {};
-            const msg = p.data?.message || {};
-            const rawContent = String(msg.content || p.data?.content || p.content || '').trim();
-            if (!rawContent) continue;
-            const cleanText = stripQuotedEmailChain(rawContent);
-            const msgId = String(msg.message_id || p.data?.message_id || p.message_id || p.event_id || `${r.chat_id}_${r.received_at}`);
-            const isInbound = r.event_type === 'NEW_MESSAGE' || r.event_type === 'TICKET_CREATED';
-            const handledBy = String(p.handled_by || msg.author_type || '').toUpperCase();
-            const authorRole = isInbound ? 'customer' : handledBy === 'AI' ? 'ai' : 'agent';
-            const authorName = String(
-              msg.sender || msg.sender_name || p.human_agent_info?.name || (isInbound ? (p.requester_info?.name || 'Customer') : 'Agent')
-            ).trim();
-            const sentAt = msg.created_at || p.created_at || r.received_at;
-            const rawAtts = Array.isArray(msg.attachments) ? msg.attachments : [];
-            const atts = rawAtts
-              .filter((a: any) => a && a.filename)
-              .map((a: any) => ({
-                filename: String(a.filename),
-                contentType: String(a.content_type || ''),
-                url: a.url ? String(a.url) : undefined,
-                inline: Boolean(a.inline),
-              }));
-
-            const key = String(r.chat_id);
-            if (!turnsByChat[key]) turnsByChat[key] = [];
-            const list = turnsByChat[key];
-            if (list.some((t) => t.id === msgId)) continue;
-            list.push({
-              id: msgId,
-              replyNumber: list.length + 1,
-              sentAt,
-              authorName,
-              authorRole,
-              direction: isInbound ? 'inbound' : 'outbound',
-              snippet: cleanText.slice(0, 140) + (cleanText.length > 140 ? '…' : ''),
-              content: rawContent,
-              cleanContent: cleanText,
-              attachments: atts,
-            });
-          }
-
-          for (const item of items) {
-            const allTurns = turnsByChat[String(item.chat_id)] || turnsByChat[String(item.ticket_id)] || [];
-            // Filter turns up to the current evaluated reply's timestamp (+2s)
-            const itemTime = new Date(item.sent_at).getTime() + 2000;
-            const upToItem = allTurns.filter((t) => new Date(t.sentAt).getTime() <= itemTime || t.id === item.message_id);
-            const numbered = upToItem.map((t, idx) => ({
-              ...t,
-              replyNumber: idx + 1,
-              isEvaluatedReply: t.id === item.message_id,
-            }));
-            item.total_replies_in_thread = numbered.length;
-            item.latest_three_replies = numbered.slice(-3);
-          }
-        } catch (err) {
-          console.error('[email-evaluations] Error attaching email journey:', err);
-        }
-      }
-    }
+    const itemsPromise = query<any>(itemsQuery, params);
+    const filteredCountPromise = query<{ total: number }>(
+      `SELECT COUNT(*)::int AS total
+       FROM email_reply_evaluations e
+       JOIN email_conversations c ON e.ticket_id = c.id
+       LEFT JOIN iqs_flags fl ON fl.id = e.flag_id
+       WHERE ${whereSQL}`,
+      params
+    );
 
     // The cards (totals, tab counts, per-agent breakdown) follow the same sent_at range as the list.
     const rangeClauses: string[] = [];
@@ -692,11 +567,10 @@ async function _GET(req: NextRequest) {
       ${statsFrom}
       ${statsWhere}
     `;
-    const statsRes = await query(statsQuery, statsParams);
-    const summary = statsRes?.[0] || {};
+    const statsPromise = query(statsQuery, statsParams);
 
     // Calculate total all-time pending review count respecting agent and disposition scoping
-    let totalPendingCount = Number(summary.pending_review_count || 0);
+    let totalPendingPromise: Promise<any[] | null> = Promise.resolve(null);
     if (rangeClauses.length > 0) {
       const scopeClauses: string[] = [pendingSql];
       const scopeParams: any[] = [];
@@ -726,8 +600,7 @@ async function _GET(req: NextRequest) {
         }
       }
       const totalPendingQuery = `SELECT COUNT(*)::int AS total_pending ${statsFrom} WHERE ${scopeClauses.join(' AND ')}`;
-      const totalPendingRes = await query(totalPendingQuery, scopeParams);
-      totalPendingCount = Number(totalPendingRes?.[0]?.total_pending || 0);
+      totalPendingPromise = query(totalPendingQuery, scopeParams);
     }
 
     // 3. Member-Level Breakdown for Team Lead View
@@ -781,15 +654,168 @@ async function _GET(req: NextRequest) {
       GROUP BY e.agent_name
       ORDER BY total_replies DESC
     `;
-    const agentBreakdown = await query(tlBreakdownQuery, tlBreakdownParams);
+    const [items, filteredCountRes, statsRes, totalPendingRes, agentBreakdown] = await Promise.all([
+      itemsPromise,
+      filteredCountPromise,
+      statsPromise,
+      totalPendingPromise,
+      query(tlBreakdownQuery, tlBreakdownParams),
+    ]);
+    const filteredTotal = Number(filteredCountRes?.[0]?.total ?? items.length);
+    const summary = statsRes?.[0] || {};
+    const totalPendingCount = totalPendingRes
+      ? Number(totalPendingRes?.[0]?.total_pending || 0)
+      : Number(summary.pending_review_count || 0);
 
-    // Pre-resolve unique submitter and reviewer names in batch to avoid redundant lookups
+    // Attach internal notes + pre-resolve reviewer names in parallel
+    const chatIds = items.length > 0
+      ? Array.from(new Set(items.flatMap((i: any) => [i.chat_id, i.ticket_id].filter(Boolean))))
+      : [];
     const uniqueReviewers = Array.from(
-      new Set(
-        (items || []).flatMap((i: any) => [i.reviewed_by, i.qa_name].filter(Boolean))
-      )
+      new Set((items || []).flatMap((i: any) => [i.reviewed_by, i.qa_name].filter(Boolean)))
     );
-    await Promise.all(uniqueReviewers.map(r => getSubmitterName(r)));
+
+    const [noteRows, msgRows, contextBuilder] = await Promise.all([
+      chatIds.length > 0
+        ? query<any>(
+            `SELECT 
+               w.chat_id,
+               COALESCE(
+                 w.payload->'human_agent_info'->>'name',
+                 w.payload->'data'->'message'->>'sender',
+                 w.payload->'data'->'message'->>'from_email',
+                 'Internal Note'
+               ) AS sender,
+               COALESCE(
+                 w.payload->'data'->'message'->>'content',
+                 w.payload->'data'->>'content',
+                 w.payload->>'content'
+               ) AS content,
+               COALESCE(
+                 (w.payload->'data'->'message'->>'created_at')::timestamptz,
+                 w.received_at
+               ) AS created_at
+             FROM robylon_webhook_payloads w
+             WHERE w.event_type = 'INTERNAL_NOTE_ADDED'
+               AND w.chat_id = ANY($1::text[])
+             ORDER BY created_at ASC`,
+            [chatIds]
+          ).catch((notesErr: any) => {
+            console.warn('[email-evaluations] Failed to fetch internal notes:', notesErr?.message);
+            return [];
+          })
+        : Promise.resolve([]),
+      chatIds.length > 0
+        ? query<any>(
+            `SELECT w.chat_id, w.event_type, w.received_at, w.payload
+             FROM robylon_webhook_payloads w
+             WHERE w.source = 'email'
+               AND w.event_type IN ('TICKET_CREATED', 'NEW_MESSAGE', 'REPLY_SENT')
+               AND w.chat_id = ANY($1::text[])
+             ORDER BY COALESCE((w.payload->'data'->'message'->>'created_at')::timestamptz, w.received_at) ASC`,
+            [chatIds]
+          ).catch((journeyErr: any) => {
+            console.warn('[email-evaluations] Failed to fetch email journey:', journeyErr?.message);
+            return [];
+          })
+        : Promise.resolve([]),
+      chatIds.length > 0 ? import('@/lib/email/context-builder') : Promise.resolve(null),
+      ...uniqueReviewers.map(r => getSubmitterName(r)),
+    ]);
+
+    if (items.length > 0) {
+      const notesByChatId: Record<string, any[]> = {};
+      for (const row of noteRows) {
+        const key = String(row.chat_id);
+        if (!notesByChatId[key]) notesByChatId[key] = [];
+        if (row.content && String(row.content).trim()) {
+          notesByChatId[key].push({
+            sender: (row.sender || 'Agent').trim(),
+            content: String(row.content).trim(),
+            created_at: row.created_at,
+          });
+        }
+      }
+
+      for (const item of items) {
+        item.internal_notes =
+          notesByChatId[String(item.chat_id)] ||
+          notesByChatId[String(item.ticket_id)] ||
+          [];
+        const tsObj = typeof item.thread_summary === 'string'
+          ? (() => { try { return JSON.parse(item.thread_summary); } catch { return null; } })()
+          : item.thread_summary;
+        item.ticket_summary = tsObj?.ticket_summary || tsObj?.core_query || null;
+        if (tsObj && Array.isArray(tsObj.internal_notes)) {
+          for (const n of tsObj.internal_notes) {
+            const body = String(n?.content || '').trim();
+            if (!body) continue;
+            const ts = String(n?.sent_at || '');
+            const dup = item.internal_notes.some((ex: any) => ex.content === body && (!ts || String(ex.created_at || '').slice(0, 16) === ts.slice(0, 16)));
+            if (!dup) item.internal_notes.push({ sender: (n?.sender || 'Agent').trim(), content: body, created_at: ts || item.sent_at });
+          }
+        }
+      }
+
+      if (msgRows.length > 0 && contextBuilder) {
+        const { stripQuotedEmailChain } = contextBuilder;
+        const turnsByChat: Record<string, any[]> = {};
+        for (const r of msgRows) {
+          const p = r.payload || {};
+          const msg = p.data?.message || {};
+          const rawContent = String(msg.content || p.data?.content || p.content || '').trim();
+          if (!rawContent) continue;
+          const cleanText = stripQuotedEmailChain(rawContent);
+          const msgId = String(msg.message_id || p.data?.message_id || p.message_id || p.event_id || `${r.chat_id}_${r.received_at}`);
+          const isInbound = r.event_type === 'NEW_MESSAGE' || r.event_type === 'TICKET_CREATED';
+          const handledBy = String(p.handled_by || msg.author_type || '').toUpperCase();
+          const authorRole = isInbound ? 'customer' : handledBy === 'AI' ? 'ai' : 'agent';
+          const authorName = String(
+            msg.sender || msg.sender_name || p.human_agent_info?.name || (isInbound ? (p.requester_info?.name || 'Customer') : 'Agent')
+          ).trim();
+          const sentAt = msg.created_at || p.created_at || r.received_at;
+          const rawAtts = Array.isArray(msg.attachments) ? msg.attachments : [];
+          const atts = rawAtts
+            .filter((a: any) => a && a.filename)
+            .map((a: any) => ({
+              filename: String(a.filename),
+              contentType: String(a.content_type || ''),
+              url: a.url ? String(a.url) : undefined,
+              inline: Boolean(a.inline),
+            }));
+
+          const key = String(r.chat_id);
+          if (!turnsByChat[key]) turnsByChat[key] = [];
+          const list = turnsByChat[key];
+          if (list.some((t) => t.id === msgId)) continue;
+          list.push({
+            id: msgId,
+            replyNumber: list.length + 1,
+            sentAt,
+            authorName,
+            authorRole,
+            direction: isInbound ? 'inbound' : 'outbound',
+            snippet: cleanText.slice(0, 140) + (cleanText.length > 140 ? '…' : ''),
+            content: rawContent,
+            cleanContent: cleanText,
+            attachments: atts,
+          });
+        }
+
+        for (const item of items) {
+          const allTurns = turnsByChat[String(item.chat_id)] || turnsByChat[String(item.ticket_id)] || [];
+          const itemTime = new Date(item.sent_at).getTime() + 2000;
+          const upToItem = allTurns.filter((t) => new Date(t.sentAt).getTime() <= itemTime || t.id === item.message_id);
+          const numbered = upToItem.map((t, idx) => ({
+            ...t,
+            replyNumber: idx + 1,
+            isEvaluatedReply: t.id === item.message_id,
+          }));
+          item.total_replies_in_thread = numbered.length;
+          item.latest_three_replies = numbered.slice(-3);
+        }
+      }
+    }
 
     const mappedItems = (items || []).map((item: any) => {
       let reviewer = item.reviewed_by;
@@ -810,6 +836,7 @@ async function _GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       items: mappedItems,
+      total: filteredTotal,
       summary: {
         totalCount: Number(summary.total_count || 0),
         pendingCount: Number(summary.pending_review_count || 0),
@@ -829,7 +856,7 @@ async function _GET(req: NextRequest) {
       },
       agentBreakdown: agentBreakdown || [],
       availableAgents: scopedAgentNames || (agentBreakdown || []).map((a: any) => a.agent_name),
-      disputesOwner: (await disputesOwnedByTL()) ? 'tl' : 'qa',
+      disputesOwner: tlOwns ? 'tl' : 'qa',
       assignedDispositions: scopedDispositions || allDispositions,
     });
   } catch (err: any) {
