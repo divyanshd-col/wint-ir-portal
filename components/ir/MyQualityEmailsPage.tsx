@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo, Fragment } from 'reac
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
 import { PeriodRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
-import { usePaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
 import ScoreRing from '@/components/quality/ScoreRing';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
@@ -159,6 +159,8 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   const [iqsMax, setIqsMax] = useState('');
   const [disputeStatusFilter, setDisputeStatusFilter] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
+  const [serverTotal, setServerTotal] = useState(0);
+  const serverPaging = useServerPaging(`${activeTab}|${search}|${disputeStatusFilter}|${reviewedOutcomeFilter}|${complianceFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
 
   // Dispute state
   const [disputingId, setDisputingId] = useState<string | null>(null);
@@ -174,23 +176,36 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
       const params = new URLSearchParams();
       if (agentName) params.set('agentName', agentName);
       params.set('status', 'Completed');
+      if (search.trim()) params.set('search', search.trim());
+      if (activeTab === 'disputes') {
+        params.set('disputeStatus', 'pending');
+      } else if (activeTab === 'reviewed') {
+        params.set('disputeStatus', 'reviewed');
+      } else {
+        if (complianceFilter === 'breach') params.set('complianceFailed', 'true');
+        else if (complianceFilter === 'compliant') params.set('complianceFailed', 'false');
+        if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) params.set('minScore', iqsMin);
+        if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) params.set('maxScore', iqsMax);
+      }
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
       params.set('from', from);
       params.set('to', to);
-      params.set('limit', '500');
+      params.set('limit', String(serverPaging.pageSize));
+      params.set('offset', String((serverPaging.page - 1) * serverPaging.pageSize));
 
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
       if (data.ok) {
         setItems(data.items || []);
         setSummary(data.summary || null);
+        setServerTotal(Number(data.total ?? data.items?.length ?? 0));
       }
     } catch (err) {
       console.error('Failed to load my email evaluations:', err);
     } finally {
       setLoading(false);
     }
-  }, [agentName, period]);
+  }, [agentName, activeTab, search, complianceFilter, iqsMin, iqsMax, period, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchMyEvaluations();
@@ -370,7 +385,12 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
 
   const [sort, toggleSort] = useSort();
   const sortedItems = sortRows(currentTabItems, sort, { date: r => r.sent_at, agent: r => r.agent_name, intent: r => r.intent_l1, iqs: r => r.effective_score ?? r.quality_score });
-  const paging = usePaging(sortedItems, `${activeTab}|${search}|${disputeStatusFilter}|${reviewedOutcomeFilter}|${complianceFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
+  const paging = {
+    ...serverPaging,
+    pageItems: sortedItems,
+    pages: serverPaging.pageCount(serverTotal),
+    total: serverTotal,
+  };
   const hasFilters = activeTab === 'disputes'
     ? Boolean(search || disputeStatusFilter)
     : activeTab === 'reviewed'

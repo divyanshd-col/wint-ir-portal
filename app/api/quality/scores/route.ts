@@ -131,17 +131,19 @@ export async function GET(req: NextRequest) {
   let strictDispositions: string[] | null = null;
 
   if (role === 'agent' || role === 'tl' || role === 'quality' || role === 'admin') {
-    const { readConfig } = await import('@/lib/config');
-    const config = await readConfig();
     const email = session.user?.email || '';
+    const [{ readConfig }, { getUserByEmail }] = await Promise.all([
+      import('@/lib/config'),
+      import('@/lib/users'),
+    ]);
+    const [config, dbUser] = await Promise.all([
+      readConfig(),
+      email ? getUserByEmail(email).catch(() => null) : Promise.resolve(null),
+    ]);
     const configUser = config.users.find(u => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
     selfAgentName = configUser?.agentName || '';
-    if (!selfAgentName && email) {
-      const { getUserByEmail } = await import('@/lib/users');
-      const dbUser = await getUserByEmail(email).catch(() => null);
-      if (dbUser?.name) {
-        selfAgentName = dbUser.name;
-      }
+    if (!selfAgentName && dbUser?.name) {
+      selfAgentName = dbUser.name;
     }
     
     const qaMapEntry = (config.qaDispositionMap ?? []).find(e => e.email.toLowerCase() === email.toLowerCase());

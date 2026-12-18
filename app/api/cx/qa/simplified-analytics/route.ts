@@ -24,22 +24,6 @@ async function ensureAuditColumns() {
       ALTER TABLE email_reply_evaluations ADD COLUMN IF NOT EXISTS ai_hallucinated BOOLEAN;
       ALTER TABLE email_reply_evaluations ADD COLUMN IF NOT EXISTS ai_hallucination_reason TEXT;
       ALTER TABLE email_reply_evaluations ADD COLUMN IF NOT EXISTS ai_audited_at TIMESTAMPTZ;
-
-      ALTER TABLE call_evaluations ALTER COLUMN ai_hallucinated DROP DEFAULT;
-      ALTER TABLE conversations ALTER COLUMN ai_hallucinated DROP DEFAULT;
-      ALTER TABLE email_reply_evaluations ALTER COLUMN ai_hallucinated DROP DEFAULT;
-
-      UPDATE call_evaluations
-      SET ai_hallucinated = NULL
-      WHERE ai_hallucinated = false
-        AND (ai_hallucination_reason IS NULL OR ai_hallucination_reason = '')
-        AND call_id NOT IN (SELECT call_id FROM call_review_comparisons WHERE action IN ('submit', 'override'));
-
-      UPDATE conversations
-      SET ai_hallucinated = NULL
-      WHERE ai_hallucinated = false
-        AND (ai_hallucination_reason IS NULL OR ai_hallucination_reason = '')
-        AND id NOT IN (SELECT chat_id FROM chat_review_comparisons WHERE action IN ('submit', 'override'));
     `);
     columnsEnsured = true;
   } catch (err) {

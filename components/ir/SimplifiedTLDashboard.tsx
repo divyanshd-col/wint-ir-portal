@@ -9,6 +9,7 @@ import TLEmailQualityPage from '@/components/tl/TLEmailQualityPage';
 import MemberAnalyticsDashboard from '@/components/tl/MemberAnalyticsDashboard';
 import TLTeamAnalyticsDashboard from '@/components/tl/TLTeamAnalyticsDashboard';
 import AgentReportsClient from '@/components/ir/AgentReportsClient';
+import KeepAliveTab from '@/components/KeepAliveTab';
 
 // ── Icons (Clean Monochrome) ──────────────────────────────────────────────────
 
@@ -214,78 +215,78 @@ export default function SimplifiedTLDashboard({
               SECTION 1: TEAM PERFORMANCE & SCORECARD
               Toggles: Member Analytics, Scorecard, Team Analytics
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'performance' && (
+          <KeepAliveTab active={section === 'performance'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
               <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard']] }]} />
 
               {/* Render Selected View */}
               <div className="p-6">
-                {perfSubTab === 'member_analytics' && (
+                <KeepAliveTab active={perfSubTab === 'member_analytics'}>
                   <MemberAnalyticsDashboard tlName={tlName} initialAgent={selectedMemberAgent} />
-                )}
-                {perfSubTab === 'scorecard' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={perfSubTab === 'scorecard'}>
                   <AgentReportsClient agentName={tlName} role="tl" />
-                )}
-                {perfSubTab === 'team_analytics' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={perfSubTab === 'team_analytics'}>
                   <TLTeamAnalyticsDashboard
                     onSelectAgent={(agentName) => {
                       setSelectedMemberAgent(agentName);
                       setPerfSubTab('member_analytics');
                     }}
                   />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
 
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 2: QUALITY
               Toggles: Calls, Chats, Emails
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'quality' && (
+          <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
               <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Quality Evaluation Panel */}
               <div className="p-6">
-                {qualityChannel === 'calls' && (
+                <KeepAliveTab active={qualityChannel === 'calls'}>
                   <TLQualityCallsPage mode="evaluated-only" hideHeader initialTab="evaluated" />
-                )}
-                {qualityChannel === 'chats' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={qualityChannel === 'chats'}>
                   <QualityChatsPage mode="evaluated-only" hideHeader initialTab="evaluated" />
-                )}
-                {qualityChannel === 'emails' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={qualityChannel === 'emails'}>
                   <TLEmailQualityPage mode="evaluated-only" hideHeader initialTab="evaluated" />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
 
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 3: DISPUTES
               Filters: Chats, Calls, Emails
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'disputes' && (
+          <KeepAliveTab active={section === 'disputes'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
               <ViewHeader groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Disputes */}
               <div className="p-6">
-                {disputeChannel === 'chats' && (
+                <KeepAliveTab active={disputeChannel === 'chats'}>
                   <QualityChatsPage mode="disputes-only" hideHeader initialTab="disputes" />
-                )}
-                {disputeChannel === 'calls' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={disputeChannel === 'calls'}>
                   <TLQualityCallsPage mode="disputes-only" hideHeader initialTab="disputes" />
-                )}
-                {disputeChannel === 'emails' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={disputeChannel === 'emails'}>
                   <TLEmailQualityPage mode="disputes-only" hideHeader initialTab="raised" />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
         </main>
       </div>
     </div>

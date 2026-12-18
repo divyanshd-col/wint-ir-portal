@@ -1521,62 +1521,63 @@ export async function getAllScoredCalls(opts: {
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
-  const countRows = await query<{ count: string }>(`
-    SELECT COUNT(*) AS count
-    FROM call_recordings r
-    LEFT JOIN call_evaluations ce ON ce.call_id = r.id
-    LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
-    LEFT JOIN conversations conv ON conv.id = r.chat_id
-    LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
-    LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
-    LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
-    ${where}
-  `, params);
-  const total = parseInt(countRows[0]?.count ?? '0', 10);
-
   const page     = opts.page ?? 0;
   const pageSize = opts.pageSize ?? 50;
   const offsetVal = page * pageSize;
-  params.push(pageSize, offsetVal);
+  const rowParams = [...params, pageSize, offsetVal];
 
-  const rows = await query(`
-    SELECT
-      r.id                                    AS "callId",
-      COALESCE(ce.chat_id, r.chat_id)         AS "chatId",
-      r.called_at                             AS "calledAt",
-      r.called_at::date                       AS "date",
-      r.duration_seconds                      AS "durationSeconds",
-      r.language,
-      r.interruption_count                    AS "interruptionCount",
-      r.dead_air_count                        AS "deadAirCount",
-      r.call_disposition                     AS "disposition",
-      r.call_sub_disposition                 AS "subDisposition",
-      NULLIF(COALESCE(a.name, ''), 'Robylon Automation') AS "agentName",
-      CASE 
-        WHEN (r.call_disposition ILIKE '%junk%' OR r.call_sub_disposition ILIKE '%junk%' OR conv.tags::text ILIKE '%junk%') THEN NULL
-        ELSE COALESCE(ce.iqs_percent, s.call_iqs_score) 
-      END                                     AS "iqs",
-      COALESCE(ce.iqs_scores, s.call_parameters) AS "parameters",
-      ce.verdict                              AS "verdict",
-      ce.gates                                AS "gates",
-      s.call_model_version                    AS "modelVersion",
-      COALESCE(ce.scored_at, s.call_scored_at) AS "scoredAt",
-      COALESCE(ce.reviewed_by, s.reviewed_by) AS "reviewedBy",
-      COALESCE(ce.reviewed_at, s.reviewed_at) AS "reviewedAt",
-      COALESCE(ce.review_note, s.review_note) AS "reviewNote",
-      COALESCE(ct_cr.phone, ct_c.phone)       AS "mobileNumber",
-      (SELECT f.status FROM iqs_flags f WHERE (f.call_id = r.id OR f.chat_id = r.chat_id) AND f.status NOT IN ('cancelled') ORDER BY f.flagged_at DESC LIMIT 1) AS "disputeStatus"
-    FROM call_recordings r
-    LEFT JOIN call_evaluations ce ON ce.call_id = r.id
-    LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
-    LEFT JOIN conversations conv ON conv.id = r.chat_id
-    LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
-    LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
-    LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
-    ${where}
-    ORDER BY r.called_at DESC NULLS LAST, COALESCE(ce.scored_at, s.call_scored_at) DESC NULLS LAST
-    LIMIT $${params.length - 1} OFFSET $${params.length}
-  `, params);
+  const [countRows, rows] = await Promise.all([
+    query<{ count: string }>(`
+      SELECT COUNT(*) AS count
+      FROM call_recordings r
+      LEFT JOIN call_evaluations ce ON ce.call_id = r.id
+      LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
+      LEFT JOIN conversations conv ON conv.id = r.chat_id
+      LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
+      LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
+      LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
+      ${where}
+    `, params),
+    query(`
+      SELECT
+        r.id                                    AS "callId",
+        COALESCE(ce.chat_id, r.chat_id)         AS "chatId",
+        r.called_at                             AS "calledAt",
+        r.called_at::date                       AS "date",
+        r.duration_seconds                      AS "durationSeconds",
+        r.language,
+        r.interruption_count                    AS "interruptionCount",
+        r.dead_air_count                        AS "deadAirCount",
+        r.call_disposition                     AS "disposition",
+        r.call_sub_disposition                 AS "subDisposition",
+        NULLIF(COALESCE(a.name, ''), 'Robylon Automation') AS "agentName",
+        CASE 
+          WHEN (r.call_disposition ILIKE '%junk%' OR r.call_sub_disposition ILIKE '%junk%' OR conv.tags::text ILIKE '%junk%') THEN NULL
+          ELSE COALESCE(ce.iqs_percent, s.call_iqs_score) 
+        END                                     AS "iqs",
+        COALESCE(ce.iqs_scores, s.call_parameters) AS "parameters",
+        ce.verdict                              AS "verdict",
+        ce.gates                                AS "gates",
+        s.call_model_version                    AS "modelVersion",
+        COALESCE(ce.scored_at, s.call_scored_at) AS "scoredAt",
+        COALESCE(ce.reviewed_by, s.reviewed_by) AS "reviewedBy",
+        COALESCE(ce.reviewed_at, s.reviewed_at) AS "reviewedAt",
+        COALESCE(ce.review_note, s.review_note) AS "reviewNote",
+        COALESCE(ct_cr.phone, ct_c.phone)       AS "mobileNumber",
+        (SELECT f.status FROM iqs_flags f WHERE (f.call_id = r.id OR f.chat_id = r.chat_id) AND f.status NOT IN ('cancelled') ORDER BY f.flagged_at DESC LIMIT 1) AS "disputeStatus"
+      FROM call_recordings r
+      LEFT JOIN call_evaluations ce ON ce.call_id = r.id
+      LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
+      LEFT JOIN conversations conv ON conv.id = r.chat_id
+      LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
+      LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
+      LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
+      ${where}
+      ORDER BY r.called_at DESC NULLS LAST, COALESCE(ce.scored_at, s.call_scored_at) DESC NULLS LAST
+      LIMIT $${rowParams.length - 1} OFFSET $${rowParams.length}
+    `, rowParams),
+  ]);
+  const total = parseInt(countRows[0]?.count ?? '0', 10);
 
   return { rows, total };
 }
