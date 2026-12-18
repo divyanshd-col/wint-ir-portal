@@ -18,6 +18,19 @@ export function usePaging<T>(items: T[], resetKey: string) {
   return { pageItems: pageSlice(items, current, pageSize), page: current, pages, pageSize, setPageSize, setPage, total: items.length };
 }
 
+/** Server-side paging state for tables that pass limit/offset to the API. */
+export function useServerPaging(resetKey: string, initialPageSize = 20) {
+  const [pageSize, setPageSize] = useState(initialPageSize);
+  const [page, setPage] = useState(1);
+  const key = `${resetKey}|${pageSize}`;
+  const [seenKey, setSeenKey] = useState(key);
+  if (seenKey !== key) {
+    setSeenKey(key);
+    setPage(1);
+  }
+  return { page, pageSize, setPage, setPageSize, pageCount: (total: number) => pageCount(total, pageSize) };
+}
+
 /** Right end of a table's filter bar, same as the chat tables: "Showing X of N" + rows-per-page button. */
 export function ShowingCount({ shown, total, loading, pageSize, onPageSize }: {
   shown: number; total: number; loading?: boolean; pageSize: number; onPageSize: (n: number) => void;

@@ -8,6 +8,7 @@ import MyQualityCallsPage from '@/components/ir/MyQualityCallsPage';
 import MyQualityEmailsPage from '@/components/ir/MyQualityEmailsPage';
 import AgentReportsClient from '@/components/ir/AgentReportsClient';
 import AgentAnalyticsDashboard from '@/components/quality/AgentAnalyticsDashboard';
+import KeepAliveTab from '@/components/KeepAliveTab';
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
 
@@ -166,68 +167,68 @@ export default function SimplifiedAgentDashboard({
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 1: QUALITY (Chats, Calls, Emails)
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'quality' && (
+          <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
               <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Quality Evaluation &bull; {agentName}</>} />
 
               {/* Render Selected Channel Evaluation Panel */}
               <div className="p-6">
-                {qualityChannel === 'chats' && (
+                <KeepAliveTab active={qualityChannel === 'chats'}>
                   <MyQualityChatsPage agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
-                )}
-                {qualityChannel === 'calls' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={qualityChannel === 'calls'}>
                   <MyQualityCallsPage agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
-                )}
-                {qualityChannel === 'emails' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={qualityChannel === 'emails'}>
                   <MyQualityEmailsPage agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
 
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 2: MY PERFORMANCE (Scorecard, Analytics)
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'performance' && (
+          <KeepAliveTab active={section === 'performance'}>
             <div className="flex flex-col min-h-full">
               {/* Sub-toggle Header */}
               <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['scorecard', 'Scorecard'], ['analytics', 'Analytics']] }]} right={<>Performance &bull; {agentName}</>} />
 
               {/* Render Scorecard or Analytics */}
               <div className="p-6">
-                {perfSubTab === 'scorecard' && (
+                <KeepAliveTab active={perfSubTab === 'scorecard'}>
                   <AgentReportsClient agentName={agentName} role="agent" />
-                )}
-                {perfSubTab === 'analytics' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={perfSubTab === 'analytics'}>
                   <AgentAnalyticsDashboard userEmail={agentEmail} selfAgentName={agentName} />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
 
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 3: DISPUTES (Chats, Calls, Emails)
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'disputes' && (
+          <KeepAliveTab active={section === 'disputes'}>
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
               <ViewHeader groups={[{ label: 'Disputes Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Dispute Status &amp; Tracking &bull; {agentName}</>} />
 
               {/* Render Channel's Disputes View */}
               <div className="p-6">
-                {disputeChannel === 'chats' && (
+                <KeepAliveTab active={disputeChannel === 'chats'}>
                   <MyQualityChatsPage agentName={agentName} initialTab="disputes" mode="disputes-only" />
-                )}
-                {disputeChannel === 'calls' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={disputeChannel === 'calls'}>
                   <MyQualityCallsPage agentName={agentName} initialTab="disputes" mode="disputes-only" />
-                )}
-                {disputeChannel === 'emails' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={disputeChannel === 'emails'}>
                   <MyQualityEmailsPage agentName={agentName} initialTab="disputes" mode="disputes-only" />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
 
 
         </main>

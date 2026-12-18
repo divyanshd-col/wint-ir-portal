@@ -8,6 +8,7 @@ import CallEvaluationPage from '@/components/quality/CallEvaluationPage';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
 import DateRangePicker from '@/components/quality/DateRangePicker';
 import AiAccuracyTable from '@/components/quality/AiAccuracyTable';
+import KeepAliveTab from '@/components/KeepAliveTab';
 
 // ── Icons (Clean Monochrome) ──────────────────────────────────────────────────
 
@@ -711,25 +712,25 @@ export default function SimplifiedQADashboard({
               Each toggle displays the respective evaluation panel as currently
               available in the portal.
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'quality' && (
+          <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Channel Toggle Header */}
               <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
 
               {/* Render Respective Evaluation Panel */}
               <div className="p-6">
-                {qualityChannel === 'calls' && (
+                <KeepAliveTab active={qualityChannel === 'calls'}>
                   <CallEvaluationPage hideDisputes={true} />
-                )}
-                {qualityChannel === 'chats' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={qualityChannel === 'chats'}>
                   <ChatEvaluationPage role="quality" hideDisputes={true} />
-                )}
-                {qualityChannel === 'emails' && (
+                </KeepAliveTab>
+                <KeepAliveTab active={qualityChannel === 'emails'}>
                   <EmailEvaluationPage embedded={false} hideDisputes={true} />
-                )}
+                </KeepAliveTab>
               </div>
             </div>
-          )}
+          </KeepAliveTab>
 
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 3: AI ACCURACY

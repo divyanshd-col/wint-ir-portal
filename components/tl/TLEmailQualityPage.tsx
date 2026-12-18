@@ -7,7 +7,7 @@ import { PeriodRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import ScoreRing from '@/components/quality/ScoreRing';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
-import { usePaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { usePaging, useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
 import EmailMessageView, {
@@ -118,7 +118,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
     setLoading(true);
     try {
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
-      const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '500' });
+      const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '50' });
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
       if (data.ok) {
@@ -550,6 +550,13 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         : defaultTab
   );
   const [counts, setCounts] = useState<{ evaluated: number; raised: number; reviewed: number } | null>(null);
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
+  const [disputeFilter, setDisputeFilter] = useState('');
+  const [iqsMin, setIqsMin] = useState('');
+  const [iqsMax, setIqsMax] = useState('');
+  const [serverTotal, setServerTotal] = useState(0);
+  const serverPaging = useServerPaging(`${selectedAgent}|${ticketSearch}|${complianceFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
@@ -649,10 +656,17 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     try {
       const params = new URLSearchParams();
       if (selectedAgent) params.set('agentName', selectedAgent);
+      if (ticketSearch.trim()) params.set('search', ticketSearch.trim());
+      if (complianceFilter === 'breach') params.set('complianceFailed', 'true');
+      else if (complianceFilter === 'compliant') params.set('complianceFailed', 'false');
+      if (disputeFilter) params.set('disputeStatus', disputeFilter);
+      if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) params.set('minScore', iqsMin);
+      if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) params.set('maxScore', iqsMax);
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
       params.set('from', from);
       params.set('to', to);
-      params.set('limit', '500');
+      params.set('limit', String(serverPaging.pageSize));
+      params.set('offset', String((serverPaging.page - 1) * serverPaging.pageSize));
 
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
@@ -665,13 +679,14 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         }
         if (data.summary) setCounts({ evaluated: data.summary.completedCount, raised: data.summary.tlPendingDisputesCount, reviewed: data.summary.tlHistoryDisputesCount });
         setReplies(data.items || []);
+        setServerTotal(Number(data.total ?? data.items?.length ?? 0));
       }
     } catch (err) {
       console.error('Failed to load TL data:', err);
     } finally {
       setLoading(false);
     }
-  }, [selectedAgent, period]);
+  }, [selectedAgent, ticketSearch, complianceFilter, disputeFilter, iqsMin, iqsMax, period, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchData();
@@ -684,11 +699,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     : 0;
 
   const [sortR, toggleSortR] = useSort();
-  const [ticketSearch, setTicketSearch] = useState('');
-  const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
-  const [disputeFilter, setDisputeFilter] = useState('');
-  const [iqsMin, setIqsMin] = useState('');
-  const [iqsMax, setIqsMax] = useState('');
   const filteredReplies = replies.filter(r => {
     if (ticketSearch.trim()) {
       const q = ticketSearch.trim().toLowerCase();
@@ -724,7 +734,12 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     iqs: r => r.effective_score ?? r.quality_score,
     dispute: r => r.dispute_status ?? '',
   });
-  const paging = usePaging(sortedReplies, `${selectedAgent}|${ticketSearch}|${complianceFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
+  const paging = {
+    ...serverPaging,
+    pageItems: sortedReplies,
+    pages: serverPaging.pageCount(serverTotal),
+    total: serverTotal,
+  };
 
   return (
     <div>
