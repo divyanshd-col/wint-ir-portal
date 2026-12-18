@@ -10,7 +10,8 @@ import { useMe } from './useMe';
 
 interface Entry { id: number; at: string; type: string; description: string; leaveId: string | null; amount: number; balance: number }
 interface Stmt { name: string; balance: number; held: number; heldRequests: { leave_id: string; start_date: string; end_date: string; status: string; charge: number }[]; entries: Entry[] }
-const ENTRY_TYPES = ['Opening balance', 'Monthly credit', 'Part-month credit', 'Holiday credit', 'Extra day worked', 'Leave approved', 'Leave given back', 'LOP', 'LOP converted to leave', 'Pattern change recalculation', 'Holiday deleted, credit reversed', 'Adjustment', 'Cash-out', 'Paid in FnF', 'Reversal'];
+// exactly the entry types the ledger writes, so every option in the filter can match a row
+const ENTRY_TYPES = ['Opening balance', 'Monthly credit', 'Holiday credit', 'Extra day worked', 'Leave approved', 'Leave days given back', 'LOP converted to leave', 'Pattern change recalculation', 'Holiday deleted, credit reversed', 'Adjustment', 'Cash-out', 'Paid in FnF'];
 const EMPTY = { from: '', to: '', pm: '', type: '' };
 /** The IST calendar day of an entry ('2026-11-19T15:06' is already IST wall clock). */
 const dayOf = (e: Entry) => e.at.slice(0, 10);
