@@ -136,73 +136,71 @@ export async function GET(req: NextRequest) {
       dateFrom = d.toISOString().slice(0, 10);
     }
 
-    // ── Stat cards (period-scoped) ──────────────────────────────────────────────
-    const chatStatRows = await query<{
-      total: string; with_iqs: string;
-      csat_good: string; csat_total: string;
-      solvable_csat_pct?: number | null;
-      unsolvable_csat_pct?: number | null;
-      parameters: any;
-    }>(`
-    SELECT
-      COUNT(c.id)::text                                                AS total,
-      COUNT(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::text AS with_iqs,
-      COUNT(CASE WHEN c.csat_score = 5 OR c.csat_label = 'good' THEN 1 END)::text              AS csat_good,
-      COUNT(CASE WHEN c.csat_score IN (1,3,5) OR c.csat_label IS NOT NULL THEN 1 END)::text   AS csat_total,
-      ROUND(COUNT(CASE WHEN c.csat_bifurcation = 'solvable' AND (c.csat_label = 'good' OR c.csat_score = 5) THEN 1 END)::numeric
-            / NULLIF(COUNT(CASE WHEN c.csat_bifurcation = 'solvable' AND (c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5)) THEN 1 END),0)*100,1)::float AS solvable_csat_pct,
-      ROUND(COUNT(CASE WHEN c.csat_bifurcation = 'unsolvable' AND (c.bifurcated_csat_label = 'good' OR (c.bifurcated_csat_label IS NULL AND (c.csat_label = 'good' OR c.csat_score = 5))) THEN 1 END)::numeric
-            / NULLIF(COUNT(CASE WHEN c.csat_bifurcation = 'unsolvable' AND (c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5)) THEN 1 END),0)*100,1)::float AS unsolvable_csat_pct,
-      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
-    FROM conversations c
-    JOIN agents a ON a.id = c.agent_id
-    LEFT JOIN iqs_scores s ON s.chat_id = c.id
-    WHERE a.name = $1
-      AND c.closed_at::date >= $2
-      AND c.closed_at::date <= $3
-  `, [agentName, dateFrom, dateTo]);
-
-    // Call stats
-    const callStatRows = await query<{
-      call_vol: string; avg_call_iqs: string; csat_good: string; csat_total: string;
-    }>(`
-    SELECT
-      COUNT(cr.id)::text                                                AS call_vol,
-      AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
-        WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
-          AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
-          AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-      )::text                                                           AS avg_call_iqs,
-      COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
-      COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-    WHERE a.name = $1
-      AND cr.called_at::date >= $2
-      AND cr.called_at::date <= $3
-  `, [agentName, dateFrom, dateTo]);
-
-    // Email stats
-    const emailStatRows = await query<{
-      email_vol: string; avg_email_iqs: string; csat_good: string; csat_total: string;
-    }>(`
-    SELECT
-      COUNT(e.id)::text                                                 AS email_vol,
-      AVG(COALESCE(e.qa_override_score, e.quality_score)) FILTER (WHERE c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')::text AS avg_email_iqs,
-      COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::text               AS csat_good,
-      COUNT(CASE WHEN e.csat_score IN (1,3,5) THEN 1 END)::text        AS csat_total
-    FROM email_reply_evaluations e
-    LEFT JOIN email_conversations c ON c.id = e.ticket_id
-    WHERE TRIM(e.agent_name) ILIKE $1
-      AND e.sent_at::date >= $2
-      AND e.sent_at::date <= $3
-  `, [agentName, dateFrom, dateTo]).catch(err => {
-      console.warn('[my-analytics] emailStatRows error:', err);
-      return [];
-    });
+    // ── Stat cards (period-scoped, parallelized across Chats, Calls, Emails) ──
+    const [chatStatRows, callStatRows, emailStatRows] = await Promise.all([
+      query<{
+        total: string; with_iqs: string;
+        csat_good: string; csat_total: string;
+        solvable_csat_pct?: number | null;
+        unsolvable_csat_pct?: number | null;
+        parameters: any;
+      }>(`
+      SELECT
+        COUNT(c.id)::text                                                AS total,
+        COUNT(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::text AS with_iqs,
+        COUNT(CASE WHEN c.csat_score = 5 OR c.csat_label = 'good' THEN 1 END)::text              AS csat_good,
+        COUNT(CASE WHEN c.csat_score IN (1,3,5) OR c.csat_label IS NOT NULL THEN 1 END)::text   AS csat_total,
+        ROUND(COUNT(CASE WHEN c.csat_bifurcation = 'solvable' AND (c.csat_label = 'good' OR c.csat_score = 5) THEN 1 END)::numeric
+              / NULLIF(COUNT(CASE WHEN c.csat_bifurcation = 'solvable' AND (c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5)) THEN 1 END),0)*100,1)::float AS solvable_csat_pct,
+        ROUND(COUNT(CASE WHEN c.csat_bifurcation = 'unsolvable' AND (c.bifurcated_csat_label = 'good' OR (c.bifurcated_csat_label IS NULL AND (c.csat_label = 'good' OR c.csat_score = 5))) THEN 1 END)::numeric
+              / NULLIF(COUNT(CASE WHEN c.csat_bifurcation = 'unsolvable' AND (c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5)) THEN 1 END),0)*100,1)::float AS unsolvable_csat_pct,
+        jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
+      FROM conversations c
+      JOIN agents a ON a.id = c.agent_id
+      LEFT JOIN iqs_scores s ON s.chat_id = c.id
+      WHERE a.name = $1
+        AND c.closed_at::date >= $2
+        AND c.closed_at::date <= $3
+    `, [agentName, dateFrom, dateTo]),
+      query<{
+        call_vol: string; avg_call_iqs: string; csat_good: string; csat_total: string;
+      }>(`
+      SELECT
+        COUNT(cr.id)::text                                                AS call_vol,
+        AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
+          WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
+            AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
+            AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+        )::text                                                           AS avg_call_iqs,
+        COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
+        COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+      WHERE a.name = $1
+        AND cr.called_at::date >= $2
+        AND cr.called_at::date <= $3
+    `, [agentName, dateFrom, dateTo]),
+      query<{
+        email_vol: string; avg_email_iqs: string; csat_good: string; csat_total: string;
+      }>(`
+      SELECT
+        COUNT(e.id)::text                                                 AS email_vol,
+        AVG(COALESCE(e.qa_override_score, e.quality_score)) FILTER (WHERE c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')::text AS avg_email_iqs,
+        COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::text               AS csat_good,
+        COUNT(CASE WHEN e.csat_score IN (1,3,5) THEN 1 END)::text        AS csat_total
+      FROM email_reply_evaluations e
+      LEFT JOIN email_conversations c ON c.id = e.ticket_id
+      WHERE TRIM(e.agent_name) ILIKE $1
+        AND e.sent_at::date >= $2
+        AND e.sent_at::date <= $3
+    `, [agentName, dateFrom, dateTo]).catch(err => {
+        console.warn('[my-analytics] emailStatRows error:', err);
+        return [];
+      }),
+    ]);
 
     const cs = chatStatRows[0];
     const ks = callStatRows[0];
@@ -237,73 +235,73 @@ export async function GET(req: NextRequest) {
       },
     };
 
-    // ── Category tree (period-scoped, chats + calls + emails IQS & CSAT) ─────────
-    const catRows = await query<{
-      disposition: string; sub_disposition: string;
-      avg_res: string; count: string; csat_good: string; csat_total: string; parameters: any;
-    }>(`
-    SELECT
-      COALESCE(c.tags->>'disposition', 'Other')          AS disposition,
-      COALESCE(c.tags->>'sub_disposition', '')            AS sub_disposition,
-      AVG(c.resolution_seconds)::text                     AS avg_res,
-      COUNT(c.id)::text                                   AS count,
-      COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
-      COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total,
-      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL) AS parameters
-    FROM conversations c
-    JOIN agents a ON a.id = c.agent_id
-    LEFT JOIN iqs_scores s ON s.chat_id = c.id
-    WHERE a.name = $1
-      AND c.closed_at::date >= $2
-      AND c.closed_at::date <= $3
-      AND s.iqs_score IS NOT NULL
-    GROUP BY 1, 2
-    ORDER BY SUM(1) DESC
-  `, [agentName, dateFrom, dateTo]);
-
-    const callCatRows = await query<{
-      disposition: string; sub_disposition: string;
-      avg_iqs: string; count: string; csat_good: string; csat_total: string;
-    }>(`
+    // ── Category tree (period-scoped, chats + calls + emails in parallel) ─────
+    const [catRows, callCatRows, emailCatRows] = await Promise.all([
+      query<{
+        disposition: string; sub_disposition: string;
+        avg_res: string; count: string; csat_good: string; csat_total: string; parameters: any;
+      }>(`
       SELECT
-        COALESCE(cr.call_disposition, c.tags->>'disposition', 'Other') AS disposition,
-        COALESCE(cr.call_sub_disposition, c.tags->>'sub_disposition', '') AS sub_disposition,
-        AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
-          WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
-            AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
-            AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-        )::text AS avg_iqs,
-        COUNT(cr.id)::text AS count,
+        COALESCE(c.tags->>'disposition', 'Other')          AS disposition,
+        COALESCE(c.tags->>'sub_disposition', '')            AS sub_disposition,
+        AVG(c.resolution_seconds)::text                     AS avg_res,
+        COUNT(c.id)::text                                   AS count,
         COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
-        COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
-      FROM call_recordings cr
-      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-      LEFT JOIN conversations c ON c.id = cr.chat_id
-      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+        COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total,
+        jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL) AS parameters
+      FROM conversations c
+      JOIN agents a ON a.id = c.agent_id
+      LEFT JOIN iqs_scores s ON s.chat_id = c.id
       WHERE a.name = $1
-        AND cr.called_at::date >= $2
-        AND cr.called_at::date <= $3
+        AND c.closed_at::date >= $2
+        AND c.closed_at::date <= $3
+        AND s.iqs_score IS NOT NULL
       GROUP BY 1, 2
-    `, [agentName, dateFrom, dateTo]).catch(() => []);
-
-    const emailCatRows = await query<{
-      disposition: string; avg_iqs: string; count: string; csat_good: string; csat_total: string;
-    }>(`
-      SELECT
-        COALESCE(NULLIF(TRIM(c.intent_l1), ''), 'Other') AS disposition,
-        AVG(COALESCE(e.qa_override_score, e.quality_score))::text AS avg_iqs,
-        COUNT(e.id)::text AS count,
-        COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::text AS csat_good,
-        COUNT(CASE WHEN e.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
-      FROM email_reply_evaluations e
-      LEFT JOIN email_conversations c ON c.id = e.ticket_id
-      WHERE TRIM(e.agent_name) ILIKE $1
-        AND e.sent_at::date >= $2
-        AND e.sent_at::date <= $3
-        AND (c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')
-      GROUP BY 1
-    `, [agentName, dateFrom, dateTo]).catch(() => []);
+      ORDER BY SUM(1) DESC
+    `, [agentName, dateFrom, dateTo]),
+      query<{
+        disposition: string; sub_disposition: string;
+        avg_iqs: string; count: string; csat_good: string; csat_total: string;
+      }>(`
+        SELECT
+          COALESCE(cr.call_disposition, c.tags->>'disposition', 'Other') AS disposition,
+          COALESCE(cr.call_sub_disposition, c.tags->>'sub_disposition', '') AS sub_disposition,
+          AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
+            WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
+              AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
+              AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+          )::text AS avg_iqs,
+          COUNT(cr.id)::text AS count,
+          COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
+          COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
+        FROM call_recordings cr
+        LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+        LEFT JOIN conversations c ON c.id = cr.chat_id
+        LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+        JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+        WHERE a.name = $1
+          AND cr.called_at::date >= $2
+          AND cr.called_at::date <= $3
+        GROUP BY 1, 2
+      `, [agentName, dateFrom, dateTo]).catch(() => []),
+      query<{
+        disposition: string; avg_iqs: string; count: string; csat_good: string; csat_total: string;
+      }>(`
+        SELECT
+          COALESCE(NULLIF(TRIM(c.intent_l1), ''), 'Other') AS disposition,
+          AVG(COALESCE(e.qa_override_score, e.quality_score))::text AS avg_iqs,
+          COUNT(e.id)::text AS count,
+          COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::text AS csat_good,
+          COUNT(CASE WHEN e.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
+        FROM email_reply_evaluations e
+        LEFT JOIN email_conversations c ON c.id = e.ticket_id
+        WHERE TRIM(e.agent_name) ILIKE $1
+          AND e.sent_at::date >= $2
+          AND e.sent_at::date <= $3
+          AND (c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')
+        GROUP BY 1
+      `, [agentName, dateFrom, dateTo]).catch(() => []),
+    ]);
 
     // Build disposition tree
     interface SubDispAccum {
@@ -449,68 +447,68 @@ export async function GET(req: NextRequest) {
           })),
       }));
 
-    // ── Week-on-Week (trailing 5 weeks, always) ─────────────────────────────────
+    // ── Week-on-Week (trailing 5 weeks, parallelized) ──────────────────────────
     const wowKeys = trailing5Weeks();
     const wowFrom = wowKeys[0];
 
-    const wowRows = await query<{
-      week_key: string;
-      chat_vol: string; avg_chat_iqs: string; csat_good: string; csat_total: string;
-      parameters: any;
-    }>(`
-    SELECT
-      TO_CHAR(date_trunc('week', COALESCE(c.closed_at, NOW())), 'YYYY-MM-DD') AS week_key,
-      COUNT(c.id)::text                                                         AS chat_vol,
-      AVG(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::text AS avg_chat_iqs,
-      COUNT(CASE WHEN c.csat_score = 5 THEN 1 END)::text                       AS csat_good,
-      COUNT(CASE WHEN c.csat_score IN (1,3,5) THEN 1 END)::text                AS csat_total,
-      jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
-    FROM conversations c
-    JOIN agents a ON a.id = c.agent_id
-    LEFT JOIN iqs_scores s ON s.chat_id = c.id
-    WHERE a.name = $1
-      AND c.closed_at::date >= $2
-    GROUP BY 1
-  `, [agentName, wowFrom]);
-
-    const wowCallRows = await query<{
-      week_key: string; call_vol: string; avg_call_iqs: string; csat_good: string; csat_total: string;
-    }>(`
-    SELECT
-      TO_CHAR(date_trunc('week', cr.called_at), 'YYYY-MM-DD') AS week_key,
-      COUNT(cr.id)::text                                        AS call_vol,
-      AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
-        WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
-          AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
-          AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-      )::text                                                   AS avg_call_iqs,
-      COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
-      COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-    WHERE a.name = $1
-      AND cr.called_at::date >= $2
-    GROUP BY 1
-  `, [agentName, wowFrom]);
-
-    const wowEmailRows = await query<{
-      week_key: string; email_vol: string; avg_email_iqs: string; csat_good: string; csat_total: string;
-    }>(`
-    SELECT
-      TO_CHAR(date_trunc('week', e.sent_at), 'YYYY-MM-DD') AS week_key,
-      COUNT(e.id)::text                                     AS email_vol,
-      AVG(COALESCE(e.qa_override_score, e.quality_score)) FILTER (WHERE c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')::text AS avg_email_iqs,
-      COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::text                       AS csat_good,
-      COUNT(CASE WHEN e.csat_score IN (1,3,5) THEN 1 END)::text                AS csat_total
-    FROM email_reply_evaluations e
-    LEFT JOIN email_conversations c ON c.id = e.ticket_id
-    WHERE TRIM(e.agent_name) ILIKE $1
-      AND e.sent_at::date >= $2
-    GROUP BY 1
-  `, [agentName, wowFrom]).catch(() => []);
+    const [wowRows, wowCallRows, wowEmailRows] = await Promise.all([
+      query<{
+        week_key: string;
+        chat_vol: string; avg_chat_iqs: string; csat_good: string; csat_total: string;
+        parameters: any;
+      }>(`
+      SELECT
+        TO_CHAR(date_trunc('week', COALESCE(c.closed_at, NOW())), 'YYYY-MM-DD') AS week_key,
+        COUNT(c.id)::text                                                         AS chat_vol,
+        AVG(s.iqs_score) FILTER (WHERE c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')::text AS avg_chat_iqs,
+        COUNT(CASE WHEN c.csat_score = 5 THEN 1 END)::text                       AS csat_good,
+        COUNT(CASE WHEN c.csat_score IN (1,3,5) THEN 1 END)::text                AS csat_total,
+        jsonb_agg(s.parameters) FILTER (WHERE s.parameters IS NOT NULL AND (c.tags->>'disposition' IS NULL OR c.tags->>'disposition' NOT ILIKE '%junk%')) AS parameters
+      FROM conversations c
+      JOIN agents a ON a.id = c.agent_id
+      LEFT JOIN iqs_scores s ON s.chat_id = c.id
+      WHERE a.name = $1
+        AND c.closed_at::date >= $2
+      GROUP BY 1
+    `, [agentName, wowFrom]),
+      query<{
+        week_key: string; call_vol: string; avg_call_iqs: string; csat_good: string; csat_total: string;
+      }>(`
+      SELECT
+        TO_CHAR(date_trunc('week', cr.called_at), 'YYYY-MM-DD') AS week_key,
+        COUNT(cr.id)::text                                        AS call_vol,
+        AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
+          WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
+            AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
+            AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+        )::text                                                   AS avg_call_iqs,
+        COUNT(CASE WHEN c.csat_label = 'good' OR c.csat_score = 5 THEN 1 END)::text AS csat_good,
+        COUNT(CASE WHEN c.csat_label IS NOT NULL OR c.csat_score IN (1,3,5) THEN 1 END)::text AS csat_total
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+      WHERE a.name = $1
+        AND cr.called_at::date >= $2
+      GROUP BY 1
+    `, [agentName, wowFrom]),
+      query<{
+        week_key: string; email_vol: string; avg_email_iqs: string; csat_good: string; csat_total: string;
+      }>(`
+      SELECT
+        TO_CHAR(date_trunc('week', e.sent_at), 'YYYY-MM-DD') AS week_key,
+        COUNT(e.id)::text                                     AS email_vol,
+        AVG(COALESCE(e.qa_override_score, e.quality_score)) FILTER (WHERE c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')::text AS avg_email_iqs,
+        COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::text                       AS csat_good,
+        COUNT(CASE WHEN e.csat_score IN (1,3,5) THEN 1 END)::text                AS csat_total
+      FROM email_reply_evaluations e
+      LEFT JOIN email_conversations c ON c.id = e.ticket_id
+      WHERE TRIM(e.agent_name) ILIKE $1
+        AND e.sent_at::date >= $2
+      GROUP BY 1
+    `, [agentName, wowFrom]).catch(() => []),
+    ]);
 
     // Index WoW rows by week key
     const wowByKey: Record<string, typeof wowRows[0]> = {};

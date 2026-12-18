@@ -114,12 +114,16 @@ export async function GET(req: NextRequest) {
     unreviewedOnly: false,
   };
 
-  // Fetch ALL (for available agents list) then unreviewed separately
+  // Fetch ALL (for available agents list) and unreviewed in parallel
   let allRows: any[] = [];
   let unreviewedRows: any[] = [];
   try {
-    ({ rows: allRows } = await getAllScoredCalls({ ...baseOpts, pageSize: 1000 }));
-    ({ rows: unreviewedRows } = await getAllScoredCalls({ ...baseOpts, unreviewedOnly: true, pageSize: 1000 }));
+    const [allRes, unreviewedRes] = await Promise.all([
+      getAllScoredCalls({ ...baseOpts, pageSize: 1000 }),
+      getAllScoredCalls({ ...baseOpts, unreviewedOnly: true, pageSize: 1000 }),
+    ]);
+    allRows = allRes.rows;
+    unreviewedRows = unreviewedRes.rows;
   } catch (e: any) {
     return NextResponse.json({ error: 'Database error', detail: e?.message }, { status: 500 });
   }

@@ -325,11 +325,6 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
     fetchDisputes();
   }, [fetchDisputes]);
 
-  useEffect(() => {
-    fetchEvaluatedChats();
-    fetchDisputes();
-  }, [activeTab]);
-
   // Auto-refresh when tab regains focus or every 45s so IRs see QA updates without manual reload
   useEffect(() => {
     const handleFocus = () => {

@@ -122,10 +122,12 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     if (explicit.length) {
       dispositions = explicit;
     } else {
-      // All dispositions
+      // All dispositions (bounded to last 60 days so we don't scan all history)
       const rows = await query<{ d: string }>(
         `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
-         WHERE tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''`
+         WHERE closed_at >= NOW() - INTERVAL '60 days'
+           AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
+         LIMIT 100`
       );
       dispositions = rows.map(r => r.d);
     }
@@ -148,16 +150,83 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const fromISO = from.toISOString();
   const toISO   = to.toISOString();
 
-  // Diagnostic: count total convos in range (any disposition, with or without tags)
-  const diagRows = await query<{ total_any: string; with_dispo: string; with_closed_at: string }>(
-    `SELECT
-       COUNT(*)::text AS total_any,
-       COUNT(*) FILTER (WHERE tags->>'disposition' IS NOT NULL AND tags->>'disposition' != '')::text AS with_dispo,
-       COUNT(*) FILTER (WHERE closed_at IS NOT NULL)::text AS with_closed_at
-     FROM conversations
-     WHERE closed_at >= $1 AND closed_at <= $2`,
-    [fromISO, toISO]
-  );
+  // Fetch diagnostics, pending counts, overall IQS, email IQS, and per-disposition aggregations in parallel
+  const [diagRows, pendingRows, iqsOverview, emailIqsRes, aggRows] = await Promise.all([
+    query<{ total_any: string; with_dispo: string; with_closed_at: string }>(
+      `SELECT
+         COUNT(*)::text AS total_any,
+         COUNT(*) FILTER (WHERE tags->>'disposition' IS NOT NULL AND tags->>'disposition' != '')::text AS with_dispo,
+         COUNT(*) FILTER (WHERE closed_at IS NOT NULL)::text AS with_closed_at
+       FROM conversations
+       WHERE closed_at >= $1 AND closed_at <= $2`,
+      [fromISO, toISO]
+    ),
+    query<PendingRow>(
+      `SELECT
+         CASE WHEN i.call_iqs_score IS NOT NULL THEN 'call' ELSE 'chat' END AS channel,
+         COUNT(*)::text AS cnt
+       FROM iqs_scores i
+       JOIN conversations c ON c.id = i.chat_id
+       WHERE c.tags->>'disposition' = ANY($1)
+         AND c.closed_at >= $2 AND c.closed_at <= $3
+         AND (
+           (i.call_iqs_score IS NULL AND (
+             (i.iqs_score IS NOT NULL AND i.iqs_score < 80)
+             OR (i.iqs_score IS NULL AND (c.csat_score = 1 OR c.csat_label = 'bad'))
+           ))
+           OR (i.call_iqs_score IS NOT NULL AND i.call_iqs_score < 80)
+         )
+         AND i.reviewed_by IS NULL
+       GROUP BY 1`,
+      [dispositions, fromISO, toISO]
+    ),
+    query<{ avg_iqs: string | null; avg_call_iqs: string | null; parameters: any }>(
+      `SELECT
+         AVG(i.iqs_score)      FILTER (WHERE i.iqs_score      IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS avg_iqs,
+         AVG(i.call_iqs_score) FILTER (WHERE i.call_iqs_score IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS avg_call_iqs,
+         jsonb_agg(i.parameters) FILTER (WHERE i.parameters IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS parameters
+       FROM iqs_scores i
+       JOIN conversations c ON c.id = i.chat_id
+       WHERE c.tags->>'disposition' = ANY($1)
+         AND c.closed_at >= $2 AND c.closed_at <= $3`,
+      [dispositions, fromISO, toISO]
+    ),
+    query<{ avg_email_iqs: string | null }>(
+      `SELECT ROUND(AVG(COALESCE(e.qa_override_score, e.quality_score))::numeric, 1)::float AS avg_email_iqs
+       FROM email_reply_evaluations e
+       LEFT JOIN email_conversations ec ON ec.id = e.ticket_id
+       WHERE e.evaluation_status = 'Completed'
+         AND e.sent_at >= $1 AND e.sent_at <= $2
+         AND (ec.intent_l1 IS NULL OR ec.intent_l1 NOT ILIKE '%junk%')`,
+      [fromISO, toISO]
+    ).catch(() => [{ avg_email_iqs: null }]),
+    query<AggRow & { parameters?: any }>(
+      `SELECT
+         COALESCE(c.tags->>'disposition', '')                AS disposition,
+         c.tags->>'sub_disposition'                          AS sub_disposition,
+         (a.name = ANY($4))                                  AS is_bot,
+         (i.call_iqs_score IS NOT NULL)                      AS has_call,
+         COUNT(*)::text                                      AS total,
+         COUNT(*) FILTER (WHERE c.csat_score IS NOT NULL)::text AS csat_rated,
+         COUNT(*) FILTER (WHERE c.csat_score = 5)::text         AS csat_good,
+         SUM(i.iqs_score)      FILTER (WHERE i.iqs_score      IS NOT NULL)::text AS sum_iqs,
+         COUNT(i.iqs_score)    FILTER (WHERE i.iqs_score      IS NOT NULL)::text AS iqs_count,
+         SUM(i.call_iqs_score) FILTER (WHERE i.call_iqs_score IS NOT NULL)::text AS sum_call_iqs,
+         COUNT(i.call_iqs_score) FILTER (WHERE i.call_iqs_score IS NOT NULL)::text AS call_iqs_count,
+         SUM(c.resolution_seconds)   FILTER (WHERE c.resolution_seconds IS NOT NULL)::text AS sum_resolution,
+         COUNT(c.resolution_seconds) FILTER (WHERE c.resolution_seconds IS NOT NULL)::text AS resolution_count,
+         jsonb_agg(i.parameters) FILTER (WHERE i.parameters IS NOT NULL) AS parameters
+       FROM conversations c
+       LEFT JOIN iqs_scores i ON c.id = i.chat_id
+       LEFT JOIN agents a ON a.id = c.agent_id
+       WHERE c.tags->>'disposition' = ANY($1)
+         AND c.closed_at >= $2 AND c.closed_at <= $3
+       GROUP BY 1, 2, 3, 4
+       ORDER BY 1, 2`,
+      [dispositions, fromISO, toISO, BOT_AGENT_NAMES]
+    ),
+  ]);
+
   log.info(ROUTE, 'diag', {
     fromISO, toISO,
     totalAny:       diagRows[0]?.total_any,
@@ -165,85 +234,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     withClosedAt:   diagRows[0]?.with_closed_at,
   });
 
-  // ── 1. Pending review counts (IQS < 80 and not yet reviewed) ─────────────
-  const pendingRows = await query<PendingRow>(
-    `SELECT
-       CASE WHEN i.call_iqs_score IS NOT NULL THEN 'call' ELSE 'chat' END AS channel,
-       COUNT(*)::text AS cnt
-     FROM iqs_scores i
-     JOIN conversations c ON c.id = i.chat_id
-     WHERE c.tags->>'disposition' = ANY($1)
-       AND c.closed_at >= $2 AND c.closed_at <= $3
-       AND (
-         (i.call_iqs_score IS NULL AND (
-           (i.iqs_score IS NOT NULL AND i.iqs_score < 80)
-           OR (i.iqs_score IS NULL AND (c.csat_score = 1 OR c.csat_label = 'bad'))
-         ))
-         OR (i.call_iqs_score IS NOT NULL AND i.call_iqs_score < 80)
-       )
-       AND i.reviewed_by IS NULL
-     GROUP BY 1`,
-    [dispositions, fromISO, toISO]
-  );
-
   const pendingChats = parseInt(pendingRows.find(r => r.channel === 'chat')?.cnt ?? '0');
   const pendingCalls = parseInt(pendingRows.find(r => r.channel === 'call')?.cnt ?? '0');
-
-  // ── 2. Overall IQS by channel (for ring cards) — EXCLUDING JUNK ──────────
-  const iqsOverview = await query<{ avg_iqs: string | null; avg_call_iqs: string | null; parameters: any }>(
-    `SELECT
-       AVG(i.iqs_score)      FILTER (WHERE i.iqs_score      IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS avg_iqs,
-       AVG(i.call_iqs_score) FILTER (WHERE i.call_iqs_score IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS avg_call_iqs,
-       jsonb_agg(i.parameters) FILTER (WHERE i.parameters IS NOT NULL AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')) AS parameters
-     FROM iqs_scores i
-     JOIN conversations c ON c.id = i.chat_id
-     WHERE c.tags->>'disposition' = ANY($1)
-       AND c.closed_at >= $2 AND c.closed_at <= $3`,
-    [dispositions, fromISO, toISO]
-  );
 
   const pooledOverviewParams = extractPooledParams(iqsOverview[0]?.parameters);
   const chatIQS = calculateWeightedOverallIQS(pooledOverviewParams, 'human') ?? (iqsOverview[0]?.avg_iqs != null ? Math.round(parseFloat(iqsOverview[0].avg_iqs)) : null);
   const callIQS = iqsOverview[0]?.avg_call_iqs != null ? Math.round(parseFloat(iqsOverview[0].avg_call_iqs)) : null;
 
-  // Email IQS (excluding junk emails)
-  const emailIqsRes = await query<{ avg_email_iqs: string | null }>(
-    `SELECT ROUND(AVG(COALESCE(e.qa_override_score, e.quality_score))::numeric, 1)::float AS avg_email_iqs
-     FROM email_reply_evaluations e
-     LEFT JOIN email_conversations ec ON ec.id = e.ticket_id
-     WHERE e.evaluation_status = 'Completed'
-       AND e.sent_at >= $1 AND e.sent_at <= $2
-       AND (ec.intent_l1 IS NULL OR ec.intent_l1 NOT ILIKE '%junk%')`,
-    [fromISO, toISO]
-  ).catch(() => [{ avg_email_iqs: null }]);
   const emailIQS = emailIqsRes[0]?.avg_email_iqs != null ? Math.round(Number(emailIqsRes[0].avg_email_iqs)) : null;
-
-  // ── 3. Per-disposition aggregation ───────────────────────────────────────
-  const aggRows = await query<AggRow & { parameters?: any }>(
-    `SELECT
-       COALESCE(c.tags->>'disposition', '')                AS disposition,
-       c.tags->>'sub_disposition'                          AS sub_disposition,
-       (a.name = ANY($4))                                  AS is_bot,
-       (i.call_iqs_score IS NOT NULL)                      AS has_call,
-       COUNT(*)::text                                      AS total,
-       COUNT(*) FILTER (WHERE c.csat_score IS NOT NULL)::text AS csat_rated,
-       COUNT(*) FILTER (WHERE c.csat_score = 5)::text         AS csat_good,
-       SUM(i.iqs_score)      FILTER (WHERE i.iqs_score      IS NOT NULL)::text AS sum_iqs,
-       COUNT(i.iqs_score)    FILTER (WHERE i.iqs_score      IS NOT NULL)::text AS iqs_count,
-       SUM(i.call_iqs_score) FILTER (WHERE i.call_iqs_score IS NOT NULL)::text AS sum_call_iqs,
-       COUNT(i.call_iqs_score) FILTER (WHERE i.call_iqs_score IS NOT NULL)::text AS call_iqs_count,
-       SUM(c.resolution_seconds)   FILTER (WHERE c.resolution_seconds IS NOT NULL)::text AS sum_resolution,
-       COUNT(c.resolution_seconds) FILTER (WHERE c.resolution_seconds IS NOT NULL)::text AS resolution_count,
-       jsonb_agg(i.parameters) FILTER (WHERE i.parameters IS NOT NULL) AS parameters
-     FROM conversations c
-     LEFT JOIN iqs_scores i ON c.id = i.chat_id
-     LEFT JOIN agents a ON a.id = c.agent_id
-     WHERE c.tags->>'disposition' = ANY($1)
-       AND c.closed_at >= $2 AND c.closed_at <= $3
-     GROUP BY 1, 2, 3, 4
-     ORDER BY 1, 2`,
-    [dispositions, fromISO, toISO, BOT_AGENT_NAMES]
-  );
 
   // ── 4. Grand total (for pct calculation) ─────────────────────────────────
   const grandTotal = aggRows.reduce((s, r) => s + parseInt(r.total), 0);

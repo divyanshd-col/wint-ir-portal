@@ -83,18 +83,6 @@ export async function GET(req: NextRequest) {
   let availableSubDispositions: string[] = [];
   let dispositionSubMap: Record<string, string[]> = {};
 
-  try {
-    const filters = await getScoredConversationsFilterOptions(baseOpts);
-    availableAgents = filters.availableAgents;
-    availableDispositions = strictDispositions
-      ? filters.availableDispositions.filter(d => strictDispositions!.includes(d))
-      : filters.availableDispositions;
-    availableSubDispositions = filters.availableSubDispositions;
-    dispositionSubMap = filters.dispositionSubMap;
-  } catch (err: any) {
-    console.error('[pending-review] filter options fetch failed:', err.message);
-  }
-
   // Apply filters to get final set
   let finalDisposition = tag || undefined;
   if (strictDispositions && tag) {
@@ -116,24 +104,38 @@ export async function GET(req: NextRequest) {
   };
 
   let rows: any[] = [];
-  try {
-    const res = await getAllScoredConversations({ ...filteredOpts, limit: 1000 });
-    rows = res.rows;
-  } catch (e: any) {
-    return NextResponse.json({ error: 'Database error', detail: e?.message }, { status: 500 });
-  }
-
-  // Build flag map: chatId → pending flag
   const flagsByChat: Record<string, any> = {};
+
   try {
-    const flagStrings = await storeGetIQSFlags();
+    const [filters, res, flagStrings] = await Promise.all([
+      getScoredConversationsFilterOptions(baseOpts).catch((err: any) => {
+        console.error('[pending-review] filter options fetch failed:', err.message);
+        return null;
+      }),
+      getAllScoredConversations({ ...filteredOpts, limit: 1000 }),
+      storeGetIQSFlags().catch(() => []),
+    ]);
+
+    if (filters) {
+      availableAgents = filters.availableAgents;
+      availableDispositions = strictDispositions
+        ? filters.availableDispositions.filter(d => strictDispositions!.includes(d))
+        : filters.availableDispositions;
+      availableSubDispositions = filters.availableSubDispositions;
+      dispositionSubMap = filters.dispositionSubMap;
+    }
+
+    rows = res.rows;
+
     for (const s of flagStrings) {
       try {
         const f = JSON.parse(s);
         if (f.chatId) flagsByChat[String(f.chatId)] = f;
       } catch {}
     }
-  } catch {}
+  } catch (e: any) {
+    return NextResponse.json({ error: 'Database error', detail: e?.message }, { status: 500 });
+  }
 
   const items = rows.map((row: any) => {
     const parameters = row.parameters || {};

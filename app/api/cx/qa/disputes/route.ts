@@ -95,7 +95,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     } else {
       const rows = await query<{ d: string }>(
         `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
-         WHERE tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''`
+         WHERE closed_at >= NOW() - INTERVAL '60 days'
+           AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
+         LIMIT 100`
       );
       dispositions = rows.map(r => r.d);
     }

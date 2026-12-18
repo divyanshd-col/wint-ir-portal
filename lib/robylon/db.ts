@@ -754,15 +754,7 @@ export async function getAllScoredConversations(
 ): Promise<{ rows: any[]; total: number }> {
   const { conditions, params } = buildFilters(opts);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-
-  const countRows = await query<{ count: string }>(`
-    SELECT COUNT(*) AS count
-    FROM conversations c
-    JOIN iqs_scores s ON s.chat_id = c.id
-    LEFT JOIN agents a ON a.id = c.agent_id
-    ${where}
-  `, params);
-  const total = parseInt(countRows[0]?.count ?? '0', 10);
+  const countParams = [...params];
 
   let limitSql = '';
   if (opts.limit !== undefined && opts.limit > 0) {
@@ -775,39 +767,49 @@ export async function getAllScoredConversations(
     limitSql = `LIMIT $${params.length - 1} OFFSET $${params.length}`;
   }
 
-  const rows = await query(`
-    SELECT
-      c.id                        AS "chatId",
-      COALESCE(c.closed_at, c.started_at)::date::text AS "date",
-      c.conversation_type         AS "conversationType",
-      c.frt_seconds               AS "frt",
-      c.bot_to_team_seconds       AS "botToTeamSecs",
-      c.resolution_seconds        AS "resolutionTime",
-      c.csat_score,
-      c.csat_label,
-      c.tags,
-      c.tags->>'disposition'      AS "disposition",
-      c.tags->>'sub_disposition'  AS "subDisposition",
-      a.name                      AS "agentName",
-      CASE 
-        WHEN (c.tags::text ILIKE '%junk%') THEN NULL
-        ELSE s.iqs_score 
-      END                         AS "iqs",
-      s.parameters,
-      s.model_version             AS "modelVersion",
-      s.scored_at                 AS "scoredAt",
-      s.reviewed_by               AS "reviewedBy",
-      s.reviewed_at               AS "reviewedAt",
-      s.review_note               AS "reviewNote"
-    FROM conversations c
-    JOIN iqs_scores s ON s.chat_id = c.id
-    LEFT JOIN agents a ON a.id = c.agent_id
-    ${where}
-    ${opts.sortBy === 'closed_at'
-      ? 'ORDER BY c.closed_at DESC NULLS LAST, s.scored_at DESC'
-      : 'ORDER BY COALESCE(s.reviewed_at, s.scored_at, c.closed_at) DESC NULLS LAST, c.closed_at DESC NULLS LAST'}
-    ${limitSql}
-  `, params);
+  const [countRows, rows] = await Promise.all([
+    query<{ count: string }>(`
+      SELECT COUNT(*) AS count
+      FROM conversations c
+      JOIN iqs_scores s ON s.chat_id = c.id
+      LEFT JOIN agents a ON a.id = c.agent_id
+      ${where}
+    `, countParams),
+    query(`
+      SELECT
+        c.id                        AS "chatId",
+        COALESCE(c.closed_at, c.started_at)::date::text AS "date",
+        c.conversation_type         AS "conversationType",
+        c.frt_seconds               AS "frt",
+        c.bot_to_team_seconds       AS "botToTeamSecs",
+        c.resolution_seconds        AS "resolutionTime",
+        c.csat_score,
+        c.csat_label,
+        c.tags,
+        c.tags->>'disposition'      AS "disposition",
+        c.tags->>'sub_disposition'  AS "subDisposition",
+        a.name                      AS "agentName",
+        CASE 
+          WHEN (c.tags::text ILIKE '%junk%') THEN NULL
+          ELSE s.iqs_score 
+        END                         AS "iqs",
+        s.parameters,
+        s.model_version             AS "modelVersion",
+        s.scored_at                 AS "scoredAt",
+        s.reviewed_by               AS "reviewedBy",
+        s.reviewed_at               AS "reviewedAt",
+        s.review_note               AS "reviewNote"
+      FROM conversations c
+      JOIN iqs_scores s ON s.chat_id = c.id
+      LEFT JOIN agents a ON a.id = c.agent_id
+      ${where}
+      ${opts.sortBy === 'closed_at'
+        ? 'ORDER BY c.closed_at DESC NULLS LAST, s.scored_at DESC'
+        : 'ORDER BY COALESCE(s.reviewed_at, s.scored_at, c.closed_at) DESC NULLS LAST, c.closed_at DESC NULLS LAST'}
+      ${limitSql}
+    `, params),
+  ]);
+  const total = parseInt(countRows[0]?.count ?? '0', 10);
 
   return { rows, total };
 }

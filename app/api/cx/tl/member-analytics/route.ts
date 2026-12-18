@@ -277,8 +277,10 @@ export async function GET(req: NextRequest) {
   const email = (userAny.email ?? '').toLowerCase().trim();
 
   const { getUserByEmail } = await import('@/lib/users');
-  const dbUser = email ? await getUserByEmail(email).catch(() => null) : null;
-  const config = await readConfig();
+  const [dbUser, config] = await Promise.all([
+    email ? getUserByEmail(email).catch(() => null) : Promise.resolve(null),
+    readConfig(),
+  ]);
   const configUser = (config.users as any[]).find(u => (u.email || u.username || '').toLowerCase() === email);
   const role = dbUser?.role || configUser?.role || userAny.role || (userAny.isAdmin ? 'admin' : 'agent');
 

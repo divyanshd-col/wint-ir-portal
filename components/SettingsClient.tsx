@@ -250,9 +250,11 @@ export default function SettingsClient({
   const loadUsers = async () => {
     setLoadingUsers(true);
     try {
-      const data = await fetch('/api/users?domain=cx').then(r => r.json());
+      const [data, agentData] = await Promise.all([
+        fetch('/api/users?domain=cx').then(r => r.json()),
+        fetch('/api/cx/admin/agents').then(r => r.ok ? r.json() : []).catch(() => []),
+      ]);
       setUsers(Array.isArray(data) ? data : []);
-      const agentData = await fetch('/api/cx/admin/agents').then(r => r.ok ? r.json() : []).catch(() => []);
       const assignMap: Record<string, { tl_name: string | null; qa_name: string | null }> = {};
       for (const a of (agentData as { name: string; tl_name: string | null; qa_name: string | null }[])) {
         // Key by lowercase so lookups by portal agentName (which may differ in case) still work

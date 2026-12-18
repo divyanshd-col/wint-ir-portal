@@ -14,16 +14,16 @@ export default async function TLReportsPage() {
   const role = rawRole || (userAny?.isAdmin ? 'admin' : 'agent');
   const email = userAny?.email || '';
 
-  const { getUserByEmail } = await import('@/lib/users');
-  const dbUser = await getUserByEmail(email).catch(() => null);
+  const [{ getUserByEmail }, { hasSkill, getSkillsForPersona }, config] = await Promise.all([
+    import('@/lib/users'),
+    import('@/lib/skills'),
+    readConfig(),
+  ]);
+  const dbUser = email ? await getUserByEmail(email).catch(() => null) : null;
   const resolvedRole = dbUser?.role || role;
-
-  const { hasSkill, getSkillsForPersona } = await import('@/lib/skills');
   const skills = (session.user as any)?.skills || (await getSkillsForPersona(resolvedRole));
 
   if (!hasSkill({ ...userAny, role: resolvedRole, skills }, 'tl:reports:access')) redirect('/quality');
-
-  const config = await readConfig();
   const configUser = config.users.find((u: any) => (u.email || u.username).toLowerCase() === email.toLowerCase());
   const name = dbUser?.name || configUser?.agentName || email.split('@')[0];
 

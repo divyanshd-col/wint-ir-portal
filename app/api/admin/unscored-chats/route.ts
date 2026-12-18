@@ -66,11 +66,6 @@ export async function GET(req: NextRequest) {
     WHERE ${whereClause}
   `;
 
-  const counts = await query<any>(countSql, params);
-  const total = parseInt(counts[0]?.total || '0', 10);
-  const unscoredCount = parseInt(counts[0]?.unscored_count || '0', 10);
-  const skippedCount = parseInt(counts[0]?.skipped_count || '0', 10);
-
   const dataParams = [...params, limit, offset];
   const listSql = `
     SELECT 
@@ -93,7 +88,13 @@ export async function GET(req: NextRequest) {
     LIMIT $${params.length + 1} OFFSET $${params.length + 2}
   `;
 
-  const rows = await query<any>(listSql, dataParams);
+  const [counts, rows] = await Promise.all([
+    query<any>(countSql, params),
+    query<any>(listSql, dataParams),
+  ]);
+  const total = parseInt(counts[0]?.total || '0', 10);
+  const unscoredCount = parseInt(counts[0]?.unscored_count || '0', 10);
+  const skippedCount = parseInt(counts[0]?.skipped_count || '0', 10);
 
   const chatIds = rows.map(r => String(r.id));
   let callsByChat: Record<string, any[]> = {};
