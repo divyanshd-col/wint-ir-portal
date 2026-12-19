@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
@@ -9,6 +9,7 @@ import SecuritySection from '@/components/settings/SecuritySection';
 import NotificationBell from '@/components/shell/NotificationBell';
 import PortalUsageDashboard from '@/components/cx/PortalUsageDashboard';
 import { isHrmsPath } from '@/components/hrms/nav';
+import TLNav from '@/components/tl/TLNav';
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Admin', quality: 'QA Analyst', tl: 'Team Lead', agent: 'IR Agent' };
 const THEME_KEY = 'wint_theme';
@@ -24,13 +25,18 @@ const subscribeTheme = (cb: () => void) => {
 };
 const readTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 
-export function ThemeToggle() {
+function useTheme() {
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => 'light');
   const flip = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem(THEME_KEY, next); } catch { /* private mode: theme just won't persist */ }
   };
+  return [theme, flip] as const;
+}
+
+export function ThemeToggle() {
+  const [theme, flip] = useTheme();
   return (
     <button type="button" onClick={flip} className="topbar-icon-btn" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}>
       {theme === 'dark' ? (
@@ -42,8 +48,13 @@ export function ThemeToggle() {
   );
 }
 
-/** Portal Usage (who logs in) for admins and TLs; the API decides how much each one sees (lib/portal-usage.ts). */
-function UsageButton() {
+const UsageIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+);
+
+/** Portal Usage (who logs in) for admins and TLs; the API decides how much each one sees (lib/portal-usage.ts).
+ *  `row` draws it as a sidebar row instead of a top bar icon. */
+function UsageButton({ row }: { row?: boolean }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
@@ -53,8 +64,8 @@ function UsageButton() {
   }, [open]);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`topbar-icon-btn${open ? ' active' : ''}`} aria-label="Portal usage" title="Portal usage">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></svg>
+      <button type="button" onClick={() => setOpen(true)} className={row ? 'quality-shell-sidebar-link quality-shell-sidebar-btn' : `topbar-icon-btn${open ? ' active' : ''}`} aria-label="Portal usage" title="Portal usage">
+        {row ? <><span><UsageIcon /></span><span className="quality-shell-sidebar-label">Portal usage</span></> : <UsageIcon />}
       </button>
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => setOpen(false)}>
@@ -70,7 +81,8 @@ function UsageButton() {
   );
 }
 
-export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, isSindhu, showSecurity, settingsHref }: { name: string; email: string; role: string; roleLabel?: string; isDhanush?: boolean; isHarsh?: boolean; isSindhu?: boolean; showSecurity?: boolean; settingsHref?: string }) {
+export function AccountMenu({ name, email, role, roleLabel, isDhanush, isSindhu, showSecurity, settingsHref, inSidebar }: { name: string; email: string; role: string; roleLabel?: string; isDhanush?: boolean; isSindhu?: boolean; showSecurity?: boolean; settingsHref?: string; inSidebar?: boolean }) {
+  const [theme, flipTheme] = useTheme();
   const [open, setOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -86,6 +98,7 @@ export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, 
     <div className="topbar-account" ref={ref}>
       <button type="button" className="topbar-account-btn" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu">
         <span className="topbar-avatar">{initials(name || email)}</span>
+        {inSidebar && <span className="topbar-account-name">{name || email}</span>}
         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
       </button>
       {open && (
@@ -95,22 +108,7 @@ export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, 
             {email && <div className="topbar-menu-sub">{email}</div>}
             <span className="topbar-role">{roleLabel ?? (ROLE_LABELS[role] ?? role)}</span>
           </div>
-          {isHarsh && (
-            <Link
-              href="/analytics"
-              role="menuitem"
-              className="topbar-menu-item"
-              onClick={() => setOpen(false)}
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 2v6M15 2v6" />
-                <path d="M6 8h12v4a6 6 0 0 1-12 0z" />
-                <path d="M12 18v4" />
-              </svg>
-              MCP Connector
-            </Link>
-          )}
-          {(isDhanush || isHarsh || isSindhu || showSecurity) && (
+          {(isDhanush || isSindhu || showSecurity || inSidebar) && (
             <button
               type="button"
               role="menuitem"
@@ -124,7 +122,13 @@ export function AccountMenu({ name, email, role, roleLabel, isDhanush, isHarsh, 
                 <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
                 <path d="M7 11V7a5 5 0 0 1 10 0v4" />
               </svg>
-              Security
+              {inSidebar ? 'Change password' : 'Security'}
+            </button>
+          )}
+          {inSidebar && (
+            <button type="button" role="menuitem" className="topbar-menu-item" onClick={flipTheme}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+              {theme === 'dark' ? 'Light mode' : 'Dark mode'}
             </button>
           )}
           {settingsHref && (
@@ -186,16 +190,30 @@ export default function TopBar() {
 
   if (isAuthPath(pathname) || isHrmsPath(pathname) || status === 'unauthenticated' || activeDomain === 'pcg' || pathname.startsWith('/admin/pcg-calls')) return null; // the HRMS has its own top bar
   const role = (user?.role ?? 'agent').toLowerCase();
+  const hasLeave = hasNavSkill(role, user?.skills, 'leave:use:access') || hasNavSkill(role, user?.skills, 'leave:approve:access');
+
+  // Team leads: everything the bar holds lives in one sidebar.
+  if (status === 'authenticated' && role === 'tl') {
+    return (
+      <Suspense>
+        <TLNav
+          bell={hasLeave && <NotificationBell row />}
+          usage={<UsageButton row />}
+          account={<AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} inSidebar />}
+        />
+      </Suspense>
+    );
+  }
+
   const isDhanush = role === 'agent';
-  const isHarsh = role === 'tl';
   const isSindhu = role === 'quality';
-  const isCustomUser = isDhanush || isHarsh || isSindhu;
+  const isCustomUser = isDhanush || isSindhu;
 
   const defaultAllTabs = status === 'authenticated' ? topTabs(role, user?.skills, activeDomain) : [];
-  // For Dhanush and Harsh: top pill toggles are removed in favor of the Home landing page and the top-right Home icon
+  // For agents and QA: top pill toggles are removed in favor of the Home landing page and the top-right Home icon
   const tabs = isCustomUser ? [] : defaultAllTabs.filter((t) => t.key !== 'settings' && t.key !== 'analytics' && t.key !== 'roster' && t.key !== 'leave');
   const canOpenSettings = !isCustomUser && defaultAllTabs.some((t) => t.key === 'settings');
-  // MCP icon for admins, TLs and QA (agents can't connect: lib/mcp/tokens.ts); the analytics:access skill still decides.
+  // MCP icon for admins and QA (agents can't connect: lib/mcp/tokens.ts); the analytics:access skill still decides.
   const canOpenMcp = role !== 'agent' && defaultAllTabs.some((t) => t.key === 'analytics');
   const current = activeTab(pathname);
   const settingsOpen = current === 'settings';
@@ -246,10 +264,10 @@ export default function TopBar() {
               </svg>
             </Link>
           )}
-          {status === 'authenticated' && (hasNavSkill(role, user?.skills, 'leave:use:access') || hasNavSkill(role, user?.skills, 'leave:approve:access')) && <NotificationBell />}
-          {status === 'authenticated' && (role === 'admin' || role === 'tl' || user?.isSuperAdmin) && <UsageButton />}
+          {status === 'authenticated' && hasLeave && <NotificationBell />}
+          {status === 'authenticated' && (role === 'admin' || user?.isSuperAdmin) && <UsageButton />}
           <ThemeToggle />
-          {status === 'authenticated' && <AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} isDhanush={isDhanush} isHarsh={isHarsh} isSindhu={isSindhu} />}
+          {status === 'authenticated' && <AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} isDhanush={isDhanush} isSindhu={isSindhu} />}
         </div>
       </header>
     </>

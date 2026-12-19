@@ -13,8 +13,8 @@ const ago = (iso: string) => {
   return `${Math.floor(s / 86400)} d ago`;
 };
 
-/** The bell in the top bar: unread count and a panel. Same messages as the leave pages show. */
-export default function NotificationBell() {
+/** The bell in the top bar (or a `row` in the TL sidebar): unread count and a panel. Same messages as the leave pages show. */
+export default function NotificationBell({ row }: { row?: boolean }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [unread, setUnread] = useState(0);
@@ -42,12 +42,13 @@ export default function NotificationBell() {
 
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button type="button" className="topbar-icon-btn" aria-label={`Notifications, ${unread} unread`} onClick={() => { setOpen(o => !o); if (!open) void load(); }} style={{ position: 'relative' }}>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 21h4" /></svg>
+      <button type="button" className={row ? 'quality-shell-sidebar-link quality-shell-sidebar-btn' : 'topbar-icon-btn'} title={row ? 'Notifications' : undefined} aria-label={`Notifications, ${unread} unread`} onClick={() => { setOpen(o => !o); if (!open) void load(); }} style={{ position: 'relative' }}>
+        <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 21h4" /></svg></span>
+        {row && <span className="quality-shell-sidebar-label">Notifications</span>}
         {unread > 0 && <span style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 8, background: 'var(--fail)', color: '#fff', fontSize: 10, fontWeight: 700, display: 'grid', placeItems: 'center', padding: '0 4px' }}>{unread > 9 ? '9+' : unread}</span>}
       </button>
       {open && (
-        <div className="topbar-menu" role="dialog" aria-label="Notifications" style={{ width: 360, right: 0, maxHeight: 460, overflow: 'auto', padding: 0 }}>
+        <div className="topbar-menu" role="dialog" aria-label="Notifications" style={{ width: 360, ...(row ? { left: 12, right: 'auto' } : { right: 0 }), maxHeight: 460, overflow: 'auto', padding: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderBottom: '1px solid var(--qa-border)' }}>
             <b style={{ fontSize: 14 }}>Notifications</b>
             <button type="button" onClick={markAll} disabled={unread === 0} style={{ border: 0, background: 'transparent', cursor: unread ? 'pointer' : 'default', fontSize: 12, color: 'var(--accent-active, var(--accent))', opacity: unread ? 1 : .5 }}>Mark all as read</button>

@@ -1,10 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import type { SavedConversation } from '@/lib/types';
 import TimeAgo from '@/components/TimeAgo';
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
+import { usesTlNav } from '@/lib/nav';
 
 interface SidebarProps {
   username: string;
@@ -47,6 +49,36 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
 
   const canSwitch = Boolean(session?.user?.isSuperAdmin) || session?.user?.platformDomain === 'both';
 
+  // Team leads already have a sidebar: put the chat items under its "AI Chat" row instead of drawing a second one.
+  const inTlNav = usesTlNav(session?.user);
+  const [tlSlot, setTlSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setTlSlot(inTlNav ? document.getElementById('tl-nav-chat') : null); }, [inTlNav]);
+
+  const chatItems = (
+    <>
+      <button type="button" onClick={onNewChat} className="quality-shell-sidebar-link quality-shell-sidebar-btn" aria-label="New chat" title={collapsed ? 'New chat' : undefined}>
+        <span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        </span>
+        <span className="quality-shell-sidebar-label">New chat</span>
+      </button>
+
+      {(inTlNav || !collapsed) && historyEnabled && conversations.length > 0 && (
+        <div className="chat-sidebar-recents">
+          <div className="quality-shell-sidebar-title">Recent chats</div>
+          {conversations.map(conv => (
+            <button key={conv.id} type="button" onClick={() => onRestoreConversation?.(conv)} className="quality-shell-sidebar-link quality-shell-sidebar-btn chat-recent" title={conv.title}>
+              <span className="chat-recent-title">{conv.title}</span>
+              <span className="chat-recent-time"><TimeAgo ts={conv.timestamp} /></span>
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  if (inTlNav) return tlSlot ? createPortal(chatItems, tlSlot) : null;
+
   return (
     <aside className={`quality-shell-sidebar chat-sidebar${collapsed ? ' collapsed' : ''}`}>
       <div className="quality-shell-sidebar-head">
@@ -60,24 +92,7 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
       </div>
       {canSwitch && collapsed && <div className="quality-shell-ws-collapsed"><WorkspaceSwitcher collapsed /></div>}
 
-      <button type="button" onClick={onNewChat} className="quality-shell-sidebar-link quality-shell-sidebar-btn" aria-label="New chat" title={collapsed ? 'New chat' : undefined}>
-        <span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        </span>
-        <span className="quality-shell-sidebar-label">New chat</span>
-      </button>
-
-      {!collapsed && historyEnabled && conversations.length > 0 && (
-        <div className="chat-sidebar-recents">
-          <div className="quality-shell-sidebar-title">Recent chats</div>
-          {conversations.map(conv => (
-            <button key={conv.id} type="button" onClick={() => onRestoreConversation?.(conv)} className="quality-shell-sidebar-link quality-shell-sidebar-btn chat-recent" title={conv.title}>
-              <span className="chat-recent-title">{conv.title}</span>
-              <span className="chat-recent-time"><TimeAgo ts={conv.timestamp} /></span>
-            </button>
-          ))}
-        </div>
-      )}
+      {chatItems}
     </aside>
   );
 }

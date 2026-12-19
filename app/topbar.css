@@ -40,3 +40,27 @@
 /* One muted page ground for light mode: pages used #f5f3ee, #f5f5f0, #f7f8f7, #f7f8fa and #F7F7F8 side by side.
    Dark mode overrides these classes again in dark-theme.css (higher specificity), so this only affects light. */
 .bg-\[\#f5f3ee\], .bg-\[\#f5f5f0\], .bg-\[\#f7f8f7\], .bg-\[\#f7f8fa\], .bg-\[\#F7F7F8\] { background-color: var(--page-bg); }
+
+/* Team leads: one fixed sidebar instead of the top bar (components/tl/TLNav.tsx). It reuses the .quality-shell-sidebar rows. */
+body:has(.tl-nav) { --topbar-h: 0px; padding-left: 240px; }
+body:has(.tl-nav.collapsed) { padding-left: 56px; }
+.quality-shell-sidebar.tl-nav { position: fixed; top: 0; bottom: 0; left: 0; width: 240px; height: auto; min-height: 0; align-self: stretch; margin: 0; padding: 0 0 8px; display: flex; flex-direction: column; align-items: stretch; gap: 0; overflow: visible; }
+.quality-shell-sidebar.tl-nav.collapsed { width: 56px; }
+.tl-nav .quality-shell-sidebar-head { min-height: 48px; flex-shrink: 0; }
+.tl-nav-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+.tl-nav:not(.collapsed) #tl-nav-chat .quality-shell-sidebar-link { margin-left: 28px; }
+.tl-nav .chat-sidebar-recents { max-height: 30vh; overflow-y: auto; }
+.tl-nav.collapsed .chat-sidebar-recents { display: none; }
+.tl-nav-foot { flex-shrink: 0; padding: 4px 10px 0; }
+.tl-nav-foot .topbar-account-btn { max-width: 100%; }
+.tl-nav-foot .topbar-menu { left: 0; right: auto; top: auto; bottom: calc(100% + 8px); }
+.topbar-account-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--color-text-primary); }
+.tl-nav.collapsed .topbar-account-name, .tl-nav.collapsed .topbar-account-btn > svg { display: none; }
+.tl-nav.collapsed .tl-nav-foot { padding: 4px 8px 0; }
+.tl-nav.collapsed .topbar-account-btn { padding: 3px; }
+@media (max-width: 560px) {
+  body:has(.tl-nav), body:has(.tl-nav.collapsed) { padding-left: 64px; }
+  .quality-shell-sidebar.tl-nav, .quality-shell-sidebar.tl-nav.collapsed { width: 64px; }
+  .tl-nav .topbar-account-name, .tl-nav .topbar-account-btn > svg, .tl-nav .chat-sidebar-recents { display: none; }
+  .tl-nav:not(.collapsed) #tl-nav-chat .quality-shell-sidebar-link { margin-left: 0; }
+}
