@@ -541,7 +541,6 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
               </svg>
             </button>
           </div>
-          {collapsed && <div className="quality-shell-ws-collapsed"><WorkspaceSwitcher collapsed /></div>}
 
           <div className="space-y-1">
             {/* 1. Workspaces View */}
