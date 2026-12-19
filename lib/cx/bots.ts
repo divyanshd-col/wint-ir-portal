@@ -6,7 +6,8 @@ export const BOT_AGENT_IDS = [15, 447, 784] as const;
 export const PRIMARY_BOT_AGENT_ID = 447;
 export const BOT_AGENT_IDS_SQL = BOT_AGENT_IDS.join(', ');
 
-export const BOT_AGENT_NAMES = ['Robylon', 'Robylon AI', 'Robylon Automation'] as const;
+export const BOT_AGENT_NAMES = ['Robylon', 'Robylon AI', 'Robylon Automation', 'Myra'] as const;
+export const BOT_AGENT_NAMES_SQL = BOT_AGENT_NAMES.map((n) => `'${n}'`).join(', ');
 
 export function isBotAgentId(agentId: number | string | null | undefined): boolean {
   if (agentId === null || agentId === undefined || agentId === '') return false;

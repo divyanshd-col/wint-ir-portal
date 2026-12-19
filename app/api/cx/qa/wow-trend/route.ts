@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_NAMES } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -34,9 +35,6 @@ function secsToLabel(secs: number): string {
   if (h > 0) return `${h}h ${m.toString().padStart(2, '0')}m`;
   return `${m}m ${s.toString().padStart(2, '0')}s`;
 }
-
-// Agent names treated as bot/AI-handled
-const BOT_AGENT_NAMES = ['Robylon', 'Robylon AI', 'Myra'];
 
 export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const session = await getServerSession(authOptions);

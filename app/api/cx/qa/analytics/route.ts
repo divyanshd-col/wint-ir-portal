@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_NAMES } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { calculateWeightedOverallIQS } from '@/lib/quality';
 import { ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
@@ -62,9 +63,6 @@ function avgOrNull(sum: number, count: number): number | null {
 }
 
 // ── row type returned by the aggregation query ────────────────────────────
-
-// Agent names treated as bot/AI-handled
-const BOT_AGENT_NAMES = ['Robylon', 'Robylon AI', 'Myra'];
 
 interface AggRow {
   disposition:        string;

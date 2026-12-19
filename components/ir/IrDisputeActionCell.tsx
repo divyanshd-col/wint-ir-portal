@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 
 export type IrDisputeActionState = 'none' | 'pending' | 'reviewed' | 'rejected';
 

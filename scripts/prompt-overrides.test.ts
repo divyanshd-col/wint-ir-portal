@@ -72,7 +72,7 @@ test('email prompt: knowledge base is included when found, and the evaluator is 
     assert.ok(p.includes('no relevant excerpt was found') && !p.includes('KNOWLEDGE BASE (verify'));
   }
   for (const p of [withKb, buildEmailEvaluationPrompt(base)]) {
-    assert.ok(p.includes('NOT PROVIDED: the client\'s account data') && p.includes('unverified'));
+    assert.ok(p.includes('NOT PROVIDED: the client\'s live backend account') && p.includes('unverified'));
   }
 });
 

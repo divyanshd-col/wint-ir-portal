@@ -92,7 +92,7 @@ function CountBadge({ count, active }: { count: number; active: boolean }) {
   );
 }
 
-import { DisputeStatusPill, getDisputeOutcomeKey, isDisputeRejected } from '@/components/tl/QualityChatsPage';
+import { DisputeStatusPill, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import * as T from '@/components/quality/tableStyles';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
-import { isBotAgentId } from '@/lib/cx/bots';
+import { isBotAgent } from '@/lib/cx/bots';
 import { storeGetIQSFlags } from '@/lib/store';
 import type { IQSFlag } from '@/lib/store';
 import { log, withLogging } from '@/lib/log';
@@ -386,7 +386,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     }
 
     // Robylon AI / Bot check
-    const isBot = flag.agentName === 'Robylon AI' || db?.agent_name === 'Robylon AI' || isBotAgentId(db?.agent_id);
+    const isBot = isBotAgent(null, flag.agentName) || isBotAgent(db?.agent_id, db?.agent_name);
     if (agentFilter === 'human_only' && isBot) {
       continue;
     }

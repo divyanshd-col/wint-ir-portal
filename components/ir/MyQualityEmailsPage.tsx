@@ -6,11 +6,10 @@ import { PeriodRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
 import ScoreRing from '@/components/quality/ScoreRing';
-import ParamScoreRow from '@/components/quality/ParamScoreRow';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import type { CSSProperties } from 'react';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
-import EmailMessageView, {
+import {
   InternalNotesBlock,
   type InternalNote,
 } from '@/components/quality/EmailContentRenderer';
@@ -22,7 +21,6 @@ import {
   CxEmailComplianceBanner,
   CxEmailParamsAccordion,
 } from '@/components/quality/CxEmailSharedBlocks';
-import { DisputeThread } from '@/components/quality/DisputeThread';
 import { IrDisputeActionCell, type IrDisputeActionState } from '@/components/ir/IrDisputeActionCell';
 import { IrDisputeComposeBox, IrDisputeHeaderBlock } from '@/components/ir/IrDisputeBlocks';
 import { rowClick } from '@/components/quality/rowClick';
@@ -135,8 +133,6 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
-  const [journeyOpen, setJourneyOpen] = useState(true);
-  const [selectedJourneyReplyId, setSelectedJourneyReplyId] = useState<string | null>(null);
   const [expandedParams, setExpandedParams] = useState<Record<string, boolean>>({});
   const toggleParam = (k: string, defaultExpanded = false) =>
     setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
@@ -793,7 +789,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                     {/* Active Reply / My Outbound Reply (neatly formatted matching PCG) */}
                                     {(() => {
                                       const activeJourney = item.latest_three_replies?.find(
-                                        (r) => r.id === (selectedJourneyReplyId || item.message_id)
+                                        (r) => r.id === item.message_id
                                       );
                                       const isViewingEvaluated = !activeJourney || activeJourney.id === item.message_id || activeJourney.isEvaluatedReply;
                                       const replyAuthor = activeJourney?.authorName || item.agent_name || agentName;

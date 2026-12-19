@@ -6,7 +6,6 @@ import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFil
 import { PeriodRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import ScoreRing from '@/components/quality/ScoreRing';
-import ParamScoreRow from '@/components/quality/ParamScoreRow';
 import { usePaging, useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
@@ -78,7 +77,6 @@ interface EvaluationItem {
 
 // ─── Design Tokens & Styles ───────────────────────────────────────────────────
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
 
 const th: React.CSSProperties = T.th;
 
@@ -564,93 +562,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
   const toggleParam = (k: string, defaultExpanded = false) =>
     setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
 
-  // Raise Dispute state for TL
-  const [disputingId, setDisputingId] = useState<string | null>(null);
-  const [selectedParams, setSelectedParams] = useState<Set<string>>(new Set());
-  const [disputeNotes, setDisputeNotes] = useState<string>('');
-  const [submittingDispute, setSubmittingDispute] = useState<boolean>(false);
-  const [disputeError, setDisputeError] = useState<string | null>(null);
-  const [disputeSuccessMsg, setDisputeSuccessMsg] = useState<string | null>(null);
-
-  const toggleParamPick = (paramKey: string) => {
-    setSelectedParams(prev => {
-      const next = new Set(prev);
-      if (next.has(paramKey)) next.delete(paramKey);
-      else next.add(paramKey);
-      return next;
-    });
-  };
-
-  const startDispute = (item: EvaluationItem) => {
-    setDisputingId(item.message_id);
-    setSelectedParams(new Set());
-    setDisputeNotes('');
-    setDisputeError(null);
-    setDisputeSuccessMsg(null);
-    if (expandedId !== item.message_id) setExpandedId(item.message_id);
-  };
-
-  const cancelDisputeComposition = () => {
-    setDisputingId(null);
-    setSelectedParams(new Set());
-    setDisputeNotes('');
-    setDisputeError(null);
-  };
-
-  const handleRaiseDispute = async (messageId: string) => {
-    if (!disputeNotes.trim()) {
-      setDisputeError('Please enter a reason for the dispute.');
-      return;
-    }
-    if (selectedParams.size === 0) {
-      setDisputeError('Please select at least one parameter to challenge.');
-      return;
-    }
-    setSubmittingDispute(true);
-    setDisputeError(null);
-    try {
-      const challenged = Array.from(selectedParams).map(p => ({
-        param: p,
-        note: disputeNotes.trim(),
-      }));
-      const res = await fetch('/api/email-evaluations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'raise_dispute',
-          messageId,
-          notes: disputeNotes.trim(),
-          challengedParams: challenged,
-          raisedByRole: 'tl',
-        }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setDisputeSuccessMsg('Dispute raised and forwarded to QA for review.');
-        setDisputingId(null);
-        setSelectedParams(new Set());
-        setDisputeNotes('');
-        setReplies(prev => prev.map(r => r.message_id === messageId ? {
-          ...r,
-          dispute_status: 'Under_Review',
-          dispute_notes: disputeNotes.trim(),
-          flag_id: data.flagId,
-          challenged_params: challenged,
-          raised_by_role: 'tl',
-          flag_author_name: session?.user?.name || 'Team Lead',
-        } : r));
-        fetchData();
-        setTimeout(() => setDisputeSuccessMsg(null), 5000);
-      } else {
-        setDisputeError(data.error || 'Failed to raise dispute.');
-      }
-    } catch (e: any) {
-      setDisputeError(e?.message || 'Failed to raise dispute.');
-    } finally {
-      setSubmittingDispute(false);
-    }
-  };
-
   const fetchData = useCallback(async () => {
     setLoading(true);
     try {
@@ -692,7 +603,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     fetchData();
   }, [fetchData]);
 
-  const teamTotalReplies = agents.reduce((acc, a) => acc + Number(a.total_replies), 0);
   const teamTotalErrors = agents.reduce((acc, a) => acc + Number(a.compliance_errors), 0);
   const teamAvgScore = agents.length
     ? Math.round(agents.reduce((acc, a) => acc + Number(a.avg_score || 0), 0) / agents.length)
@@ -1138,50 +1048,15 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                         }
                                       />
 
-                                      {/* ── Dispute Section (TL, shown when composing or viewing a dispute) ── */}
-                                      {((reply.dispute_status && reply.dispute_status !== 'None') || disputingId === reply.message_id || (disputeSuccessMsg && disputingId === null && expandedId === reply.message_id) || (disputeError && disputingId === reply.message_id)) && (
+                                      {/* ── Dispute Section (TL, shown when there is a dispute) ── */}
+                                      {reply.dispute_status && reply.dispute_status !== 'None' && (
                                         <div style={{
                                           border: '1px solid var(--qa-border)',
                                           borderRadius: 8,
                                           background: 'var(--qa-card)',
                                           overflow: 'hidden',
                                         }}>
-                                          {disputeSuccessMsg && disputingId === null && expandedId === reply.message_id && (
-                                            <div
-                                              style={{
-                                                padding: '10px 14px',
-                                                fontSize: 12,
-                                                color: '#166534',
-                                                background: '#f0fdf4',
-                                                borderBottom: '1px solid #bbf7d0',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 6,
-                                              }}
-                                            >
-                                              ✓ {disputeSuccessMsg}
-                                            </div>
-                                          )}
-
-                                          {disputeError && disputingId === reply.message_id && (
-                                            <div
-                                              style={{
-                                                padding: '10px 14px',
-                                                fontSize: 12,
-                                                color: '#b91c1c',
-                                                background: '#fef2f2',
-                                                borderBottom: '1px solid #fecaca',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                gap: 6,
-                                              }}
-                                            >
-                                              ✕ {disputeError}
-                                            </div>
-                                          )}
-
-                                          {reply.dispute_status && reply.dispute_status !== 'None' ? (
-                                            <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                          <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
                                               <div
                                                 style={{
                                                   background: reply.dispute_status === 'Resolved' ? '#f0fdf4' : (reply.dispute_status === 'Rejected' ? '#fef2f2' : 'var(--qa-fill-light)'),
@@ -1247,124 +1122,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                                 compact
                                               />
                                             </div>
-                                          ) : disputingId === reply.message_id ? (
-                                            <div style={{ padding: 16 }}>
-                                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                                                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>
-                                                  Raise Dispute to QA
-                                                </div>
-                                                <button
-                                                  type="button"
-                                                  onClick={cancelDisputeComposition}
-                                                  style={{ fontSize: 12, color: 'var(--qa-text-2)', background: 'none', border: 'none', cursor: 'pointer' }}
-                                                >
-                                                  Cancel
-                                                </button>
-                                              </div>
-
-                                              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginBottom: 8 }}>
-                                                Select the parameter(s) you wish to challenge:
-                                              </div>
-
-                                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6, marginBottom: 12 }}>
-                                                {emailParams.map(param => {
-                                                  const isSelected = selectedParams.has(param.key);
-                                                  return (
-                                                    <label
-                                                      key={param.key}
-                                                      style={{
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        gap: 8,
-                                                        padding: '6px 10px',
-                                                        borderRadius: 6,
-                                                        border: `1px solid ${isSelected ? 'var(--marker, #111111)' : 'var(--qa-border)'}`,
-                                                        background: isSelected ? 'var(--qa-fill-light)' : 'var(--qa-card)',
-                                                        cursor: 'pointer',
-                                                        fontSize: 12,
-                                                        fontWeight: 500,
-                                                        color: 'var(--qa-text)',
-                                                      }}
-                                                    >
-                                                      <input
-                                                        type="checkbox"
-                                                        checked={isSelected}
-                                                        onChange={() => toggleParamPick(param.key)}
-                                                        style={{ cursor: 'pointer' }}
-                                                      />
-                                                      {param.name}
-                                                    </label>
-                                                  );
-                                                })}
-                                              </div>
-
-                                              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginBottom: 4 }}>
-                                                Reason for dispute (required):
-                                              </div>
-                                              <textarea
-                                                rows={3}
-                                                placeholder="Explain specifically why you think the score should be adjusted for QA review..."
-                                                value={disputeNotes}
-                                                onChange={(e) => setDisputeNotes(e.target.value)}
-                                                style={{
-                                                  width: '100%',
-                                                  padding: '8px 12px',
-                                                  border: '1px solid var(--qa-border)',
-                                                  borderRadius: 6,
-                                                  background: 'var(--qa-card)',
-                                                  color: 'var(--qa-text)',
-                                                  fontSize: 12,
-                                                  fontFamily: SANS,
-                                                  outline: 'none',
-                                                  resize: 'vertical',
-                                                  boxSizing: 'border-box',
-                                                  marginBottom: 10,
-                                                }}
-                                              />
-                                              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', alignItems: 'center' }}>
-                                                <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginRight: 'auto' }}>
-                                                  {selectedParams.size} parameter{selectedParams.size === 1 ? '' : 's'} selected
-                                                </span>
-                                                <button
-                                                  type="button"
-                                                  onClick={cancelDisputeComposition}
-                                                  style={{
-                                                    height: 32,
-                                                    padding: '0 14px',
-                                                    borderRadius: 6,
-                                                    border: '1px solid var(--qa-border)',
-                                                    background: 'var(--qa-card)',
-                                                    color: 'var(--qa-text)',
-                                                    fontSize: 12,
-                                                    fontWeight: 500,
-                                                    cursor: 'pointer',
-                                                  }}
-                                                >
-                                                  Cancel
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  onClick={() => handleRaiseDispute(reply.message_id)}
-                                                  disabled={submittingDispute || !disputeNotes.trim() || selectedParams.size === 0}
-                                                  style={{
-                                                    height: 32,
-                                                    padding: '0 16px',
-                                                    border: 'none',
-                                                    borderRadius: 6,
-                                                    background: 'var(--ink, #111111)',
-                                                    color: 'var(--ink-fg, #FFFFFF)',
-                                                    fontSize: 12,
-                                                    fontWeight: 600,
-                                                    cursor: !disputeNotes.trim() || selectedParams.size === 0 || submittingDispute ? 'not-allowed' : 'pointer',
-                                                    opacity: !disputeNotes.trim() || selectedParams.size === 0 || submittingDispute ? 0.5 : 1,
-                                                    fontFamily: SANS,
-                                                  }}
-                                                >
-                                                  {submittingDispute ? 'Submitting…' : 'Submit Dispute to QA'}
-                                                </button>
-                                              </div>
-                                            </div>
-                                          ) : null}
                                         </div>
                                       )}
                                     </div>

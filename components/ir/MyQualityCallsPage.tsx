@@ -6,7 +6,7 @@ import CallEvalPanel from '../quality/CallEvalPanel';
 import { DisputeThread } from '../quality/DisputeThread';
 import { IrDisputeActionCell, type IrDisputeActionState } from './IrDisputeActionCell';
 import { IrDisputeComposeBox, IrDisputeHeaderBlock } from './IrDisputeBlocks';
-import { DisputeStatusPill, getDisputeOutcomeKey, isDisputeRejected } from '@/components/tl/QualityChatsPage';
+import { DisputeStatusPill, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import { DateRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import UISelect from '@/components/quality/UISelect';
