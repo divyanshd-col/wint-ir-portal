@@ -6,6 +6,7 @@ import { updateDocSection, getServiceAccountEmail } from '@/lib/gdocs';
 import { readConfig, writeConfig } from '@/lib/config';
 import { geminiGenerate, getOrderedGeminiKeys } from '@/lib/gemini';
 import Anthropic from '@anthropic-ai/sdk';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -76,13 +77,14 @@ QUESTION: Is there a specific one-sentence addition or correction to the system 
           max_tokens: 256,
           messages: [{ role: 'user', content: suggestionPrompt }],
         });
+        await recordLlmUsage(resp, { model: 'claude-sonnet-4-6', feature: 'corrections' });
         promptSuggestion = resp.content[0].type === 'text' ? resp.content[0].text.trim() : undefined;
       } else if (geminiKeys.length) {
         const text = await geminiGenerate(
           geminiKeys,
           'gemini-3.5-flash',
           [{ role: 'user', parts: [{ text: suggestionPrompt }] }],
-          undefined,
+          { feature: 'corrections' },
           15000
         );
         promptSuggestion = text.trim();

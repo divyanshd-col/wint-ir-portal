@@ -503,7 +503,7 @@ export default function EmailEvaluationPage({
       if (to) params.set('to', to);
       if (disputeFilter) params.set('disputeStatus', disputeFilter);
       params.set('tab', tab);
-      if (embedded) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too
+      if (embedded && !isQA) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too. QA embeds its own queue.
       params.set('limit', String(serverPaging.pageSize));
       params.set('offset', String((serverPaging.page - 1) * serverPaging.pageSize));
 
@@ -533,7 +533,7 @@ export default function EmailEvaluationPage({
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, serverPaging.page, serverPaging.pageSize]);
+  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, isQA, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchData();
@@ -852,7 +852,7 @@ export default function EmailEvaluationPage({
           {!isTL && !hideDisputes && (
           <button style={tabStyle(tab === 'disputes')} onClick={() => handleTabChange('disputes')}>
             Disputes
-            <CountBadge count={summary?.qaDisputesCount ?? (tab === 'disputes' ? items.length : 0)} active={tab === 'disputes'} />
+            <CountBadge count={(isAdmin ? summary?.activeDisputesCount : summary?.qaDisputesCount) ?? (tab === 'disputes' ? items.length : 0)} active={tab === 'disputes'} />
           </button>
           )}
           <button style={tabStyle(tab === 'reviewed')} onClick={() => handleTabChange('reviewed')}>

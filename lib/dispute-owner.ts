@@ -35,6 +35,10 @@ const OPEN_STATUSES = ['pending', 'ir_pending_tl', 'tl_forwarded'];
 export const isTlActionable = (f: Pick<IQSFlag, 'status' | 'raisedByRole'>, owner: DisputeOwner) =>
   owner === 'tl' && f.raisedByRole !== 'tl' && OPEN_STATUSES.includes(f.status);
 
+/** Open disputes in the TL queue are left out of the QA lists, except for admins: they see and can override every dispute. */
+export const hiddenFromQaQueue = (f: Pick<IQSFlag, 'status' | 'raisedByRole'>, owner: DisputeOwner, role: string) =>
+  role !== 'admin' && isTlActionable(f, owner);
+
 type Denial = { status: number; error: string };
 
 /** Only signed-in admins, QA and TLs may change an email's scores or decide its dispute (agents raise disputes, they never review). */

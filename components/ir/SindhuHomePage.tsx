@@ -1,5 +1,6 @@
 'use client';
 
+import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -525,11 +526,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
         {/* Left Side Panel: CX QA Tools */}
         <aside className={`quality-shell-sidebar${collapsed ? ' collapsed' : ''}`}>
           <div className="quality-shell-sidebar-head">
-            {!collapsed && (
-              <div className="quality-shell-sidebar-title font-semibold text-xs tracking-wider uppercase text-gray-500">
-                CX QA Tools
-              </div>
-            )}
+            {!collapsed && <WorkspaceSwitcher />}
             <button
               type="button"
               className="quality-shell-sidebar-toggle"
@@ -544,6 +541,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
               </svg>
             </button>
           </div>
+          {collapsed && <div className="quality-shell-ws-collapsed"><WorkspaceSwitcher collapsed /></div>}
 
           <div className="space-y-1">
             {/* 1. Workspaces View */}

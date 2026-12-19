@@ -50,7 +50,7 @@ test('activeTab - Analytics group, Quality group, Chat, Settings (incl. Token Us
 
 test('TL sidebar - which item is highlighted', () => {
   assert.equal(tlActiveKey('/quality', null), 'performance');
-  for (const s of ['performance', 'quality', 'disputes']) assert.equal(tlActiveKey('/quality', s), s);
+  for (const s of ['performance', 'quality', 'disputes', 'ai-accuracy']) assert.equal(tlActiveKey('/quality', s), s);
   assert.equal(tlActiveKey('/quality/chat-evaluation', null), 'quality');
   assert.equal(tlActiveKey('/tl/quality-calls', null), 'quality');
   assert.equal(tlActiveKey('/tl/member-analytics', null), 'performance');
@@ -62,7 +62,11 @@ test('TL sidebar - which item is highlighted', () => {
 test('TL sidebar - only for team leads in the CX workspace', () => {
   assert.equal(usesTlNav({ role: 'tl', platformDomain: 'cx' }), true);
   assert.equal(usesTlNav({ role: 'tl', platformDomain: 'both', activeDomain: 'pcg' }), false);
-  assert.equal(usesTlNav({ role: 'admin' }), false);
+  assert.equal(usesTlNav({ role: 'agent', platformDomain: 'cx' }), true);
+  assert.equal(usesTlNav({ role: 'agent', platformDomain: 'pcg' }), false);
+  assert.equal(usesTlNav({ role: 'quality' }), true);
+  assert.equal(usesTlNav({ role: 'admin' }), true);
+  assert.equal(usesTlNav({ role: 'admin', platformDomain: 'both', activeDomain: 'pcg' }), false);
   assert.equal(usesTlNav(undefined), false);
 });
 

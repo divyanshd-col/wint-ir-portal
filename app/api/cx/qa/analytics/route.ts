@@ -114,25 +114,19 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const config = await readConfig();
   let dispositions: string[];
 
-  if (role === 'admin' || role === 'tl' || role === 'agent') {
-    // Admin can pass explicit dispositions or see everything
-    const explicit = searchParams.getAll('disposition');
-    if (explicit.length) {
-      dispositions = explicit;
-    } else {
-      // All dispositions (bounded to last 60 days so we don't scan all history)
-      const rows = await query<{ d: string }>(
-        `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
-         WHERE closed_at >= NOW() - INTERVAL '60 days'
-           AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
-         LIMIT 100`
-      );
-      dispositions = rows.map(r => r.d);
-    }
+  // Org-wide analytics: every role allowed above may narrow to a disposition, or see everything.
+  const explicit = searchParams.getAll('disposition');
+  if (explicit.length) {
+    dispositions = explicit;
   } else {
-    const map = config.qaDispositionMap ?? [];
-    const entry = map.find(e => e.email.toLowerCase() === email.toLowerCase());
-    dispositions = entry?.dispositions ?? [];
+    // All dispositions (bounded to last 60 days so we don't scan all history)
+    const rows = await query<{ d: string }>(
+      `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
+       WHERE closed_at >= NOW() - INTERVAL '60 days'
+         AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
+       LIMIT 100`
+    );
+    dispositions = rows.map(r => r.d);
   }
 
   log.info(ROUTE, 'dispositions', { role, email, dispositionCount: dispositions.length, sample: dispositions.slice(0, 3) });

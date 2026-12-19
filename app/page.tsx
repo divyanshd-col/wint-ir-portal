@@ -2,7 +2,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
 import { readConfig } from '@/lib/config';
-import DhanushHomePage from '@/components/ir/DhanushHomePage';
 import SindhuHomePage from '@/components/ir/SindhuHomePage';
 
 // "/" has no page of its own: it sends each user to their home. Chat lives at /chat (top bar tab).
@@ -21,13 +20,8 @@ export default async function Home() {
   const role = (user?.role || '').toLowerCase();
   const isPcg = user?.activeDomain === 'pcg' || user?.platformDomain === 'pcg';
 
-  // CX IR (Agent) landing page with application cards
-  if (!isPcg && role === 'agent') {
-    return <DhanushHomePage agentName={name || email.split('@')[0] || 'Agent'} />;
-  }
-
-  // CX TLs have no launcher page: their sidebar reaches everything, so they open on Performance.
-  if (!isPcg && role === 'tl') redirect('/quality?section=performance');
+  // CX admins, team leads and IR agents have no launcher page: their sidebar reaches everything, so they open on AI Chat.
+  if (!isPcg && ['admin', 'tl', 'agent'].includes(role)) redirect('/chat');
 
   // CX QA landing page
   if (!isPcg && role === 'quality') {

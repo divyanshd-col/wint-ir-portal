@@ -81,7 +81,7 @@ function UsageButton({ row }: { row?: boolean }) {
   );
 }
 
-export function AccountMenu({ name, email, role, roleLabel, isDhanush, isSindhu, showSecurity, settingsHref, inSidebar }: { name: string; email: string; role: string; roleLabel?: string; isDhanush?: boolean; isSindhu?: boolean; showSecurity?: boolean; settingsHref?: string; inSidebar?: boolean }) {
+export function AccountMenu({ name, email, role, roleLabel, showSecurity, settingsHref, inSidebar }: { name: string; email: string; role: string; roleLabel?: string; showSecurity?: boolean; settingsHref?: string; inSidebar?: boolean }) {
   const [theme, flipTheme] = useTheme();
   const [open, setOpen] = useState(false);
   const [securityOpen, setSecurityOpen] = useState(false);
@@ -108,7 +108,7 @@ export function AccountMenu({ name, email, role, roleLabel, isDhanush, isSindhu,
             {email && <div className="topbar-menu-sub">{email}</div>}
             <span className="topbar-role">{roleLabel ?? (ROLE_LABELS[role] ?? role)}</span>
           </div>
-          {(isDhanush || isSindhu || showSecurity || inSidebar) && (
+          {(showSecurity || inSidebar) && (
             <button
               type="button"
               role="menuitem"
@@ -192,28 +192,23 @@ export default function TopBar() {
   const role = (user?.role ?? 'agent').toLowerCase();
   const hasLeave = hasNavSkill(role, user?.skills, 'leave:use:access') || hasNavSkill(role, user?.skills, 'leave:approve:access');
 
-  // Team leads: everything the bar holds lives in one sidebar.
-  if (status === 'authenticated' && role === 'tl') {
+  // Admins, team leads, QA and IR agents: everything the bar holds lives in one sidebar.
+  if (status === 'authenticated' && ['admin', 'tl', 'quality', 'agent'].includes(role)) {
     return (
       <Suspense>
         <TLNav
           bell={hasLeave && <NotificationBell row />}
-          usage={<UsageButton row />}
+          usage={(role === 'admin' || role === 'tl' || user?.isSuperAdmin) && <UsageButton row />}
           account={<AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} inSidebar />}
         />
       </Suspense>
     );
   }
 
-  const isDhanush = role === 'agent';
-  const isSindhu = role === 'quality';
-  const isCustomUser = isDhanush || isSindhu;
-
   const defaultAllTabs = status === 'authenticated' ? topTabs(role, user?.skills, activeDomain) : [];
-  // For agents and QA: top pill toggles are removed in favor of the Home landing page and the top-right Home icon
-  const tabs = isCustomUser ? [] : defaultAllTabs.filter((t) => t.key !== 'settings' && t.key !== 'analytics' && t.key !== 'roster' && t.key !== 'leave');
-  const canOpenSettings = !isCustomUser && defaultAllTabs.some((t) => t.key === 'settings');
-  // MCP icon for admins and QA (agents can't connect: lib/mcp/tokens.ts); the analytics:access skill still decides.
+  const tabs = defaultAllTabs.filter((t) => t.key !== 'settings' && t.key !== 'analytics' && t.key !== 'roster' && t.key !== 'leave');
+  const canOpenSettings = defaultAllTabs.some((t) => t.key === 'settings');
+  // MCP icon (agents can't connect: lib/mcp/tokens.ts); the analytics:access skill still decides.
   const canOpenMcp = role !== 'agent' && defaultAllTabs.some((t) => t.key === 'analytics');
   const current = activeTab(pathname);
   const settingsOpen = current === 'settings';
@@ -227,7 +222,7 @@ export default function TopBar() {
       <style>{'.h-screen{height:calc(var(--vh100) - var(--topbar-h))}.min-h-screen{min-height:calc(var(--vh100) - var(--topbar-h))}'}</style>
       <header className="topbar">
         <span aria-hidden />
-        {/* TLs and agents only get Quality: a one-item tab strip is noise, so show it only when there is something to switch between. */}
+        {/* Some roles only get Quality: a one-item tab strip is noise, so show it only when there is something to switch between. */}
         {tabs.length > 1 && (
           <nav className="topbar-tabs" aria-label="Main">
             {tabs.map((t) => {
@@ -251,23 +246,10 @@ export default function TopBar() {
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
             </Link>
           )}
-          {isCustomUser && (
-            <Link
-              href="/"
-              className={`topbar-icon-btn${pathname === '/' || pathname === '/home' ? ' active' : ''}`}
-              aria-label="Home"
-              title="Home"
-            >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                <polyline points="9 22 9 12 15 12 15 22" />
-              </svg>
-            </Link>
-          )}
           {status === 'authenticated' && hasLeave && <NotificationBell />}
           {status === 'authenticated' && (role === 'admin' || user?.isSuperAdmin) && <UsageButton />}
           <ThemeToggle />
-          {status === 'authenticated' && <AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} isDhanush={isDhanush} isSindhu={isSindhu} />}
+          {status === 'authenticated' && <AccountMenu name={user?.name ?? ''} email={user?.email ?? ''} role={role} />}
         </div>
       </header>
     </>

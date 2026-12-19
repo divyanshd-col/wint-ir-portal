@@ -282,18 +282,32 @@ export async function updateUserDomain(
   actorEmail: string,
 ): Promise<void> {
   await withTransaction(async (tx) => {
-    const rows = await tx.query<{ email: string; platform_domain: string; is_super_admin: boolean }>(
-      `SELECT email, platform_domain, is_super_admin FROM users WHERE user_id = $1 FOR UPDATE`, [userId]);
+    const rows = await tx.query<{ email: string; name: string; platform_domain: string; is_super_admin: boolean }>(
+      `SELECT email, name, platform_domain, is_super_admin FROM users WHERE user_id = $1 FOR UPDATE`, [userId]);
     const cur = rows[0];
     if (!cur) throw new Error('User not found');
     await tx.query(
       `UPDATE users SET platform_domain = $1, is_super_admin = $2 WHERE user_id = $3`,
       [platformDomain, isSuperAdmin, userId]
     );
+
+    // PCG keeps its own team leads. A CX lead left behind keeps the person in that lead's CX team.
+    let clearedTl: string | undefined;
+    if (platformDomain === 'pcg') {
+      const who = `(user_id = $1 OR LOWER(name) = LOWER($2))`;
+      const led = await tx.query<{ tl_name: string }>(
+        `SELECT tl_name FROM agents WHERE ${who} AND tl_name IS NOT NULL`, [userId, cur.name]);
+      if (led.length) {
+        clearedTl = led[0].tl_name;
+        await tx.query(`UPDATE agents SET tl_name = NULL WHERE ${who}`, [userId, cur.name]);
+      }
+    }
+
     await audit('role_change', {
       actorEmail,
       targetEmail: cur.email,
-      detail: { from: { domain: cur.platform_domain, superAdmin: cur.is_super_admin }, to: { domain: platformDomain, superAdmin: isSuperAdmin } }
+      // clearedTl is the only record of the old lead, for putting it back.
+      detail: { from: { domain: cur.platform_domain, superAdmin: cur.is_super_admin }, to: { domain: platformDomain, superAdmin: isSuperAdmin }, clearedTl }
     }, tx);
   });
 }

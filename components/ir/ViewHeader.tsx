@@ -18,10 +18,10 @@ export default function ViewHeader({ title, groups = [], right }: {
       {groups.map(({ label, value, onChange, options }) => (
         <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--qa-text-3)' }}>{label}:</span>
-          <div style={{ display: 'inline-flex', background: 'var(--qa-fill-light)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 2, gap: 2 }}>
+          <div style={{ display: 'inline-flex', flexWrap: 'wrap', background: 'var(--qa-fill-light)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 2, gap: 2 }}>
             {options.map(([v, text]) => (
               <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} style={{
-                height: 28, padding: '0 14px', border: 0, borderRadius: 6, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
+                height: 28, padding: '0 14px', border: 0, borderRadius: 6, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
                 background: value === v ? 'var(--qa-card)' : 'transparent',
                 color: value === v ? 'var(--qa-text)' : 'var(--qa-text-2)',
                 fontWeight: value === v ? 600 : 400,

@@ -1,7 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
-import TLShell from '@/components/tl/TLShell';
+import QualityShell from '@/components/quality/QualityShell';
 
 export default async function TLLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
@@ -16,8 +16,8 @@ export default async function TLLayout({ children }: { children: React.ReactNode
   if (!['admin', 'tl', 'agent'].includes(role)) redirect('/');
 
   return (
-    <TLShell role={role} email={email} name={name}>
+    <QualityShell role={role} email={email} name={name}>
       {children}
-    </TLShell>
+    </QualityShell>
   );
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import type { SavedConversation } from '@/lib/types';
 import TimeAgo from '@/components/TimeAgo';
@@ -47,12 +46,7 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
     return next;
   });
 
-  const canSwitch = Boolean(session?.user?.isSuperAdmin) || session?.user?.platformDomain === 'both';
-
-  // Team leads already have a sidebar: put the chat items under its "AI Chat" row instead of drawing a second one.
   const inTlNav = usesTlNav(session?.user);
-  const [tlSlot, setTlSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => { setTlSlot(inTlNav ? document.getElementById('tl-nav-chat') : null); }, [inTlNav]);
 
   const chatItems = (
     <>
@@ -77,12 +71,18 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
     </>
   );
 
-  if (inTlNav) return tlSlot ? createPortal(chatItems, tlSlot) : null;
+  // Team leads already have the main sidebar (TLNav), so chat history gets its own panel beside it.
+  if (inTlNav) return (
+    <aside className="tl-panel tl-panel-chat" aria-label="Chat history">
+      <div className="tl-panel-head">AI Chat</div>
+      {chatItems}
+    </aside>
+  );
 
   return (
     <aside className={`quality-shell-sidebar chat-sidebar${collapsed ? ' collapsed' : ''}`}>
       <div className="quality-shell-sidebar-head">
-        {canSwitch ? (!collapsed && <WorkspaceSwitcher />) : <div className="quality-shell-sidebar-title">Chat</div>}
+        {!collapsed && <WorkspaceSwitcher />}
         <button
           type="button" className="quality-shell-sidebar-toggle" onClick={toggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : undefined}
@@ -90,7 +90,7 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
         </button>
       </div>
-      {canSwitch && collapsed && <div className="quality-shell-ws-collapsed"><WorkspaceSwitcher collapsed /></div>}
+      {collapsed && <div className="quality-shell-ws-collapsed"><WorkspaceSwitcher collapsed /></div>}
 
       {chatItems}
     </aside>

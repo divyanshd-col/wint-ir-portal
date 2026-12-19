@@ -339,6 +339,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
                             transition: 'transform 0.15s', display: 'inline-block',
                           }}>▾</span>
                         </button>
+                        {chat.canReopen !== false && (
                         <button
                           disabled={reopeningId === chat.chatId}
                           onClick={async (e) => {
@@ -374,6 +375,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
                         >
                           {reopeningId === chat.chatId ? 'Reopening...' : 'Reopen'}
                         </button>
+                        )}
                       </div>
                     </td>
                   </tr>

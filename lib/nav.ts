@@ -50,13 +50,13 @@ export function activeTab(pathname: string): TabKey | null {
   return AREAS.find(([, bases]) => bases.some((b) => inPath(pathname, b)))?.[0] ?? null;
 }
 
-/** Team leads in the CX workspace get one sidebar (components/tl/TLNav.tsx) instead of the top bar. */
+/** Admins, team leads, QA and IR agents in the CX workspace get one sidebar (components/tl/TLNav.tsx) instead of the top bar. */
 export const usesTlNav = (u?: { role?: string; activeDomain?: string; platformDomain?: string }) =>
-  u?.role?.toLowerCase() === 'tl' && (u.activeDomain || u.platformDomain) !== 'pcg';
+  ['admin', 'tl', 'quality', 'agent'].includes(u?.role?.toLowerCase() ?? '') && (u?.activeDomain || u?.platformDomain) !== 'pcg';
 
-/** Which TL sidebar item a page belongs to. */
-export function tlActiveKey(pathname: string, section: string | null): 'chat' | 'performance' | 'quality' | 'disputes' | 'mcp' | null {
-  if (pathname === '/quality') return section === 'quality' || section === 'disputes' ? section : 'performance';
+/** Which sidebar item a page belongs to. */
+export function tlActiveKey(pathname: string, section: string | null): 'chat' | 'performance' | 'quality' | 'disputes' | 'ai-accuracy' | 'mcp' | null {
+  if (pathname === '/quality') return section === 'quality' || section === 'disputes' || section === 'ai-accuracy' ? section : 'performance';
   if (inPath(pathname, '/quality') || pathname.startsWith('/tl/quality-')) return 'quality';
   if (inPath(pathname, '/tl')) return 'performance';
   const area = activeTab(pathname);

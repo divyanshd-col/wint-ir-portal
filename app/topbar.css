@@ -48,9 +48,6 @@ body:has(.tl-nav.collapsed) { padding-left: 56px; }
 .quality-shell-sidebar.tl-nav.collapsed { width: 56px; }
 .tl-nav .quality-shell-sidebar-head { min-height: 48px; flex-shrink: 0; }
 .tl-nav-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
-.tl-nav:not(.collapsed) #tl-nav-chat .quality-shell-sidebar-link { margin-left: 28px; }
-.tl-nav .chat-sidebar-recents { max-height: 30vh; overflow-y: auto; }
-.tl-nav.collapsed .chat-sidebar-recents { display: none; }
 .tl-nav-foot { flex-shrink: 0; padding: 4px 10px 0; }
 .tl-nav-foot .topbar-account-btn { max-width: 100%; }
 .tl-nav-foot .topbar-menu { left: 0; right: auto; top: auto; bottom: calc(100% + 8px); }
@@ -61,6 +58,26 @@ body:has(.tl-nav.collapsed) { padding-left: 56px; }
 @media (max-width: 560px) {
   body:has(.tl-nav), body:has(.tl-nav.collapsed) { padding-left: 64px; }
   .quality-shell-sidebar.tl-nav, .quality-shell-sidebar.tl-nav.collapsed { width: 64px; }
-  .tl-nav .topbar-account-name, .tl-nav .topbar-account-btn > svg, .tl-nav .chat-sidebar-recents { display: none; }
-  .tl-nav:not(.collapsed) #tl-nav-chat .quality-shell-sidebar-link { margin-left: 0; }
+  .tl-nav .topbar-account-name, .tl-nav .topbar-account-btn > svg, .tl-nav .ws-trigger-name, .tl-nav .ws-chevron { display: none; }
+}
+
+/* Second panel beside the TL sidebar: chat history on /chat, notifications anywhere (it takes the history's place). */
+.tl-panel { width: 264px; flex-shrink: 0; height: var(--vh100); overflow-y: auto; background: var(--sb-bg); border-right: 1px solid var(--sb-border); padding-bottom: 12px; }
+.tl-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 12px 0 16px; font-size: 14px; font-weight: 600; color: var(--qa-text); }
+.tl-panel-notif { position: fixed; top: 0; bottom: 0; left: 240px; height: auto; z-index: 60; }
+.tl-nav.collapsed .tl-panel-notif { left: 56px; }
+@media (min-width: 721px) {
+  /* Other pages have no second panel, so the content moves over to make room. */
+  body:has(.tl-panel-notif):not(:has(.tl-panel-chat)) { padding-left: 504px; }
+  body:has(.tl-nav.collapsed .tl-panel-notif):not(:has(.tl-panel-chat)) { padding-left: 320px; }
+}
+@media (max-width: 720px) {
+  /* No room for history on a phone: only the New chat button. */
+  .tl-panel-chat { width: 56px; }
+  .tl-panel-chat .tl-panel-head { font-size: 0; }
+  .tl-panel-chat .chat-sidebar-recents, .tl-panel-chat .quality-shell-sidebar-label { display: none; }
+  .tl-panel-chat .quality-shell-sidebar-btn { width: 40px; margin: 0 8px; padding: 0; justify-content: center; }
+}
+@media (max-width: 560px) {
+  .tl-nav .tl-panel-notif, .tl-nav.collapsed .tl-panel-notif { left: 64px; width: min(264px, calc(100vw / var(--ui-zoom) - 64px)); }
 }

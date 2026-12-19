@@ -18,6 +18,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
   const targetMobile = searchParams.get('mobile') || searchParams.get('phone') || searchParams.get('mobile_number') || '';
 
   const [dispositions, setDispositions] = useState<string[]>([]);
+  const [allDispositions, setAllDispositions] = useState<string[]>([]); // reviewed lists cover every topic
   const [pendingCount, setPendingCount] = useState<number | null>(null);
   const [disputeCount, setDisputeCount] = useState<number | null>(null);
   const [loadingDisp, setLoadingDisp] = useState(true);
@@ -34,6 +35,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
         const data = await res.json();
         const assigned: string[] = data.dispositions ?? [];
         setDispositions(assigned.length ? assigned : (data.availableDispositions ?? []));
+        setAllDispositions(data.availableDispositions ?? assigned);
       } finally {
         setLoadingDisp(false);
       }
@@ -126,7 +128,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
 
       <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
         <ReviewedCallsTable
-          dispositions={loadingDisp ? [] : dispositions}
+          dispositions={loadingDisp ? [] : allDispositions}
           agentFilter={agentFilter}
           leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }]} />}
           initialCallId={targetCallId}

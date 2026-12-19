@@ -1,5 +1,6 @@
 import { query } from '@/lib/cx/db';
 import { calculateCost, getModelPricing, USD_TO_INR_RATE } from './pricing';
+import { bucketRange, istBucket, IST } from './buckets';
 
 export interface TokenUsageRecord {
   provider?: string;
@@ -13,6 +14,7 @@ export interface TokenUsageRecord {
   userEmail?: string | null;
   metadata?: Record<string, any> | null;
   createdAt?: Date | string;
+  batch?: boolean; // Gemini Batch API, billed at half the standard price
 }
 
 let tableEnsured = false;
@@ -54,8 +56,8 @@ export async function ensureTokenUsageTable(): Promise<void> {
  * Never throws — failures are logged to console to protect main application logic.
  */
 export async function recordTokenUsage(record: TokenUsageRecord): Promise<void> {
-  // Fire-and-forget inside promise to never block LLM caller
-  Promise.resolve().then(async () => {
+  // Callers may await this to be sure the row is written before the request ends; it never rejects.
+  return Promise.resolve().then(async () => {
     try {
       await ensureTokenUsageTable();
 
@@ -73,7 +75,7 @@ export async function recordTokenUsage(record: TokenUsageRecord): Promise<void> 
         return;
       }
 
-      const costUsd = calculateCost(model, inputTokens, outputTokens);
+      const costUsd = calculateCost(model, inputTokens, outputTokens) * (record.batch ? 0.5 : 1);
       const latencyMs = record.latencyMs != null ? Math.round(record.latencyMs) : null;
       const status = record.status || 'success';
       const requestCount = record.requestCount != null ? Math.max(1, Math.round(record.requestCount)) : 1;
@@ -108,9 +110,11 @@ export async function recordTokenUsage(record: TokenUsageRecord): Promise<void> 
 }
 
 export interface MetricsFilter {
-  timeframe?: '24h' | '7d' | '30d' | 'all';
+  timeframe?: '24h' | '7d' | '30d' | 'all' | 'custom';
   model?: string;
   feature?: string;
+  from?: string; // 'YYYY-MM-DD', India days, both ends included; used when timeframe is 'custom'
+  to?: string;
 }
 
 export interface ModelUsageMetric {
@@ -163,6 +167,8 @@ export interface TokenMetricsResponse {
   };
   byModel: ModelUsageMetric[];
   byFeature: FeatureUsageMetric[];
+  /** Every model and feature ever logged, so picking one does not empty the dropdowns. */
+  options: { models: { id: string; label: string }[]; features: { id: string; label: string }[] };
   timeSeries: TimeSeriesPoint[];
   recentLogs: Array<{
     id: string;
@@ -186,9 +192,12 @@ const FEATURE_NAMES: Record<string, string> = {
   chat: 'CX Knowledge Chat',
   analytics: 'Analytics & SQL Agent',
   corrections: 'Agent Corrections',
+  email_evaluation: 'Email Evaluation',
   ir_report: 'IR Weekly Report',
   general: 'General / Other',
 };
+
+const featureName = (f: string) => FEATURE_NAMES[f] || f.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
 export async function getTokenUsageMetrics(filter: MetricsFilter = {}): Promise<TokenMetricsResponse> {
   await ensureTokenUsageTable();
@@ -198,7 +207,10 @@ export async function getTokenUsageMetrics(filter: MetricsFilter = {}): Promise<
   let timeClause = '';
   const params: any[] = [];
 
-  if (timeframe === '24h') {
+  if (timeframe === 'custom') {
+    params.push(filter.from, filter.to);
+    timeClause = `WHERE created_at >= ($1::date)::timestamp AT TIME ZONE '${IST}' AND created_at < ($2::date + 1)::timestamp AT TIME ZONE '${IST}'`;
+  } else if (timeframe === '24h') {
     timeClause = `WHERE created_at >= NOW() - INTERVAL '24 hours'`;
   } else if (timeframe === '7d') {
     timeClause = `WHERE created_at >= NOW() - INTERVAL '7 days'`;
@@ -336,7 +348,7 @@ export async function getTokenUsageMetrics(filter: MetricsFilter = {}): Promise<
     const fCost = Number(Number(r.cost_usd || 0).toFixed(6));
     return {
       feature: r.feature,
-      displayName: FEATURE_NAMES[r.feature] || r.feature.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+      displayName: featureName(r.feature),
       inputTokens: Number(r.input_tokens || 0),
       outputTokens: Number(r.output_tokens || 0),
       totalTokens: fTotal,
@@ -361,7 +373,7 @@ export async function getTokenUsageMetrics(filter: MetricsFilter = {}): Promise<
     request_count: string;
   }>(
     `SELECT
-      TO_CHAR(created_at, '${dateFormat}') AS bucket,
+      TO_CHAR(created_at AT TIME ZONE '${IST}', '${dateFormat}') AS bucket,
       model,
       SUM(total_tokens) AS total_tokens,
       SUM(cost_usd) AS cost_usd,
@@ -373,24 +385,28 @@ export async function getTokenUsageMetrics(filter: MetricsFilter = {}): Promise<
     params
   );
 
-  // Pivot buckets into TimeSeriesPoint array
+  // Pivot buckets into TimeSeriesPoint array, one per hour or day of the window so quiet ones show as zero.
+  const newPoint = (bucket: string): TimeSeriesPoint => ({
+    date: bucket,
+    label: isHourly ? bucket.split(' ')[1] : new Date(bucket).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }),
+    totalTokens: 0,
+    costUsd: 0,
+    requests: 0,
+  });
   const pointsMap = new Map<string, TimeSeriesPoint>();
+  if (timeSeriesRows.length) {
+    const days = { '24h': 1, '7d': 7, '30d': 30 } as const;
+    const now = Date.now();
+    const today = istBucket(now, isHourly);
+    const start = timeframe === 'custom' ? filter.from!
+      : timeframe === 'all' ? timeSeriesRows[0].bucket
+      : istBucket(now - days[timeframe] * 86_400_000, isHourly);
+    const end = timeframe === 'custom' && filter.to! < today ? filter.to! : today;
+    for (const bucket of bucketRange(start, end)) pointsMap.set(bucket, newPoint(bucket));
+  }
   for (const row of timeSeriesRows) {
     let point = pointsMap.get(row.bucket);
-    if (!point) {
-      const label = isHourly
-        ? row.bucket.split(' ')[1] || row.bucket
-        : new Date(row.bucket).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-      point = {
-        date: row.bucket,
-        label,
-        totalTokens: 0,
-        costUsd: 0,
-        requests: 0,
-      };
-      pointsMap.set(row.bucket, point);
-    }
+    if (!point) pointsMap.set(row.bucket, (point = newPoint(row.bucket)));
     const tTokens = Number(row.total_tokens || 0);
     const cUsd = Number(row.cost_usd || 0);
     const reqs = Number(row.request_count || 0);
@@ -443,7 +459,14 @@ export async function getTokenUsageMetrics(filter: MetricsFilter = {}): Promise<
     userEmail: r.user_email,
   }));
 
+  const allModels = await query<{ model: string }>('SELECT DISTINCT model FROM token_usage_logs ORDER BY model');
+  const allFeatures = await query<{ feature: string }>('SELECT DISTINCT feature FROM token_usage_logs ORDER BY feature');
+
   return {
+    options: {
+      models: allModels.map((r) => ({ id: r.model, label: getModelPricing(r.model).displayName || r.model })),
+      features: allFeatures.map((r) => ({ id: r.feature, label: featureName(r.feature) })),
+    },
     summary: {
       totalTokens,
       inputTokens,

@@ -33,7 +33,8 @@ export async function GET(req: NextRequest) {
   const dbUser = email ? await getUserByEmail(email).catch(() => null) : null;
   const config = await readConfig();
   const configUser = (config.users as any[]).find(u => (u.email || u.username || '').toLowerCase() === email);
-  const role = dbUser?.role || configUser?.role || userAny.role || (userAny.isAdmin ? 'admin' : 'agent');
+  const ownRole = dbUser?.role || configUser?.role || userAny.role || (userAny.isAdmin ? 'admin' : 'agent');
+  const role = ownRole === 'quality' ? 'admin' : ownRole; // QA reads every team, like an admin
 
   if (role !== 'tl' && role !== 'admin' && role !== 'agent') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 

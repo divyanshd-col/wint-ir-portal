@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 
-/** Quick notes and the holiday calendar, opened from the TL sidebar on any page. Notes stay in this browser. */
+/** Quick notes and the holiday calendar, opened from the sidebar on any page. Notes stay in this browser. */
 
 const StickyNoteIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -53,7 +53,7 @@ const NOTE_CATEGORIES: {
   },
   {
     key: 'General',
-    label: 'General TL Notes',
+    label: 'General',
     border: 'border-gray-200',
     badge: 'bg-gray-100 text-gray-700 border-gray-200',
     bg: 'bg-gray-50/40',
@@ -260,7 +260,13 @@ const HOLIDAY_LIST: HolidayItem[] = [
   },
 ];
 
-export default function TLTools({ tool, onClose }: { tool: 'notes' | 'calendar' | null; onClose: () => void }) {
+export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | 'calendar' | null; onClose: () => void; notesKey: string }) {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copyNote = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2500);
+  };
   // Notes State (Saved in LocalStorage)
   const [notes, setNotes] = useState<NoteItem[]>(DEFAULT_NOTES);
   const [newNoteText, setNewNoteText] = useState('');
@@ -286,22 +292,22 @@ export default function TLTools({ tool, onClose }: { tool: 'notes' | 'calendar' 
   // Load saved notes from LocalStorage on mount
   useEffect(() => {
     try {
-      const savedNotes = localStorage.getItem('wint_harsh_notes');
+      const savedNotes = localStorage.getItem(notesKey);
       if (savedNotes) {
         const parsed = JSON.parse(savedNotes);
         if (Array.isArray(parsed)) {
-          const sampleIds = new Set(['n_tl_1', 'n_tl_2', 'n_tl_3']);
+          const sampleIds = new Set(['n_tl_1', 'n_tl_2', 'n_tl_3', 'n_1', 'n_2', 'n_3', 'n_4']);
           const cleaned = parsed.filter((n: any) => !sampleIds.has(n?.id));
           setNotes(cleaned);
           if (cleaned.length !== parsed.length) {
-            localStorage.setItem('wint_harsh_notes', JSON.stringify(cleaned));
+            localStorage.setItem(notesKey, JSON.stringify(cleaned));
           }
         }
       }
     } catch {
       // ignore
     }
-  }, []);
+  }, [notesKey]);
 
   useEffect(() => {
     if (!tool) return;
@@ -326,7 +332,7 @@ export default function TLTools({ tool, onClose }: { tool: 'notes' | 'calendar' 
     setNewNoteText('');
     setExpandedCategories((prev) => ({ ...prev, [newNoteCategory]: true }));
     try {
-      localStorage.setItem('wint_harsh_notes', JSON.stringify(updated));
+      localStorage.setItem(notesKey, JSON.stringify(updated));
     } catch {
       // ignore
     }
@@ -339,7 +345,7 @@ export default function TLTools({ tool, onClose }: { tool: 'notes' | 'calendar' 
       setNotes((prev) => {
         const updated = prev.filter((n) => n.id !== id);
         try {
-          localStorage.setItem('wint_harsh_notes', JSON.stringify(updated));
+          localStorage.setItem(notesKey, JSON.stringify(updated));
         } catch {
           // ignore
         }
@@ -353,7 +359,7 @@ export default function TLTools({ tool, onClose }: { tool: 'notes' | 'calendar' 
     const updated = notes.filter((n) => n.id !== id);
     setNotes(updated);
     try {
-      localStorage.setItem('wint_harsh_notes', JSON.stringify(updated));
+      localStorage.setItem(notesKey, JSON.stringify(updated));
     } catch {
       // ignore
     }
@@ -497,6 +503,13 @@ export default function TLTools({ tool, onClose }: { tool: 'notes' | 'calendar' 
                                         </p>
                                         <div className="flex items-center justify-between mt-2 pt-1 border-t border-gray-50 text-[10px] text-gray-400">
                                           <span>{note.timestamp}</span>
+                                          <button
+                                            type="button"
+                                            onClick={() => copyNote(note.id, note.text)}
+                                            className="ml-auto mr-3 text-gray-400 hover:text-gray-700 transition cursor-pointer"
+                                          >
+                                            {copiedId === note.id ? 'Copied!' : 'Copy'}
+                                          </button>
                                           <button
                                             type="button"
                                             onClick={() => handleCompleteNote(note.id)}

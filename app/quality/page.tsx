@@ -31,7 +31,7 @@ export default async function QualityPage() {
   }
 
   if (!isPcg && role === 'quality') {
-    return <SimplifiedQADashboard qaName={name || email.split('@')[0] || 'QA'} qaEmail={email} />;
+    return <SimplifiedQADashboard qaName={name || email.split('@')[0] || 'QA'} />;
   }
 
   // Admin / QA / TL / Agent: QA Analytics Dashboard

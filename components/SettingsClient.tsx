@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { SCORING_MODELS, DEFAULT_GEMINI_MODEL } from '@/lib/models';
 import UsersManager, { type User } from './settings/UsersManager';
 import PcgUsersManager from './settings/PcgUsersManager';
@@ -58,7 +59,7 @@ interface SettingsClientProps {
   hasPcgAccess?: boolean;
   platformDomain?: string;
   activeDomain?: 'cx' | 'pcg';
-  /** Shown as a popup (not a full page): the shell fills the popup and scrolls inside it. */
+  /** Opened over another page: closing goes back to it. A direct visit closes to the home page. */
   inModal?: boolean;
 }
 
@@ -76,6 +77,34 @@ const ADMIN_SECTIONS = [
   { id: 'integrations', label: 'Integrations' },
 ];
 const SECURITY_SECTION = { id: 'security', label: 'Security' };
+
+// Sidebar grouping. The last two sit pinned at the bottom.
+const NAV_GROUPS = [
+  { title: '', ids: ['general', 'security'] },
+  { title: 'Quality', ids: ['prompt', 'thresholds', 'rubric', 'csat-bifurcation'] },
+  { title: 'Chatbot', ids: ['chatbot', 'kb'] },
+  { title: 'People', ids: ['users', 'pcg-users'] },
+  { title: 'Connections', ids: ['integrations', 'pcg-email'] },
+];
+const NAV_PINNED = ['tokens', 'history'];
+
+// What "Search settings" matches besides the section's own name: the settings inside it.
+const SECTION_KEYWORDS: Record<string, string> = {
+  general: 'qa scoring model llm provider gemini claude anthropic api key routing conversation history call analysis cx dashboard',
+  security: 'password',
+  prompt: 'iqs compliance agents',
+  thresholds: 'dispute owner pass fail score',
+  rubric: 'email parameters weights',
+  'csat-bifurcation': 'disposition rating',
+  chatbot: 'assistant router triage extractor',
+  kb: 'google docs documents refresh cache',
+  users: 'roles permissions skills teams agents tl qa',
+  'pcg-users': 'roles permissions skills teams agents',
+  integrations: 'slack pyannote quality alert sheet',
+  'pcg-email': 'mailbox',
+  tokens: 'cost spend',
+  history: 'audit changes restore',
+};
 
 // Outline icons for the settings nav, same stroke style as the main sidebar (sized to 16px by .quality-shell-sidebar-link svg).
 const SECTION_ICON_PATHS: Record<string, React.ReactNode> = {
@@ -156,6 +185,26 @@ export default function SettingsClient({
     : 'security';
 
   const [activeSection, setActiveSection] = useState(initialSection);
+  const [search, setSearch] = useState('');
+  const router = useRouter();
+  const close = () => (inModal ? router.back() : router.push('/'));
+  const needle = search.trim().toLowerCase();
+  const found = (ids: string[]) => ids.flatMap(id => SECTIONS.filter(s => s.id === id && `${s.label} ${SECTION_KEYWORDS[id] ?? ''}`.toLowerCase().includes(needle)));
+  const groups = NAV_GROUPS.map(g => ({ title: g.title, items: found(g.ids) })).filter(g => g.items.length);
+  const pinned = found(NAV_PINNED);
+  const firstMatch = groups[0]?.items[0] ?? pinned[0];
+  const navRow = (s: { id: string; label: string }) => (
+    <button
+      key={s.id}
+      type="button"
+      onClick={() => setActiveSection(s.id)}
+      aria-current={activeSection === s.id ? 'page' : undefined}
+      className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeSection === s.id ? ' active' : ''}`}
+    >
+      <span><SectionIcon id={s.id} /></span>
+      <span className="quality-shell-sidebar-label">{s.label}</span>
+    </button>
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -533,31 +582,49 @@ export default function SettingsClient({
 
 
   return (
-    // Same shell classes as RoleShell, so the settings nav looks and behaves like the main sidebar.
-    <div className={`quality-shell-container font-sans antialiased${inModal ? ' settings-modal' : ''}`}>
-     <div className="quality-shell-body">
-      <aside className={`quality-shell-sidebar${inModal ? ' in-modal' : ''}`}>
-        <div className="quality-shell-sidebar-head settings-nav-head">
-          <h1>Settings</h1>
-        </div>
-        <nav aria-label="Settings sections">
-          {SECTIONS.map(s => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setActiveSection(s.id)}
-              aria-current={activeSection === s.id ? 'page' : undefined}
-              className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeSection === s.id ? ' active' : ''}`}
-            >
-              <span><SectionIcon id={s.id} /></span>
-              <span className="quality-shell-sidebar-label">{s.label}</span>
-            </button>
+    <div className={`settings-shell font-sans antialiased${inModal ? '' : ' page'}`}>
+      {/* The sidebar classes keep the rows identical to the main sidebar, including the icon strip on phones. */}
+      <aside className="quality-shell-sidebar in-modal settings-nav">
+        <button type="button" onClick={close} className="quality-shell-sidebar-link quality-shell-sidebar-btn settings-back">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M19 12H5M12 19l-7-7 7-7" /></svg></span>
+          <span className="quality-shell-sidebar-label">Back to app</span>
+        </button>
+        <input
+          type="search"
+          className="settings-search"
+          placeholder="Search settings"
+          aria-label="Search settings"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && firstMatch) setActiveSection(firstMatch.id);
+            // Esc clears the search first; only an empty box lets Esc close Settings.
+            if (e.key === 'Escape' && search) { e.preventDefault(); setSearch(''); }
+          }}
+        />
+        <nav className="settings-nav-list" aria-label="Settings sections">
+          {groups.map(g => (
+            <React.Fragment key={g.title}>
+              {g.title && <div className="quality-shell-sidebar-title">{g.title}</div>}
+              {g.items.map(navRow)}
+            </React.Fragment>
           ))}
+          {!firstMatch && <p className="settings-empty">No settings match.</p>}
         </nav>
+        {pinned.length > 0 && <div className="settings-nav-pinned">{pinned.map(navRow)}</div>}
       </aside>
 
-      {/* Main content */}
-      <main className={`flex-1 w-full mx-auto px-10 py-7 space-y-10 ${['users', 'pcg-users', 'prompt', 'chatbot'].includes(activeSection) ? 'max-w-7xl' : 'max-w-3xl'}`}>
+      <div className="settings-panel">
+        <header className="settings-crumbs">
+          <h1>Settings</h1>
+          <span aria-hidden>›</span>
+          <span aria-current="page">{SECTIONS.find(s => s.id === activeSection)?.label}</span>
+          <button type="button" onClick={close} className="settings-close" aria-label="Close Settings" title="Close">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3 3l10 10M13 3L3 13" /></svg>
+          </button>
+        </header>
+      <main className="settings-main">
+      <div className={`w-full mx-auto space-y-10 ${['users', 'pcg-users', 'prompt', 'chatbot'].includes(activeSection) ? 'max-w-7xl' : 'max-w-3xl'}`}>
 
         {/* ── GENERAL ── */}
         {activeSection === 'general' && (
@@ -909,6 +976,7 @@ export default function SettingsClient({
             loadingUsers={loadingUsers}
             reloadUsers={loadUsers}
             showToast={showToast}
+            isSuperAdmin={isSuperAdmin}
           />
         )}
 
@@ -1069,8 +1137,9 @@ export default function SettingsClient({
           <SecuritySection onSuccess={() => showToast('Password updated successfully')} />
         )}
 
+      </div>
       </main>
-     </div>
+      </div>
 
       {/* Toast */}
       {toast && (
