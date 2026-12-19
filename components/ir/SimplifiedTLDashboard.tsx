@@ -58,12 +58,17 @@ export default function SimplifiedTLDashboard({
   const onPage = usePathname() === '/quality';
   if (onPage && section !== urlSection) setSection(urlSection);
 
-  // Keep the address in step with what is on screen, so refresh and Back return to it.
+  // Keep the address in step with what is on screen, so refresh and Back return to it. `query` is a dependency so that
+  // clicking the current section again (which drops the tab from the address) puts the tab back.
+  // Deferred: on first load this effect runs before Next starts tracking history, and rewriting the entry then wipes
+  // Next's state, which leaves popups stuck open and Back doing nothing.
+  const query = searchParams.toString();
   useEffect(() => {
     if (!onPage) return;
     const tab = section === 'performance' ? `sub=${perfSubTab}` : `channel=${section === 'quality' ? qualityChannel : disputeChannel}`;
-    window.history.replaceState(null, '', `/quality?section=${section}&${tab}`);
-  }, [onPage, section, perfSubTab, qualityChannel, disputeChannel]);
+    const t = setTimeout(() => window.history.replaceState(null, '', `/quality?section=${section}&${tab}`));
+    return () => clearTimeout(t);
+  }, [onPage, query, section, perfSubTab, qualityChannel, disputeChannel]);
 
   return (
     <div className="quality-shell-container">
