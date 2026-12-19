@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
-import { BOT_AGENT_IDS_SQL } from '@/lib/cx/bots';
+import { BOT_AGENT_IDS_SQL, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { extractDurationFromTranscript } from '@/lib/call-quality';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -197,7 +197,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Agent / Interaction filter: all | human_only (default: human_only for QA if applicable or 'all')
   const agentFilter = searchParams.get('agent_filter') || 'all';
   if (agentFilter === 'human_only') {
-    extraWhere += ` AND (a.name IS NULL OR a.name NOT IN ('Robylon AI', 'Robylon Automation')) AND (ce.agent_id IS NULL OR ce.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`;
+    extraWhere += ` AND (a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL})) AND (ce.agent_id IS NULL OR ce.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`;
     filters.agentFilter = 'human_only';
   }
 

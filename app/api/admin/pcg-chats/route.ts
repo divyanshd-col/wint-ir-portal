@@ -774,24 +774,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Dual chats count and co-handlers
   let dualChatsCount = 0;
   const dualCoHandlers: Array<{ name: string; count: number }> = [];
-  try {
-    const dualRows = await query<any>(`
-      SELECT preceding_rm_name, rm_name, COUNT(*) as count
-      FROM pcg_chat_evaluations
-      WHERE preceding_rm_name IS NOT NULL AND TRIM(preceding_rm_name) != ''
-        AND (is_tl = false OR is_tl IS NULL)
-        AND verdict != 'NOT_SCOREABLE' AND is_evaluable IS NOT FALSE AND iqs_score IS NOT NULL
-      GROUP BY preceding_rm_name, rm_name
-    `);
-    for (const d of dualRows) {
-      const c = Number(d.count || 0);
-      dualChatsCount += c;
-      dualCoHandlers.push({
-        name: `${d.preceding_rm_name} (RM) + ${d.rm_name} (AM)`,
-        count: c,
-      });
-    }
-  } catch { }
+  for (const d of dualRows) {
+    const c = Number(d.count || 0);
+    dualChatsCount += c;
+    dualCoHandlers.push({
+      name: `${d.preceding_rm_name} (RM) + ${d.rm_name} (AM)`,
+      count: c,
+    });
+  }
 
   return NextResponse.json({
     chats,

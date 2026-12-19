@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';

@@ -19,7 +19,7 @@ import {
 } from '@/lib/email/context-builder';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
 import AiEvaluationAuditBox, { type AiAuditSelection } from '@/components/quality/AiEvaluationAuditBox';
-import EmailMessageView, {
+import {
   EmailHistoryPanel,
   InternalNotesBlock,
   type InternalNote,

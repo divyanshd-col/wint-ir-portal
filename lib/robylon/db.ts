@@ -1,5 +1,5 @@
 import { query } from '@/lib/cx/db';
-import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID } from '@/lib/cx/bots';
+import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
 import { PARAM_ORDER, calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -727,9 +727,9 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
          )
     )`);
   } else if (opts.conversationType === 'human_only') {
-    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
+    conditions.push(`(a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL})) AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType === 'bot_only') {
-    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
+    conditions.push(`(a.name IN (${BOT_AGENT_NAMES_SQL}) OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType && opts.conversationType !== 'all') {
     params.push(opts.conversationType);
     conditions.push(`c.conversation_type = $${params.length}`);
