@@ -5,7 +5,7 @@
  */
 import { logFailure } from '@/lib/system-health/logger';
 import { todayIST } from '@/lib/ist';
-import { parseDisabled, rowKey, sanityFlags, settle } from './derive';
+import { carryForward, parseDisabled, rowKey, sanityFlags, settle } from './derive';
 import { scrapeGroww } from './sources/groww';
 import { scrapeStableBonds, type StableScrape } from './sources/stablebonds';
 import { scrapeGrip, type GripScrape } from './sources/grip';
@@ -48,6 +48,12 @@ export async function runBondScrape(trigger: 'cron' | 'manual', now = new Date()
       const prev = await latestSuccessfulRows(p).catch(() => [] as BondRow[]);
       const prevByKey = new Map(prev.map((r) => [rowKey(r), r]));
       for (const r of res.rows) r.flags = sanityFlags(r, prevByKey.get(rowKey(r)));
+      if (p === 'stable_money' && outcome.status === 'fulfilled' && !(outcome.value as StableScrape).complete) {
+        // Stable answered short even after every pass: keep last run's missing rows instead of showing them as gone.
+        const carried = carryForward(res.rows, prev);
+        res.rows.push(...carried);
+        if (carried.length) res.warnings.push(`${carried.length} carried from last run`);
+      }
       if (prev.length && res.rows.length < prev.length * 0.5) {
         res.warnings.push(`Only ${res.rows.length} bonds, down from ${prev.length} last run: check the page layout`);
       }
