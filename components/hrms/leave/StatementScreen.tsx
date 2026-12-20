@@ -15,6 +15,7 @@ const EMPTY = { from: '', to: '', pm: '', type: '' };
 /** The IST calendar day of an entry ('2026-11-19T15:06' is already IST wall clock). */
 const dayOf = (e: Entry) => e.at.slice(0, 10);
 function Ledger({ rows, total }: { rows: (Entry & Record<string, unknown>)[]; total: number }) {
+  const [now] = useState(() => Date.now()); // a payroll month that has locked is marked as sent, as in the prototype
   const cols: Col<Entry & Record<string, unknown>>[] = [
     { key: 'at', label: 'Date and time', w: 150, render: r => { const w = whenIst(r.at + ':00+05:30').split(' · '); return <span className="sm12" style={{ whiteSpace: 'nowrap' }}><div>{w[0]}</div><div className="mut">{w[1]} IST</div></span>; } },
     { key: 'type', label: 'Entry type', w: 180, render: r => <span className="row" style={{ gap: 6 }}><span style={{ fontWeight: 600 }}>{r.type}</span>{r.type === 'LOP' && <LopTag />}</span> },
@@ -23,7 +24,7 @@ function Ledger({ rows, total }: { rows: (Entry & Record<string, unknown>)[]; to
     { key: 'cr', label: 'Credit (+)', r: true, w: 90, render: r => r.amount > 0 ? <span className="qd" style={{ color: 'var(--green-400)' }}>+{q(r.amount)}</span> : <span className="mut">–</span> },
     { key: 'dr', label: 'Debit (−)', r: true, w: 90, render: r => r.amount < 0 ? <span className="qd">{q(r.amount)}</span> : <span className="mut">–</span> },
     { key: 'bal', label: 'Balance', r: true, w: 90, render: r => <QDays v={r.balance} /> },
-    { key: 'pm', label: 'Payroll month', w: 140, render: r => <span className="tag pm-open">{payrollOf(dayOf(r)).label.split(' ')[0]} payroll</span> },
+    { key: 'pm', label: 'Payroll month', w: 140, render: r => { const p = payrollOf(dayOf(r)); const mon = p.label.split(' ')[0]; return Date.parse(`${p.key}-24T23:59:00+05:30`) <= now ? <span className="tag pm-locked">Sent in {mon} payroll</span> : <span className="tag pm-open">{mon} payroll</span>; } },
   ];
   return <DataTable columns={cols} rows={rows} foot={<><span>{rows.length} of {total} entries · newest first · nothing is ever edited or deleted</span><span>Payroll month runs 25th to 24th. Times in IST.</span></>} />;
 }

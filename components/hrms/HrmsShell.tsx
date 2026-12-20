@@ -8,15 +8,16 @@ import { signOut } from 'next-auth/react';
 import { Avatar, Ico, cx } from './ui';
 import HrmsBell from './HrmsBell';
 import { activeKey, hrmsMenu } from './nav';
+import type { Perms } from '@/lib/leave-permissions-rules';
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Admin', quality: 'QA Analyst', tl: 'Team Lead', agent: 'IR Agent' };
 /** Screens tell the shell something changed (a decision, a cancel) so the Approvals count follows. */
 export const HRMS_CHANGED = 'hrms:changed';
 
 /** The prototype's app shell: black top bar (brand, bell, profile) and the left menu by role, around every HRMS page. */
-export default function HrmsShell({ role, name, email, skills, fontClass, children }: { role: string; name: string; email: string; skills?: string[]; fontClass: string; children: React.ReactNode }) {
+export default function HrmsShell({ role, name, email, skills, perms, fontClass, children }: { role: string; name: string; email: string; skills?: string[]; perms?: Perms; fontClass: string; children: React.ReactNode }) {
   const pathname = usePathname() || '/';
-  const sections = useMemo(() => hrmsMenu(role, skills), [role, skills]);
+  const sections = useMemo(() => hrmsMenu(role, skills, perms), [role, skills, perms]);
   const current = activeKey(pathname);
   const hasApprovals = sections.some(s => s.items.some(i => i.key === 'approvals'));
   const hasNotifPage = sections.some(s => s.items.some(i => i.key === 'notifications'));

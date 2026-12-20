@@ -7,6 +7,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
+/** Shows a message and clears it after `ms`. A newer message replaces the old one and gets its own full time (the old timer must not cut it short). */
+export const flash = (set: (v: string | null) => void, msg: string, ms = 3000) => { set(msg); if (flashTimer) clearTimeout(flashTimer); flashTimer = setTimeout(() => set(null), ms); };
 
 export const IC: Record<string, string[]> = {
   home: ['M3 11l9-8 9 8', 'M5 9.5V20h14V9.5'], list: ['M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01'], bell: ['M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z', 'M10 21h4'],

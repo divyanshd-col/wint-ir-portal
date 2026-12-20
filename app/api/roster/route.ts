@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/cx/db';
 import { rosterActor, withRosterErrors } from '@/lib/roster-server';
+import { loadPerms } from '@/lib/leave-permissions';
+import { permOf } from '@/lib/leave-permissions-rules';
 import { todayIST, isIsoDate } from '@/lib/ist';
 import { leaveReady } from '@/lib/leave-server';
 import { LIVE_STATUSES, leaveByDay, type LeaveLine } from '@/lib/leave';
@@ -43,7 +45,9 @@ const GET_ = async (req: NextRequest) => {
 
   const tlByUser = new Map(lines.map(l => [l.user_id, l.tl_user_id]));
   const nameById = new Map(people.map(p => [p.user_id, p.name]));
-  const canEdit = (uid: number) => actor.canManage && (actor.role === 'admin' || (actor.role === 'tl' && uid !== actor.userId && tlByUser.get(uid) === actor.userId));
+  const perms = await loadPerms();
+  const canPattern = permOf(perms, actor.role, 'roster_set'), canExtra = permOf(perms, actor.role, 'extra_days'); // Permissions: set roster pattern and skills, approve extra days
+  const canEdit = (uid: number) => (canPattern || canExtra) && actor.canManage && (actor.role === 'admin' || (actor.role === 'tl' && uid !== actor.userId && tlByUser.get(uid) === actor.userId));
 
   const rows = people.map(p => {
     const a = assigns.filter(x => x.user_id === p.user_id);
@@ -64,6 +68,6 @@ const GET_ = async (req: NextRequest) => {
     const cur = patternOn(assigns.filter(x => x.user_id === s.user_id && x.id !== s.id), s.starts_on, cycleOf(patterns));
     return { ...s, id: Number(s.id), from_pattern: cur, name: nameById.get(s.user_id) ?? '', canEdit: canEdit(s.user_id) };
   });
-  return NextResponse.json({ today, view, anchor, days, patterns, people: rows, scheduled: scheduledOut, holidays: holidayRows, leaveReady: hasLeave, viewer: actor });
+  return NextResponse.json({ today, view, anchor, days, patterns, people: rows, scheduled: scheduledOut, holidays: holidayRows, leaveReady: hasLeave, viewer: actor, can: { pattern: canPattern, extra: canExtra } });
 }
 export const GET = withRosterErrors(GET_);

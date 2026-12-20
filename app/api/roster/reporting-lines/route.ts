@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/cx/db';
 import { rosterActor, audit, withRosterErrors } from '@/lib/roster-server';
+import { requireRule } from '@/lib/leave-permissions';
 import { todayIST } from '@/lib/ist';
 import { asId, cleanText, isCxDomain, validateReportingLine } from '@/lib/roster';
 
@@ -8,6 +9,7 @@ import { asId, cleanText, isCxDomain, validateReportingLine } from '@/lib/roster
 const POST_ = async (req: NextRequest) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'role_change'); // Permissions
   if (actor.role !== 'admin') return NextResponse.json({ error: 'Only admins can change team leads.' }, { status: 403 });
   const b = await req.json().catch(() => ({}));
   const userId = asId(b.userId), tlUserId = asId(b.tlUserId);

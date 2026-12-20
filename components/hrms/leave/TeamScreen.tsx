@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { roleLabel, type CellKind, type Person as RosterPerson, type Pattern } from '@/components/roster/ui';
 import { MarkExtraDialog } from '../roster/RosterDialogs';
-import { Avatar, BalanceCard, Button, CopyId, DataTable, EmptyState, ErrorState, Field, LoadingState, LopTag, PageHeader, QDays, StatusBadge, cx, fd, type Col } from '../ui';
+import { Avatar, BalanceCard, Button, CopyId, DataTable, EmptyState, ErrorState, Field, LoadingState, LopTag, PageHeader, QDays, StatusBadge, cx, fd, type Col, flash } from '../ui';
 import { api } from './api';
 import { fr, halfLabel, sdt } from './format';
 
@@ -86,7 +86,7 @@ function PersonDetail({ id }: { id: number }) {
       <div className="card flush"><div style={{ padding: '16px 20px 8px' }} className="row"><span className="ov">Roster</span><span className="spacer" /><Link className="sm12" href="/roster">Open Roster ›</Link></div>
         <table className="tbl rt"><thead><tr>{d.roster.days.map(x => <th key={x} className={cx('rc', x === d.today && 'today')}><div>{WD[wd(x)]}</div><div>{Number(x.slice(8))} {MON[Number(x.slice(5, 7)) - 1]}</div></th>)}</tr></thead>
           <tbody><tr>{d.roster.days.map((x, i) => { const c = d.roster.cells[i]; return <td key={x} className={cx('rc', CELL[c], x === d.today && 'today', x < d.today && 'past')}>{CELLT[c]}</td>; })}</tr></tbody></table></div>
-      {mark && <MarkExtraDialog person={asRoster} patterns={d.patterns} today={d.today} onClose={() => setMark(false)} onDone={m => { setMark(false); setToast(m); setTimeout(() => setToast(null), 3000); void load(); }} />}
+      {mark && <MarkExtraDialog person={asRoster} patterns={d.patterns} today={d.today} onClose={() => setMark(false)} onDone={m => { setMark(false); flash(setToast, m, 3000); void load(); }} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );

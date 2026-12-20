@@ -143,7 +143,7 @@ export async function approvalsList(db: Db, viewer: Viewer, tab: 'waiting' | 'do
     const item: Record<string, unknown> = { request: r, person: { name: person.name, role: person.role }, tlName: tl?.name ?? null, appliedBy, leave, lop };
     if (tab === 'waiting' && rules) {
       const c = await approverContext(db, r, viewer);
-      const why = await db.query<{ text: string }>(`SELECT text FROM leave_events WHERE leave_id = $1 AND event IN ('sent','forwarded','moved_up') ORDER BY at DESC, id DESC LIMIT 1`, [id]);
+      const why = await db.query<{ text: string }>(`SELECT text FROM leave_events WHERE leave_id = $1 AND event IN ('sent','forwarded','moved_up','moved_down') ORDER BY at DESC, id DESC LIMIT 1`, [id]);
       const needed = noticeNeeded(c.stretch, rules), given = noticeGiven(r.start_date, toIstDate(new Date(r.applied_at)));
       const days = daysBetween(r.start_date, r.end_date);
       // who else is off on those days: an admin sees names, a TL only their own team

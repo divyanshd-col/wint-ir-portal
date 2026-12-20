@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Avatar, Banner, Button, CopyId, CountdownDeadline, CountdownFiveMin, DataTable, EmptyState, ErrorState, Field, LoadingState, LopTag, MovedUpTag, PageHeader, QDays, STATUSES, StatusBadge, Timeline, fd, type Col, type TlItem } from '../ui';
+import { Avatar, Banner, Button, CopyId, CountdownDeadline, CountdownFiveMin, DataTable, EmptyState, ErrorState, Field, LoadingState, LopTag, MovedUpTag, PageHeader, QDays, STATUSES, StatusBadge, Timeline, fd, type Col, type TlItem, flash } from '../ui';
 import { HRMS_CHANGED } from '../HrmsShell';
 import ChangeDialog, { type Act } from './ChangeDialog';
 import { api, whenIst } from './api';
@@ -80,7 +80,7 @@ const stateOf = (status: string, k: string, day: string, today: string) => {
   if (status === 'Approved' || status === 'Auto-approved' || status === 'Taken') return day < today ? 'Taken' : 'Upcoming';
   return 'Waiting';
 };
-const KIND: Record<string, TlItem['k']> = { approved: 'ok', auto_approved: 'ok', rejected: 'no', auto_rejected: 'no', cancelled: 'no', auto_cancelled: 'no', moved_up: 'up', forwarded: 'up', sent: 'up' };
+const KIND: Record<string, TlItem['k']> = { approved: 'ok', auto_approved: 'ok', rejected: 'no', auto_rejected: 'no', cancelled: 'no', auto_cancelled: 'no', moved_up: 'up', moved_down: 'up', forwarded: 'up', sent: 'up' };
 
 function RequestDetail({ id, today }: { id: string; today: string }) {
   const [d, setD] = useState<Detail | null>(null);
@@ -96,7 +96,7 @@ function RequestDetail({ id, today }: { id: string; today: string }) {
   if (!d) return <><div style={{ marginBottom: 20 }}>{back}</div><div className="card flush"><LoadingState rows={6} /></div></>;
   const r = d.request, a = d.ownerActions, charged = d.leave + d.lop, type = typeOf({ leave_days: d.leave, lop_days: d.lop });
   const who = withNow(r, d.tlName);
-  const done = (msg: string) => { setDlg(null); setToast(msg); setTimeout(() => setToast(null), 3000); void load(); changed(); };
+  const done = (msg: string) => { setDlg(null); flash(setToast, msg, 3000); void load(); changed(); };
   const mine = d.owner;
   const live = ['In process', 'Pending for approval', 'Auto-rejected', 'Approved', 'Auto-approved'].includes(r.status);
   const items: TlItem[] = d.events.map((e, i, all) => ({ t: e.text, at: whenIst(e.at, true) + ' IST', who: e.actor, reason: e.reason, k: KIND[e.event], now: live && i === all.length - 1 }));

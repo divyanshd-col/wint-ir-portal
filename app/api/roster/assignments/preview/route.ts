@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { query } from '@/lib/cx/db';
 import { rosterActor, assertCanEdit, withRosterErrors } from '@/lib/roster-server';
+import { requireRule } from '@/lib/leave-permissions';
 import { planMutation, scheduledRow, type Mutation } from '@/lib/leave-server';
 import { fmtQ } from '@/lib/leave';
 import { todayIST, isIsoDate } from '@/lib/ist';
@@ -13,6 +14,7 @@ import { asId } from '@/lib/roster';
 const POST_ = async (req: NextRequest) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'roster_set'); // Permissions
   const b = await req.json().catch(() => ({}));
   const today = todayIST();
   let userId: number, m: Mutation;

@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { Banner, Button, DataTable, EmptyState, ErrorState, LoadingState, PageHeader, Tabs, Toggle, cx, fd, q, type Col } from '../ui';
+import { Banner, Button, DataTable, EmptyState, ErrorState, LoadingState, PageHeader, Tabs, Toggle, cx, fd, q, type Col, flash } from '../ui';
 import { DlgShell, PvRow, ReasonField, DlgFoot } from '../dlg';
 import { HRMS_CHANGED } from '../HrmsShell';
 import { api, whenIst } from './api';
@@ -25,7 +25,7 @@ const CtrlRow = ({ k, help, children }: { k: string; help?: string; children: Re
 const SaveBar = ({ dirty, onSave, onReset }: { dirty: boolean; onSave: () => void; onReset: () => void }) => dirty ? <div className="savebar"><span className="b14">You have unsaved changes.</span><span className="spacer" /><Button kind="secondary" size="sm" onClick={onReset}>Discard</Button><Button size="sm" onClick={onSave}>Save changes</Button></div> : null;
 
 /** The prototype's save dialog: what changes (old → new), a warning where one applies, and a reason. */
-function SaveDlg({ title, lines, warn, onClose, onSave }: { title: string; lines: [string, string, string][]; warn?: string | null; onClose: () => void; onSave: (reason: string) => Promise<string | null> }) {
+export function SaveDlg({ title, lines, warn, onClose, onSave }: { title: string; lines: [string, string, string][]; warn?: string | null; onClose: () => void; onSave: (reason: string) => Promise<string | null> }) {
   const [r, setR] = useState(''); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const go = async () => { setBusy(true); setErr(null); const e = await onSave(r.trim()); setBusy(false); if (e) setErr(e); };
   return (
@@ -224,7 +224,7 @@ function LimitsTab({ d, save }: { d: Data; save: SaveFn }) {
   );
 }
 
-export function LogTable({ rows }: { rows: Data['log'] }) {
+export function LogTable({ rows, emptyBody = 'Every change to Controls is logged here, with who made it and why.' }: { rows: Data['log']; emptyBody?: string }) {
   const cols: Col<Data['log'][number] & Record<string, unknown>>[] = [
     { key: 'at', label: 'When', w: 190, render: r => <span className="sm12">{whenIst(r.at, true)} IST</span> },
     { key: 'who', label: 'Who', w: 190, render: r => <span className="sm12">{r.who}</span> },
@@ -233,8 +233,8 @@ export function LogTable({ rows }: { rows: Data['log'] }) {
     { key: 'new', label: 'New value', w: 220, render: r => <span className="sm12">{r.new}</span> },
     { key: 'reason', label: 'Reason', w: 220, render: r => <span className="sm12 mut">{r.reason}</span> },
   ];
-  if (!rows.length) return <div className="card"><EmptyState title="No changes yet" body="Every change to Controls is logged here, with who made it and why." /></div>;
-  return <DataTable columns={cols} rows={rows as (Data['log'][number] & Record<string, unknown>)[]} foot={<><span>{rows.length} changes · newest first</span><span>Every change is logged</span></>} />;
+  if (!rows.length) return <div className="card"><EmptyState title="No changes yet" body={emptyBody} /></div>;
+  return <DataTable columns={cols} rows={rows as (Data['log'][number] & Record<string, unknown>)[]} foot={<><span>{rows.length} {rows.length === 1 ? 'change' : 'changes'} · newest first</span><span>Every change is logged</span></>} />;
 }
 
 /** Controls (prototype page-controls.jsx): settings, holidays, rules, routing, daily limits and the change log, each with a warning and a reason before it saves. */
@@ -243,7 +243,7 @@ export default function ControlsScreen() {
   const [tab, setTab] = useState('leave'); const [toast, setToast] = useState<string | null>(null); const [today, setToday] = useState('');
   const load = useCallback(async () => { const r = await api<Data>('/api/leave/controls'); if (r.ok) { setD(r.data); setError(null); } else setError(r.error); }, []);
   useEffect(() => { queueMicrotask(() => { void load(); void api<{ today: string }>('/api/leave/me').then(m => { if (m.ok) setToday(m.data.today); }); }); }, [load]);
-  const say = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3000); };
+  const say = (m: string) => { flash(setToast, m, 3000); };
   const save: SaveFn = async (body, reason) => { const r = await api('/api/leave/controls', 'PUT', { ...body, reason }); if (!r.ok) return r.error; say('Saved and logged.'); await load(); window.dispatchEvent(new Event(HRMS_CHANGED)); return null; };
   const head = <PageHeader title="Controls" sub="Every setting in one place. Changes are made by HR, the Sr TL and the Manager, need a reason, and go into the change log." />;
   if (error) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load Controls" body={error} onRetry={load} /></div></div>;

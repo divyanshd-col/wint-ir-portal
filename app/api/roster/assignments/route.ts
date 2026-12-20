@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { withTransaction } from '@/lib/cx/db';
 import { rosterActor, assertCanEdit, audit, HttpError, withRosterErrors } from '@/lib/roster-server';
 import { applyReconciled, planMutation } from '@/lib/leave-server';
+import { requireRule } from '@/lib/leave-permissions';
 import { fmtDayLong } from '@/lib/leave';
 import { todayIST, isIsoDate } from '@/lib/ist';
 import { asId, cleanText } from '@/lib/roster';
@@ -10,6 +11,7 @@ import { asId, cleanText } from '@/lib/roster';
 const POST_ = async (req: NextRequest) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'roster_set'); // Permissions
   const b = await req.json().catch(() => ({}));
   const userId = asId(b.userId), toPattern = asId(b.toPattern);
   if (userId === null || toPattern === null || !isIsoDate(b.start)) return NextResponse.json({ error: 'Invalid request.' }, { status: 400 });

@@ -4,6 +4,8 @@ import { requireSkillCheck } from '@/lib/api-guard';
 import { getSkillsForPersona } from '@/lib/skills';
 import { withRosterErrors } from '@/lib/roster-server';
 import { isCxDomain } from '@/lib/roster';
+import { NOT_ALLOWED, loadPerms } from '@/lib/leave-permissions';
+import { permOf } from '@/lib/leave-permissions-rules';
 import type { ApplyInput } from '@/lib/leave-requests';
 import type { Half } from '@/lib/leave';
 
@@ -22,7 +24,13 @@ export async function leaveActor(skill: LeaveSkill | LeaveSkill[]): Promise<{ ac
   // the session may carry no skills: then it is the persona's, like requireSkillCheck does
   const skills = user.skills ?? await getSkillsForPersona(rows[0].role);
   const has = (s: string) => rows[0].role === 'admin' || skills.includes(s);
-  return { actor: { userId: rows[0].user_id, role: rows[0].role, name: rows[0].name, email, can: { use: has('leave:use:access') && ['agent', 'tl', 'quality'].includes(rows[0].role), approve: has('leave:approve:access') && ['tl', 'admin'].includes(rows[0].role) } }, response: null };
+  const role = rows[0].role;
+  // Permissions: "Apply for own leave, and see own leaves, balance statement and roster". A role switched off there loses the pages about their own leave
+  const own = permOf(await loadPerms(), role, 'own');
+  const can = { use: has('leave:use:access') && ['agent', 'tl', 'quality'].includes(role) && own, approve: has('leave:approve:access') && ['tl', 'admin'].includes(role) };
+  const asked = Array.isArray(skill) ? skill : [skill];
+  if (['agent', 'tl', 'quality'].includes(role) && !own && asked.includes('leave:use:access') && !(asked.includes('leave:approve:access') && can.approve)) return { actor: null, response: NextResponse.json({ error: NOT_ALLOWED }, { status: 403 }) };
+  return { actor: { userId: rows[0].user_id, role, name: rows[0].name, email, can }, response: null };
 }
 
 /** The apply form body. Dates must be real strings (an array or object must not pass as one); a missing end means one day. */

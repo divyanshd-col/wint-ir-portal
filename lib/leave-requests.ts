@@ -6,6 +6,7 @@ import { LIVE_STATUSES, fmtDayLong, fmtQ, quarter, type Half } from '@/lib/leave
 import { actionsFor, chargedDays, decide, noticeGiven, noticeNeeded, parseRules, splitLeaveLop, stretchDays, type Actions, type Decision, type FullHalf, type Rules, type SplitLine } from '@/lib/leave-rules';
 import { balanceOf, leaveReady, offCounts, type Db } from '@/lib/leave-server';
 import { isPayrollLocked } from '@/lib/leave-credits';
+import { loadPerms, rulePermsFrom } from '@/lib/leave-permissions';
 
 /** Leave requests: applying, the 5-minute window, the decision, cancelling, editing and approving. One person's requests are
  *  always decided one after another (a lock), so two people can never both take the last spot. */
@@ -21,7 +22,9 @@ export interface ApplyInput { start: string; startHalf: Half; end: string; endHa
 
 export async function loadRules(db: Db): Promise<ReturnType<typeof parseRules>> {
   const rows = await db.query<{ key: string; value: string }>(`SELECT key, value FROM leave_settings`);
-  return parseRules(Object.fromEntries(rows.map(r => [r.key, r.value])));
+  const out = parseRules(Object.fromEntries(rows.map(r => [r.key, r.value])));
+  if (out.rules) out.rules.perms = rulePermsFrom(await loadPerms(db)); // what Permissions allows TLs and admins to decide
+  return out;
 }
 
 /** True once migrations 038 and 039 are both in. */
@@ -107,6 +110,11 @@ export interface Preview {
 export async function computeRequest(db: Db, userId: number, input: ApplyInput, o: { appliedAt: Date; excludeLeaveId?: string; deciding?: boolean; behalf?: 'tl' | 'admin' }): Promise<Preview> {
   const person = await loadPerson(db, userId);
   if (person.status !== 'active' || !APPLY_ROLES.includes(person.role)) throw new HttpError(403, 'Leave is for agents, team leads and QA.');
+  const lastDay = (await db.query<{ d: string | null }>(`SELECT to_char(last_day_team, 'YYYY-MM-DD') AS d FROM users WHERE user_id = $1`, [userId]))[0]?.d ?? null;
+  if (lastDay && !o.deciding) { // last days are entered: no new leave from the person, and their TL or an admin can add leave only up to the last day
+    if (!o.behalf) throw new HttpError(403, 'Your last days are entered, so you can’t apply for new leave.');
+    if (input.end > lastDay) throw new HttpError(400, `${person.name}’s last day in the team is ${fmtDayLong(lastDay)}. Leave can only be added up to then.`);
+  }
   const { rules, missing } = await loadRules(db);
   if (!rules) throw new HttpError(409, `Leave rules aren’t set up yet (${missing.join(', ')}). Ask an admin.`);
   const appliedDate = toIstDate(o.appliedAt);
@@ -218,7 +226,7 @@ const REQ_COLS = `leave_id, user_id, type, status, applied_at, reason, to_char(s
  * first and then needed the users row for the foreign-key check on the ledger and notifications, so a cancel racing them
  * could deadlock. Call this before locking a request in any path that writes for it.
  */
-async function lockApplicant(db: Db, leaveId: string): Promise<void> {
+export async function lockApplicant(db: Db, leaveId: string): Promise<void> {
   await db.query(`SELECT 1 FROM users WHERE user_id = (SELECT user_id FROM leave_requests WHERE leave_id = $1) FOR UPDATE`, [leaveId]);
 }
 
@@ -364,6 +372,34 @@ export async function cancelRequest(db: Db, leaveId: string, userId: number, rea
   }
 }
 
+/**
+ * Last days: a request that runs past the last day in the team is cancelled as 'Cancelled (exit)'. Only the days still to come are cancelled and given back
+ * (days already taken stay taken). Returns the days given back.
+ */
+export async function cancelForExit(db: Db, leaveId: string, actorUserId: number, lastDay: string, reason: string): Promise<{ id: string; given: number } | null> {
+  await lockApplicant(db, leaveId);
+  const r = await getRequest(db, leaveId, true);
+  if (!r || !['In process', 'Pending for approval', 'Approved', 'Auto-approved'].includes(r.status) || r.end_date <= lastDay) return null;
+  const wasApproved = r.status === 'Approved' || r.status === 'Auto-approved';
+  const up = await db.query<{ a: string }>(`SELECT COALESCE(SUM(charge), 0) AS a FROM leave_days WHERE leave_id = $1 AND kind = 'leave' AND state = 'upcoming'`, [leaveId]);
+  const given = wasApproved ? Number(up[0].a) : 0;
+  await db.query(`UPDATE leave_days SET state = 'cancelled' WHERE leave_id = $1 AND state = 'upcoming'`, [leaveId]);
+  await db.query(`UPDATE leave_requests SET status = 'Cancelled (exit)', with_level = NULL, decided_at = NOW() WHERE leave_id = $1`, [leaveId]);
+  if (given > 0) {
+    await db.query(`INSERT INTO leave_ledger (user_id, entry_type, amount, leave_id, description, created_by_user_id) VALUES ($1,'Leave days given back',$2,$3,$4,$5)`,
+      [r.user_id, given, leaveId, `Leave cancelled because the last day in the team is ${fmtDayLong(lastDay)}: ${fmtQ(given)} day${given === 1 ? '' : 's'} given back`, actorUserId]);
+  }
+  const what = `${fmtDayLong(r.start_date)}${r.end_date !== r.start_date ? ` to ${fmtDayLong(r.end_date)}` : ''}`;
+  await addEvent(db, leaveId, actorUserId, 'cancelled', `Cancelled (exit): the last day in the team is ${fmtDayLong(lastDay)}.${given > 0 ? ' The days are back in the balance.' : ''}`, reason);
+  await notify(db, [r.user_id], `Your leave request ${leaveId} (${what}) was cancelled because your last day in the team is ${fmtDayLong(lastDay)}.`, leaveId);
+  if (wasApproved) {
+    const tl = await tlOfPerson(db, r.user_id);
+    const p = await loadPerson(db, r.user_id);
+    await notify(db, tl ? [tl.userId] : await adminIds(db, actorUserId), `${p.name}’s approved leave ${what} (${leaveId}) was cancelled: their last day in the team is ${fmtDayLong(lastDay)}.`, leaveId);
+  }
+  return { id: leaveId, given };
+}
+
 /** The person sends an auto-rejected request to a human. It stays with the TL (an admin if they have no TL) until someone decides. */
 export async function sendToTl(db: Db, leaveId: string, userId: number, reason?: string): Promise<void> {
   if (reason && reasonTooLong(reason)) throw new HttpError(400, reasonTooLong(reason)!);
@@ -372,7 +408,8 @@ export async function sendToTl(db: Db, leaveId: string, userId: number, reason?:
   if (!r || r.user_id !== userId) throw new HttpError(404, 'Request not found.');
   if (r.status !== 'Auto-rejected') throw new HttpError(409, 'Only an auto-rejected request can be sent to your TL.');
   const p = await loadPerson(db, userId);
-  const tl = p.role === 'agent' ? await tlOfPerson(db, userId) : null;
+  const tlRow = p.role === 'agent' ? await tlOfPerson(db, userId) : null;
+  const tl = tlRow && rulePermsFrom(await loadPerms(db)).tlApprove ? tlRow : null; // while TLs may not approve leave, it goes to an admin
   const level = tl ? 'tl' : 'admin';
   await db.query(`UPDATE leave_requests SET status = 'Pending for approval', with_level = $2, with_since = NOW(), sent_to_tl = TRUE, cancel_deadline = NULL WHERE leave_id = $1`, [leaveId, level]);
   await addEvent(db, leaveId, userId, 'sent', tl ? `Sent to your TL (${tl.name})` : 'Sent to an admin', reason || null);

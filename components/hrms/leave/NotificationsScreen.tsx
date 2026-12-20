@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Button, CopyId, EmptyState, ErrorState, LoadingState, PageHeader, Tabs, cx } from '../ui';
+import { Button, CopyId, EmptyState, ErrorState, LoadingState, PageHeader, Tabs, cx, flash } from '../ui';
 import { HRMS_CHANGED } from '../HrmsShell';
 import { api, whenIst } from './api';
 
@@ -38,7 +38,7 @@ export default function NotificationsScreen() {
   const changed = () => { void load(); window.dispatchEvent(new Event(HRMS_CHANGED)); };
   const markAll = async () => { await api('/api/notifications', 'POST', { action: 'read_all' }); changed(); };
   const okay = async (n: Item) => { await api(`/api/notifications/${n.id}`, 'POST'); changed(); };
-  const retry = async () => { setBusy(true); const r = await api('/api/leave/credit-status/retry', 'POST'); setBusy(false); setToast(r.ok ? 'Retry done. Only the missing credits were added, nobody is credited twice.' : r.error); setTimeout(() => setToast(null), 3500); changed(); };
+  const retry = async () => { setBusy(true); const r = await api('/api/leave/credit-status/retry', 'POST'); setBusy(false); flash(setToast, r.ok ? 'Retry done. Only the missing credits were added, nobody is credited twice.' : r.error, 3500); changed(); };
   const head = <PageHeader title="Notifications" sub="The same messages also come to you on Slack from the HRMS bot." />;
   if (error) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load your notifications" body={error} onRetry={load} /></div></div>;
   if (!d) return <div className="page">{head}<div className="card flush"><LoadingState rows={5} /></div></div>;

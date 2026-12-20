@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { roleLabel } from '@/components/roster/ui';
-import { Avatar, ErrorState, Field, LoadingState, PageHeader, QDays, fd } from '../ui';
+import { Avatar, ErrorState, Field, LoadingState, PageHeader, QDays, fd, flash } from '../ui';
 import { api } from './api';
 import ApplyForm, { type BehalfCfg } from './ApplyForm';
 import { sdt } from './format';
@@ -40,7 +40,7 @@ export default function ApplyBehalfScreen({ person }: { person: number | null })
     const r = await api<{ id: string; status: string; decider: string }>('/api/leave/apply-on-behalf', 'POST', { ...v, userId: p.userId });
     if (!r.ok) return r.error;
     const m = r.data.status === 'Approved' ? `Approved. ${first} is told on the HRMS.` : r.data.status === 'In process' ? `Submitted for ${first}. It’s In process for 5 minutes.` : `Submitted for ${first}. Sent to an admin.`;
-    setToast(m); setTimeout(() => setToast(null), 3000);
+    flash(setToast, m, 3000);
     setTimeout(() => router.push(`/leave/team?person=${p.userId}`), 900);
     return null;
   };

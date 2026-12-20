@@ -3,14 +3,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { roleLabel } from '@/components/roster/ui';
-import { Avatar, Banner, DataTable, EmptyState, ErrorState, Field, LoadingState, PageHeader, QDays, Tabs, fd, q, type Col } from '../ui';
+import { Avatar, Banner, DataTable, EmptyState, ErrorState, Field, LoadingState, PageHeader, QDays, Tabs, fd, q, type Col, flash } from '../ui';
 import { DlgFoot, PvRow, ReasonField } from '../dlg';
 import { HRMS_CHANGED } from '../HrmsShell';
 import { api, whenIst } from './api';
 
 interface Person { userId: number; name: string; role: string; status: string; tlName: string | null; balance: number; held: number; available: number }
 interface Recent { id: number; at: string; type: string; person: string; amount: number; payrollMonth: string | null; by: string; reason: string }
-interface Data { me: number; today: string; payrollMonth: string; payrollRange: string; negativeLimit: number; people: Person[]; recent: Recent[] }
+interface Data { me: number; can?: { adjust: boolean; cashOut: boolean }; today: string; payrollMonth: string; payrollRange: string; negativeLimit: number; people: Person[]; recent: Recent[] }
 type Kind = 'adjustment' | 'cash-out' | 'fnf';
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const pmShort = (key: string) => MON[Number(key.slice(5, 7)) - 1];
@@ -124,12 +124,14 @@ export default function AdjustmentsScreen() {
   const head = <PageHeader title="Adjustments and cash-outs" sub="Change a balance by hand, record a cash-out or an FnF payout. Every entry shows in the person’s Statement." />;
   if (error) return <div className="page">{head}<div className="card"><ErrorState title="Couldn’t load adjustments" body={error} onRetry={load} /></div></div>;
   if (!d) return <div className="page">{head}<div className="card flush"><LoadingState rows={5} /></div></div>;
-  const saved = (m: string) => { setToast(m); setTimeout(() => setToast(null), 3500); void load(); window.dispatchEvent(new Event(HRMS_CHANGED)); };
+  const tabs = [...(d.can?.adjust !== false ? [{ k: 'adjustment', label: 'Adjustment' }] : []), ...(d.can?.cashOut !== false ? [{ k: 'cash-out', label: 'Cash-out' }, { k: 'fnf', label: 'Paid in FnF' }] : []), { k: 'recent', label: 'Recent' }]; // Permissions: Adjust balances, Record cash-outs
+  const cur = tabs.some(t => t.k === tab) ? tab : tabs[0].k;
+  const saved = (m: string) => { flash(setToast, m, 3500); void load(); window.dispatchEvent(new Event(HRMS_CHANGED)); };
   return (
     <div className="page">
       {head}
-      <div style={{ marginBottom: 20 }}><Tabs tabs={[{ k: 'adjustment', label: 'Adjustment' }, { k: 'cash-out', label: 'Cash-out' }, { k: 'fnf', label: 'Paid in FnF' }, { k: 'recent', label: 'Recent' }]} value={tab} onChange={setTab} /></div>
-      {tab === 'recent' ? <RecentList rows={d.recent} /> : <AdjForm key={tab} kind={tab as Kind} d={d} onSaved={saved} />}
+      <div style={{ marginBottom: 20 }}><Tabs tabs={tabs} value={cur} onChange={setTab} /></div>
+      {cur === 'recent' ? <RecentList rows={d.recent} /> : <AdjForm key={cur} kind={cur as Kind} d={d} onSaved={saved} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );

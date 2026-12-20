@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { api } from './api';
-import { Banner, BalanceCard, Button, CopyId, CountdownDeadline, CountdownFiveMin, ErrorState, LoadingState, PageHeader, QDays, StatusBadge, Tabs, fd, q } from '../ui';
+import { Banner, BalanceCard, Button, CopyId, CountdownDeadline, CountdownFiveMin, ErrorState, LoadingState, PageHeader, QDays, StatusBadge, Tabs, fd, q, flash } from '../ui';
 import { HRMS_CHANGED } from '../HrmsShell';
 import ApplyForm from './ApplyForm';
 import ChangeDialog, { type Act, type ReqLike } from './ChangeDialog';
@@ -36,7 +36,7 @@ export default function HomeScreen() {
   const submit = async (v: { start: string; end: string; startHalf: string; endHalf: string; reason: string }) => {
     const r = await api<{ id: string }>('/api/leave/requests', 'POST', v);
     if (!r.ok) return r.error;
-    setToast('Submitted. It’s In process for 5 minutes.'); setTimeout(() => setToast(null), 3000); changed(); return null;
+    flash(setToast, 'Submitted. It’s In process for 5 minutes.', 3000); changed(); return null;
   };
   return (
     <div className="page">
@@ -96,7 +96,7 @@ export default function HomeScreen() {
           </div>
         </div>
       </div>
-      {dlg && <ChangeDialog req={dlg.req} act={dlg.act} onClose={() => setDlg(null)} onDone={m => { setDlg(null); setToast(m); setTimeout(() => setToast(null), 3000); changed(); }} />}
+      {dlg && <ChangeDialog req={dlg.req} act={dlg.act} onClose={() => setDlg(null)} onDone={m => { setDlg(null); flash(setToast, m, 3000); changed(); }} />}
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>
   );

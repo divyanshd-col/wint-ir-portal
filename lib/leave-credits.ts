@@ -3,6 +3,9 @@ import { addDays, toIstDate } from '@/lib/ist';
 import { cycleOf, isOff, patternOn, type Assignment, type Pattern } from '@/lib/roster';
 import { LIVE_STATUSES, fmtDayLong, fmtQ, quarter, type Half } from '@/lib/leave';
 import type { Db } from '@/lib/leave-server';
+import { partMonthCredit } from '@/lib/leave-people-rules';
+import { loadPerms } from '@/lib/leave-permissions';
+import { permOf } from '@/lib/leave-permissions-rules';
 
 /**
  * Credits: the monthly credit, the holiday extra day, LOP turning into leave, and the 9 am check. Every credit line carries a key
@@ -11,7 +14,10 @@ import type { Db } from '@/lib/leave-server';
 
 /** People who earn credits and use leave: the Manager (admin) is outside the leave rules. */
 export const CREDIT_ROLES = ['agent', 'tl', 'quality'];
-const ELIGIBLE = `u.status = 'active' AND u.platform_domain <> 'pcg' AND u.role IN ('agent','tl','quality')`;
+/** Someone added in People management earns from their joining date, even before they have set their password (status 'invited'). */
+const ELIGIBLE = `(u.status = 'active' OR (u.status = 'invited' AND u.joined_on IS NOT NULL)) AND u.platform_domain <> 'pcg' AND u.role IN ('agent','tl','quality')`;
+/** The day a person starts earning: their joining date, or the day their record was made for people from before joining dates were kept. */
+const SINCE = `COALESCE(u.joined_on, u.created_at::date)`;
 const WAITING_OR_LIVE = [...LIVE_STATUSES, 'In process', 'Pending for approval'];
 const HELD_STATUSES = ['In process', 'Pending for approval', 'Auto-rejected'];
 const floorQuarter = (n: number) => Math.floor(n * 4 + 1e-9) / 4;
@@ -81,9 +87,9 @@ const statusOf = (due: number, done: number): 'ok' | 'partial' => (done >= due ?
 /** Everyone due this month's credit who doesn't have it yet. People added after the 1st aren't due: they get a part-month credit when they are added. */
 async function monthlyMissing(db: Db, period: string): Promise<{ due: number; missing: string[] }> {
   const first = `${period}-01`;
-  const due = await db.query<{ c: string }>(`SELECT count(*) AS c FROM users u WHERE ${ELIGIBLE} AND u.created_at::date <= $1::date`, [first]);
+  const due = await db.query<{ c: string }>(`SELECT count(*) AS c FROM users u WHERE ${ELIGIBLE} AND ${SINCE} <= $1::date`, [first]);
   const miss = await db.query<{ name: string }>(
-    `SELECT u.name FROM users u WHERE ${ELIGIBLE} AND u.created_at::date <= $1::date
+    `SELECT u.name FROM users u WHERE ${ELIGIBLE} AND ${SINCE} <= $1::date
         AND NOT EXISTS (SELECT 1 FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $2) ORDER BY u.name`, [first, `monthly:${period}`]);
   return { due: Number(due[0].c), missing: miss.map(m => m.name) };
 }
@@ -95,12 +101,41 @@ export async function runMonthly(db: Db, period: string, t: Trigger): Promise<Ru
   const amount = monthlyAmount(yearly);
   await db.query(
     `INSERT INTO leave_ledger (user_id, entry_type, amount, description, credit_key)
-     SELECT u.user_id, 'Monthly credit', $1, $2, $3 FROM users u WHERE ${ELIGIBLE} AND u.created_at::date <= $4::date
+     SELECT u.user_id, 'Monthly credit', $1, $2, $3 FROM users u WHERE ${ELIGIBLE} AND ${SINCE} <= $4::date
      ON CONFLICT (user_id, credit_key) WHERE credit_key IS NOT NULL DO NOTHING`,
     [amount, `Monthly credit for ${monthLabel(period)}: ${yearly} days a year ÷ 12`, `monthly:${period}`, `${period}-01`]);
   const { due, missing } = await monthlyMissing(db, period);
   const done = due - missing.length;
   return record(db, { kind: 'monthly', period, due, done, amount, status: statusOf(due, done), note: missing.length ? `${missing.length} ${missing.length === 1 ? 'person' : 'people'} didn’t get the credit: ${missing.join(', ')}.` : null, missing }, t);
+}
+
+/**
+ * The first credit for someone who joins: the part-month credit (the ordinary monthly credit if they join on the 1st), one line, once.
+ * Returns what was credited, or null if they already have it.
+ */
+export async function creditJoiner(db: Db, userId: number, joinedOn: string, yearly: number, byUserId: number | null): Promise<{ amount: number; key: string } | null> {
+  const monthly = monthlyAmount(yearly);
+  const pc = partMonthCredit(joinedOn, monthly);
+  const period = joinedOn.slice(0, 7);
+  const key = pc.full ? `monthly:${period}` : `join:${period}`;
+  const desc = pc.full ? `Monthly credit for ${monthLabel(period)}: ${yearly} days a year ÷ 12`
+    : `Part-month credit for ${monthLabel(period)}: ${fmtQ(monthly)} × ${pc.left} ÷ ${pc.days} = ${pc.raw}, rounded up to a whole day`;
+  const r = await db.query(
+    `INSERT INTO leave_ledger (user_id, entry_type, amount, description, credit_key, created_by_user_id) VALUES ($1,'Monthly credit',$2,$3,$4,$5)
+     ON CONFLICT (user_id, credit_key) WHERE credit_key IS NOT NULL DO NOTHING RETURNING id`, [userId, pc.credit, desc, key, byUserId]);
+  return r.length ? { amount: pc.credit, key } : null;
+}
+
+/** People added with a joining date that has now come, who have no first credit yet. A rerun only fills gaps. */
+export async function runJoiners(db: Db, today: string): Promise<{ credited: number }> {
+  const yearly = await yearlyLeaveCount(db);
+  if (yearly === null) return { credited: 0 };
+  const rows = await db.query<{ user_id: number; joined_on: string }>(
+    `SELECT u.user_id, to_char(u.joined_on, 'YYYY-MM-DD') AS joined_on FROM users u
+      WHERE ${ELIGIBLE} AND u.joined_on IS NOT NULL AND u.joined_on <= $1::date AND u.joined_on >= $2::date ORDER BY u.joined_on, u.user_id`, [today, `${today.slice(0, 7)}-01`]);
+  let credited = 0;
+  for (const r of rows) if (await creditJoiner(db, r.user_id, r.joined_on, yearly, null)) credited++;
+  return { credited };
 }
 
 /**
@@ -127,7 +162,7 @@ export async function topUpMonthly(db: Db, period: string, yearly: number, byUse
 interface HolidayRow { user_id: number; name: string; amount: number; state: 'credit' | 'week-off' | 'leave' | 'no-roster' }
 /** Who is due the extra day for a holiday, from the roster and leave as they are now. */
 export async function holidayDue(db: Db, day: string): Promise<HolidayRow[]> {
-  const people = await db.query<{ user_id: number; name: string }>(`SELECT u.user_id, u.name FROM users u WHERE ${ELIGIBLE} AND u.created_at::date <= $1::date ORDER BY u.name`, [day]);
+  const people = await db.query<{ user_id: number; name: string }>(`SELECT u.user_id, u.name FROM users u WHERE ${ELIGIBLE} AND ${SINCE} <= $1::date ORDER BY u.name`, [day]);
   const patterns = await db.query<Pattern>(`SELECT id, label, off_weekdays, rotates FROM roster_patterns`);
   const cycle = cycleOf(patterns);
   const assigns = await db.query<Assignment & { user_id: number }>(`SELECT user_id, pattern_id, to_char(effective_from,'YYYY-MM-DD') AS effective_from FROM roster_assignments WHERE cancelled_at IS NULL`);
@@ -281,7 +316,7 @@ export async function creditCheck(db: Db, t: Trigger): Promise<RunOutcome> {
   if (ok) await db.query(`UPDATE notifications SET acked_at = NOW(), read_at = COALESCE(read_at, NOW()) WHERE kind = 'credit_alert' AND acked_at IS NULL`);
   else {
     const already = await db.query(`SELECT 1 FROM notifications WHERE kind = 'credit_alert' AND acked_at IS NULL AND created_at::date = CURRENT_DATE`);
-    if (!already.length) for (const uid of await adminIds(db)) await db.query(`INSERT INTO notifications (user_id, text, kind) VALUES ($1,$2,'credit_alert')`, [uid, note]);
+    if (!already.length && permOf(await loadPerms(db), 'admin', 'credit_alerts')) for (const uid of await adminIds(db)) await db.query(`INSERT INTO notifications (user_id, text, kind) VALUES ($1,$2,'credit_alert')`, [uid, note]);
   }
   return out;
 }
@@ -307,6 +342,7 @@ export async function runDaily(db: Db, step: 'credit' | 'convert' | 'check'): Pr
   out.holidays = [];
   for (const h of hols) (out.holidays as unknown[]).push(await runHoliday(db, h.day, t)); // a rerun only fills gaps
   if (today.endsWith('-01')) out.monthly = await runMonthly(db, today.slice(0, 7), t);
+  out.joiners = await runJoiners(db, today); // people whose joining date has come get their first credit
   out.converted = await convertLop(null, t);
   return out;
 }
@@ -336,7 +372,7 @@ export async function creditStatus(db: Db): Promise<CreditStatus> {
             (SELECT SUM(amount) FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $1) AS m_amount,
             (SELECT MIN(entry_at) FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $1) AS m_at,
             (SELECT SUM(amount) FROM leave_ledger l WHERE l.user_id = u.user_id AND l.credit_key = $2) AS h_amount
-       FROM users u WHERE ${ELIGIBLE} AND u.created_at::date <= $3::date ORDER BY u.name`, [`monthly:${period}`, hol ? `holiday:${hol.day}` : 'none', `${period}-01`]);
+       FROM users u WHERE ${ELIGIBLE} AND ${SINCE} <= $3::date ORDER BY u.name`, [`monthly:${period}`, hol ? `holiday:${hol.day}` : 'none', `${period}-01`]);
   const due = hol ? new Map((await holidayDue(db, hol.day)).map(r => [r.user_id, r])) : new Map<number, HolidayRow>();
   return {
     yearly: await yearlyLeaveCount(db), period,

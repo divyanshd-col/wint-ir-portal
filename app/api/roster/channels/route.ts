@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withTransaction } from '@/lib/cx/db';
 import { rosterActor, assertCanEdit, audit, withRosterErrors } from '@/lib/roster-server';
+import { requireRule } from '@/lib/leave-permissions';
 import { todayIST } from '@/lib/ist';
 import { asId, CHANNELS } from '@/lib/roster';
 
@@ -8,6 +9,7 @@ import { asId, CHANNELS } from '@/lib/roster';
 const PUT_ = async (req: NextRequest) => {
   const { actor, response } = await rosterActor('roster:manage:access');
   if (response) return response;
+  await requireRule(actor.role, 'roster_set'); // Permissions
   const b = await req.json().catch(() => ({}));
   const userId = asId(b.userId);
   // a missing or malformed list must never clear someone's channels by accident
