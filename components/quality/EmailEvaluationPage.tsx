@@ -246,7 +246,7 @@ export default function EmailEvaluationPage({
   const [emailComplianceOpen, setEmailComplianceOpen] = useState<Record<string, boolean>>({});
   const [emailParametersOpen, setEmailParametersOpen] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<Tab>(embedded ? 'disputes' : 'pending');
-  // A TL resolving a dispute changes only the score of the disputed parameters: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
+  // A TL resolving a dispute may change any parameter score: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
   const tlResolving = isTL && tab === 'disputes';
   // Deep link from the TL dispute list: ?tab=disputes&search=<ticket>. A TL with no link lands on Disputes.
   const urlParams = useSearchParams();
@@ -849,7 +849,7 @@ export default function EmailEvaluationPage({
             ...(!embedded ? [listItem('Disposition', dispositionFilter, [{ value: '', label: isAdmin ? 'All' : 'All mine' }, ...dispositionOptions.map(d => ({ value: d, label: d }))], setDispositionFilter)] : []),
             rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
             periodItem(period, setPeriod),
-            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
+            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
           ]}
           onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
           search={search} onSearch={setSearch} placeholder="Search ticket, query, email…"
@@ -1318,7 +1318,7 @@ export default function EmailEvaluationPage({
                                                   weight={def.defaultWeight}
                                                   disputed={isDisputed}
                                                   reason={currentReasoning[def.key] ?? ''}
-                                                  onChange={tlResolving && !isDisputed && item.challenged_params?.length ? undefined : (v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
+                                                  onChange={(v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
                                                   onReasonChange={tlResolving ? undefined : (r) => handleReasoningChange(item.message_id, def.key, r)}
                                                   last={idx === emailParams.length - 1}
                                                 />

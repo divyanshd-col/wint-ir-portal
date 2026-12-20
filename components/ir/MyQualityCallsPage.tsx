@@ -513,7 +513,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                           <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
                             {call.calledAt ? <T.DateTime value={call.calledAt} /> : call.date}
                           </td>
-                          <td style={{ ...TD_BASE, textAlign: 'right' }} onClick={e => e.stopPropagation()}>
+                          <td style={{ ...TD_BASE, textAlign: 'right' }}>
                             {(() => {
                               const actionState: IrDisputeActionState = pendingDispute
                                 ? 'pending'

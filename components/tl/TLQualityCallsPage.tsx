@@ -411,7 +411,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
               dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }),
               listItem('Disputes', disputeFilter, [
                 { value: '', label: 'All calls' },
-                { value: 'forwarded_to_tl', label: 'Pending TL review' },
+                { value: 'forwarded_to_tl', label: 'Disputed' },
                 { value: 'reviewed', label: 'Reviewed disputes' },
                 { value: 'none', label: 'No dispute' },
               ], v => { setDisputeFilter(v); setPage(0); }),
@@ -425,13 +425,14 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse', textAlign: 'left', tableLayout: 'fixed' }}>
               <colgroup>
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '12%' }} />
-                <col style={{ width: '17%' }} />
-                <col style={{ width: '22%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '11%' }} />
                 <col style={{ width: '14%' }} />
-                <col style={{ width: '8%' }} />
-                <col style={{ width: '15%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '13%' }} />
+                <col style={{ width: '7%' }} />
+                <col style={{ width: '14%' }} />
+                <col style={{ width: '12%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -442,18 +443,19 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                   <SortTh k="mobile" sort={sort} onSort={toggleSort} style={TH_BASE}>Mobile</SortTh>
                   <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>IQS</SortTh>
                   <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
+                  <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {loadingEntries ? (
                   <tr>
-                    <td colSpan={7} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
+                    <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
                       Loading team evaluated calls…
                     </td>
                   </tr>
                 ) : entries.length === 0 ? (
                   <tr>
-                    <td colSpan={7} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
+                    <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
                       No evaluated calls found for your team.
                     </td>
                   </tr>
@@ -472,16 +474,6 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                         >
                           <td style={TD_MONO}>
                             {call.callId}
-                            {call.disputeStatus && (call.disputeStatus === 'pending' || call.disputeStatus === 'ir_pending_tl') && (
-                              <span style={{ display: 'block', fontSize: 10, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
-                                Pending TL Review
-                              </span>
-                            )}
-                            {call.disputeStatus && (call.disputeStatus === 'reviewed' || call.disputeStatus === 'tl_resolved') && (
-                              <span style={{ display: 'block', fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
-                                Reviewed
-                              </span>
-                            )}
                           </td>
                           <td style={TD_BASE} onClick={e => e.stopPropagation()}>
                             {call.chatId ? (
@@ -499,6 +491,9 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                           <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
                             {call.calledAt ? <T.DateTime value={call.calledAt} /> : call.date}
                           </td>
+                          <td style={{ ...TD_BASE, textAlign: 'right' }}>
+                            {call.disputeStatus ? <DisputeStatusPill status={call.disputeStatus} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>—</span>}
+                          </td>
                         </tr>
 
                         {isExpanded && (
@@ -513,12 +508,13 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                             iqsScores={call.rawParameters || { scores: call.scores, evidence: call.reasoning }}
                             mode="view"
                             allowRaiseDispute={false}
+                            allowOverride={!['pending', 'ir_pending_tl', 'tl_forwarded'].includes(call.disputeStatus ?? '')}
                             onDisputeRaised={() => fetchEvaluatedCalls()}
-                            onDone={() => fetchEvaluatedCalls()}
+                            onDone={() => { setExpandedCallId(null); fetchEvaluatedCalls(); }}
                             onClose={() => setExpandedCallId(null)}
                             mobileNumber={call.mobileNumber}
                             durationSeconds={call.durationSeconds}
-                            colSpan={7}
+                            colSpan={8}
                           />
                         )}
                       </Fragment>

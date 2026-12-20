@@ -9,7 +9,6 @@ import type { TLChatRow } from '@/app/api/cx/tl/chats/route';
 import type { TLDisputeRow } from '@/app/api/cx/tl/disputes/route';
 import { getDisputeClassification, formatParamLabel, isJunkDisposition } from '@/lib/quality';
 import { DisputeThread } from '@/components/quality/DisputeThread';
-import { rowClick } from '@/components/quality/rowClick';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { CsatPill, csatLabel } from '@/components/quality/csat';
 import UISelect from '@/components/quality/UISelect';
@@ -78,7 +77,7 @@ export function DisputeStatusPill({
   let label = '';
 
   if (status === 'pending' || status === 'ir_pending_tl') {
-    label = 'Pending TL review';
+    label = 'Disputed';
   } else if (status === 'tl_forwarded') {
     if (role === 'tl') {
       label = 'Dispute raised by TL';
@@ -197,7 +196,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
           rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
           multiItem('CSAT', csat, ['5', '3', '1'].map(v => ({ value: v, label: csatLabel(v) ?? v })), setCsat),
           dateItem(from, to, (f, t) => { setFrom(f); setTo(t); }),
-          listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
+          listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
         ]}
         onReset={() => { setChatIdSearch(''); setAgent(''); setFrom(''); setTo(''); setIqsMin(''); setIqsMax(''); setCsat([]); setDisputeFilter(''); setPage(1); }}
         search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
@@ -207,11 +206,11 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
           <col style={{ width: '16%' }} />
-          <col style={{ width: '41.4%' }} />
+          <col style={{ width: '36.4%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '12.6%' }} />
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '13%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -243,23 +242,13 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
           ) : (
             sorted1.map(chat => (
               <React.Fragment key={chat.chatId}>
-                <tr data-row-click onClick={rowClick(() => setExpandedId(prev => prev === chat.chatId ? null : chat.chatId))}
+                <tr {...rowProps(() => setExpandedId(prev => prev === chat.chatId ? null : chat.chatId))}
                   style={{ background: expandedId === chat.chatId ? 'var(--accent-weak)' : undefined }}
                   onMouseEnter={e => { if (expandedId !== chat.chatId) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
                   onMouseLeave={e => { if (expandedId !== chat.chatId) e.currentTarget.style.background = ''; }}
                 >
                   <td style={tdMono}>
                     <ChatIdCell chatId={chat.chatId} />
-                    {chat.disputeStatus && (chat.disputeStatus === 'pending' || chat.disputeStatus === 'ir_pending_tl') && (
-                      <span style={{ display: 'block', fontSize: 10, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
-                        Pending TL Review
-                      </span>
-                    )}
-                    {chat.disputeStatus && (chat.disputeStatus === 'reviewed' || chat.disputeStatus === 'tl_resolved') && (
-                      <span style={{ display: 'block', fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
-                        Reviewed
-                      </span>
-                    )}
                   </td>
                   <td style={{ ...td, fontWeight: 500 }}>{chat.agentName}</td>
                   <td style={tdNum}>
@@ -278,22 +267,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
                   </td>
                   <td style={{ ...td, paddingLeft: 32 }}><CSATBadge score={chat.csatScore} /></td>
                   <td style={{ ...td, textAlign: 'right' }}>
-                    <button
-                      onClick={() => setExpandedId(prev => prev === chat.chatId ? null : chat.chatId)}
-                      style={{
-                        background: 'none', border: 0, padding: 0,
-                        fontFamily: 'inherit', fontSize: 12, fontWeight: 500,
-                        color: 'var(--qa-text)', cursor: 'pointer',
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                      }}
-                    >
-                      View{' '}
-                      <span style={{
-                        fontSize: 11, color: 'var(--qa-text-2)',
-                        transform: expandedId === chat.chatId ? 'rotate(180deg)' : 'none',
-                        transition: 'transform 0.15s', display: 'inline-block',
-                      }}>▾</span>
-                    </button>
+                    {chat.disputeStatus ? <DisputeStatusPill status={chat.disputeStatus} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>—</span>}
                   </td>
                 </tr>
                 {expandedId === chat.chatId && (
@@ -308,8 +282,9 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
                     mobileNumber={chat.mobileNumber}
                     mode="view"
                     allowRaiseDispute={false}
+                    allowOverride={!['pending', 'ir_pending_tl', 'tl_forwarded'].includes(chat.disputeStatus ?? '')}
                     onDisputeRaised={() => fetchChats(page)}
-                    onDone={() => setExpandedId(null)}
+                    onDone={() => { setExpandedId(null); fetchChats(page); }}
                     onClose={() => setExpandedId(null)}
                     colSpan={6}
                     conversationType={chat.conversationType}

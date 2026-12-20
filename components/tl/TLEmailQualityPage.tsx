@@ -11,6 +11,7 @@ import ScoreRing from '@/components/quality/ScoreRing';
 import { usePaging, useServerPaging, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
+import EmailScoreOverride from '@/components/tl/EmailScoreOverride';
 import EmailMessageView, {
   CustomerCoreQueryCard,
   CustomerEmailThreadCard,
@@ -694,7 +695,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                 rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
                 periodItem(period, setPeriod),
                 listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Breached' }], v => setComplianceFilter(v as '' | 'compliant' | 'breach')),
-                listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
+                listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
               ]}
               onReset={() => { setTicketSearch(''); setSelectedAgent(''); setComplianceFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}
               search={ticketSearch} onSearch={setTicketSearch} placeholder="Search ticket ID…"
@@ -707,11 +708,10 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                 <colgroup>
                   <col style={{ width: '12%' }} />
                   <col style={{ width: '17%' }} />
-                  <col style={{ width: '28.4%' }} />
+                  <col style={{ width: '32%' }} />
                   <col style={{ width: '8%' }} />
-                  <col style={{ width: '13%' }} />
-                  <col style={{ width: '13%' }} />
-                  <col style={{ width: '8.6%' }} />
+                  <col style={{ width: '14%' }} />
+                  <col style={{ width: '17%' }} />
                 </colgroup>
                 <thead>
                   <tr>
@@ -720,20 +720,19 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                     <SortTh k="intent" sort={sortR} onSort={toggleSortR} style={th}>Disposition</SortTh>
                     <SortTh k="iqs" sort={sortR} onSort={toggleSortR} style={{ ...th, textAlign: 'right' }}>IQS</SortTh>
                     <SortTh k="date" sort={sortR} onSort={toggleSortR} style={th}>Date</SortTh>
-                    <SortTh k="dispute" sort={sortR} onSort={toggleSortR} style={th}>Status</SortTh>
-                    <th style={{ ...th, textAlign: 'right' }}>Action</th>
+                    <SortTh k="dispute" sort={sortR} onSort={toggleSortR} style={{ ...th, textAlign: 'right' }}>Action</SortTh>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={7} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
+                      <td colSpan={6} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
                         Loading team email replies…
                       </td>
                     </tr>
                   ) : paging.pageItems.length === 0 ? (
                     <tr>
-                      <td colSpan={7} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
+                      <td colSpan={6} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
                         No replies matching selected filters
                       </td>
                     </tr>
@@ -744,26 +743,15 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                       return (
                         <React.Fragment key={reply.message_id}>
                           <tr
-                            onClick={() => setExpandedId(isExpanded ? null : reply.message_id)}
+                            {...rowProps(() => setExpandedId(isExpanded ? null : reply.message_id))}
                             style={{
                               background: isExpanded ? 'var(--accent-weak)' : undefined,
-                              cursor: 'pointer',
                             }}
                             onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
                             onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = ''; }}
                           >
                             <td style={tdMono}>
                               <TicketLinkButton id={reply.chat_id ?? reply.ticket_id} label={reply.chat_id ?? `${reply.ticket_id.slice(0, 8)}…`} />
-                              {reply.dispute_status === 'Raised' && (
-                                <span style={{ display: 'block', fontSize: 10, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
-                                  Pending TL Review
-                                </span>
-                              )}
-                              {(reply.dispute_status === 'Resolved' || reply.dispute_status === 'TL_Resolved') && (
-                                <span style={{ display: 'block', fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
-                                  Reviewed
-                                </span>
-                              )}
                             </td>
                             <td style={{ ...td, fontWeight: 500 }}>
                               {reply.agent_name || 'Unassigned'}
@@ -787,23 +775,18 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                 </td>
                               );
                             })()}
-                            <td style={{ ...td, fontSize: 13 }}>
+                            <td style={{ ...td, fontSize: 13, textAlign: 'right', color: 'var(--qa-text-2)' }}>
                               {reply.dispute_status && reply.dispute_status !== 'None' ? (
                                 disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)
                               ) : (
                                 <span style={{ color: 'var(--qa-text-3)' }}>—</span>
                               )}
                             </td>
-                            <td style={{ ...td, textAlign: 'right' }}>
-                              <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--qa-text-2)' }}>
-                                {isExpanded ? 'Hide ▲' : 'View ▼'}
-                              </span>
-                            </td>
                           </tr>
 
                           {isExpanded && (
                             <tr className="eval-panel-row">
-                              <td colSpan={7} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
+                              <td colSpan={6} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
                                 <EmailSplit
                                   conversation={<>
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -953,14 +936,24 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                         compliancePassed={reply.compliance_passed}
                                       />
 
-                                      <CxEmailParamsAccordion
-                                        emailParams={emailParams}
-                                        parameterScores={reply.parameter_scores}
-                                        expandedParams={expandedParams}
-                                        onToggleParam={toggleParam}
-                                        paramKeyPrefix={reply.message_id}
-                                        challengedParams={reply.challenged_params}
-                                      />
+                                      {(() => {
+                                        const breakdown = (
+                                            <CxEmailParamsAccordion
+                                              emailParams={emailParams}
+                                              parameterScores={reply.parameter_scores}
+                                              expandedParams={expandedParams}
+                                              onToggleParam={toggleParam}
+                                              paramKeyPrefix={reply.message_id}
+                                              challengedParams={reply.challenged_params}
+                                            />
+                                        );
+                                        const mayOverride = (session?.user as any)?.role === 'tl' && !['Raised', 'Under_Review'].includes(reply.dispute_status ?? '');
+                                        return mayOverride ? (
+                                          <EmailScoreOverride key={reply.message_id} messageId={reply.message_id} parameterScores={reply.parameter_scores} emailParams={emailParams} onSaved={fetchData}>
+                                            {breakdown}
+                                          </EmailScoreOverride>
+                                        ) : breakdown;
+                                      })()}
                                     </div>
 
                                   </>}
