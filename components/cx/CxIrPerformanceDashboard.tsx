@@ -455,7 +455,7 @@ export default function CxIrPerformanceDashboard({
           <p style={{ margin: '6px 0 0 0', fontSize: 12, color: 'var(--color-text-tertiary)' }}>Try selecting a wider date range like Last 30 Days or All Time.</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+        <div className="motion-stagger" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
           {/* =================================================================== */}
           {/* 1. TOP PERFORMERS (FILTERED BY SELECTED PERIOD)                     */}
           {/* =================================================================== */}

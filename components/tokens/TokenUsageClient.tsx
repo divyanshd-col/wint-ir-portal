@@ -362,7 +362,7 @@ export default function TokenUsageClient() {
                           <div className="flex items-center gap-2">
                             <div className="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
                               <div
-                                className="bg-accent h-full rounded-full transition-all"
+                                className="motion-bar bg-accent h-full rounded-full transition-all"
                                 style={{ width: `${Math.min(100, m.sharePercent)}%` }}
                               />
                             </div>
@@ -407,6 +407,8 @@ export default function TokenUsageClient() {
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
+                        animationBegin={0}
+                        animationDuration={400}
                         data={pieData}
                         cx="50%"
                         cy="50%"
@@ -458,7 +460,7 @@ export default function TokenUsageClient() {
                         formatter={(val: any) => [formatTokenCount(Number(val)) + ' tokens', 'Total Tokens']}
                         labelStyle={{ color: 'var(--qa-text)', fontWeight: 600 }}
                       />
-                      <Bar dataKey="tokens" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                      <Bar animationDuration={400} dataKey="tokens" fill="var(--accent)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -503,6 +505,7 @@ export default function TokenUsageClient() {
                       labelStyle={{ color: 'var(--qa-text)', fontWeight: 600 }}
                     />
                     <Area
+                      animationDuration={400}
                       type="monotone"
                       dataKey="totalTokens"
                       stroke="var(--accent)"

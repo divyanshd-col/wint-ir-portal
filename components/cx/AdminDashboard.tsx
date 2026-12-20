@@ -193,7 +193,7 @@ function CsatStrip({ good, cbb, bad, total }: { good: number; cbb: number; bad: 
   const badPct  = Math.round((bad  / total) * 100);
   return (
     <div>
-      <div className="flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
+      <div className="motion-bar flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
         <div className="bg-emerald-400 transition-all" style={{ width: `${goodPct}%` }} />
         <div className="bg-orange-300 transition-all"  style={{ width: `${cbbPct}%`  }} />
         <div className="bg-gray-200 transition-all"   style={{ width: `${badPct}%`  }} />
@@ -229,7 +229,7 @@ function IqsHealth({ excellent, warn, risk }: { excellent: number; warn: number;
   const riskPct = Math.round((risk      / total) * 100);
   return (
     <div>
-      <div className="flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
+      <div className="motion-bar flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
         <div className="bg-emerald-400 transition-all" style={{ width: `${excPct}%` }} />
         <div className="bg-orange-300 transition-all"  style={{ width: `${warnPct}%` }} />
         <div className="bg-gray-200 transition-all"   style={{ width: `${riskPct}%` }} />
