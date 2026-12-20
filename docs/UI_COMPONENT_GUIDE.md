@@ -1,6 +1,6 @@
 # UI Component Guide (context for humans and AI assistants)
 
-How the Wint IR Portal UI is built, which shared pieces exist, and the conventions every page follows. Read this before changing any screen. It also records what changed in the UI overhaul + Email Quality work (branch `feat/ui-overhaul-email-quality`).
+How the Wint IR Portal UI is built, which shared pieces exist, and the conventions every page follows. Read this before changing any screen. The must-follow rules are in [`AGENTS.md`](../AGENTS.md); this guide gives the detail, and `AGENTS.md` wins if the two disagree. It also records what changed in the UI overhaul + Email Quality work (branch `feat/ui-overhaul-email-quality`).
 
 - Stack: Next.js 16 App Router, React, Tailwind 3 (utility classes) plus inline `style={{}}` with CSS variables, next-auth session (`role`, `skills`).
 - Styling is token based. **Never hard-code a hex colour in new UI**; use a token so light/dark mode works.
@@ -19,6 +19,8 @@ Defined in `app/globals.css` (light defaults) and `app/dark-theme.css` (shell to
 | Global (`--color-*`) | everything else, Tailwind-style pages, chat | `--color-background-primary/secondary/tertiary` (+ `-danger/-warning/-success/-info`), `--color-text-primary/secondary/tertiary` (+ status), `--color-border-tertiary/secondary` |
 
 Plus brand: `--accent` (light `#1f7a4d`, dark `#4cc287`), `--accent-hover`, `--accent-active`, `--accent-weak`, `--accent-on`.
+
+Card type: `.stat-label` (Geist Mono), `.stat-value` and `.card-title` (Newsreader), coloured by `--card-ink`, `--card-label`, `--card-sub`; the two fonts are loaded in `app/layout.tsx`. Charts use `--chart-1` to `--chart-8`; a third category colour is `--alt-bg` / `--alt-fg` / `--alt-bd`. Transcript bubbles use `--tx-cust-*` and `--tx-agent-*`. IQS bands (85 / 70) come from `iqsTheme()` in `lib/quality.ts`.
 
 Font stacks: `--qa-sans` and `--qa-mono` (in `app/globals.css`, same in both themes). Use these instead of a local `SANS` / `MONO` constant.
 
@@ -45,16 +47,10 @@ Dark mode is a deep green-black with green-tinted surface steps and a brighter g
 | Pass / fail (+ soft) | `#4cc287` `#1c3326` / `#f07167` `#3a1d1a` | |
 | Marker (blue) | `#7c94f5` | focus ring + change markers |
 
-### Why old pages work in dark mode (what `dark-theme.css` covers)
-Most pages predate the tokens and hard-code light colours, so the dark layer catches them. Know what exists before adding more:
-- **Tailwind classes:** `bg-white`, `bg-gray/slate/stone-50..200`, borders, text greys, status tints, hover variants, `disabled:` variants, plus every colour family (indigo, violet, pink, teal, cyan, sky, lime, orange ... shades 50-950 and their `/50`-style opacity variants).
-- **Inline styles in two forms:** the hex form (`background:#fff`, as server-rendered) **and** the `rgb(r, g, b)` form (what the browser writes back once React updates an element). A rule for only one form silently misses half the elements.
-- **Filled controls:** anything filled with `--qa-gray-700` or `--qa-text` (a light fill in dark) gets `--qa-on-text` text, so hard-coded white labels on active tabs, Submit buttons and selected answers stay readable. Count badges inside them get a dark tint.
-- **Transcript bubbles** filled with `--qa-gray-700` keep a light fill with dark text (the executive side), investor bubbles stay dark.
-- **HTML email bodies** (`.email-html-body`) have the sender's own colours neutralised (transparent backgrounds, light text, accent links), since emails ship dark text and white boxes.
-- **Internal Slack notes** (`.email-internal-note-content`) use the warning tint with warm text.
+### Older pages in dark mode
+`app/dark-theme.css` holds the dark token values and a few catch-all rules for older pages that still use light Tailwind classes or fixed colours. Unused rules were removed, so do not rely on a catch-all existing and do not add new ones: use a token. Tailwind's `dark:` variant follows `<html data-theme>`, not the OS setting.
 
-To check a page: toggle dark, open each tab and expand a row, and look for light surfaces and text below ~3:1 contrast against its background (the dark sweep did this with a small script over `getComputedStyle`). New code should still use tokens instead of relying on these catch-alls.
+To check a page: toggle dark, open each tab and expand a row, and look for light surfaces and text below about 3:1 contrast.
 
 Rules of thumb:
 - Page ground = `var(--page-bg)`; cards/tables = `var(--qa-card)` (quality pages) or `var(--color-background-primary)`; muted text = `--qa-text-2` / `--qa-text-3`; borders = `--qa-border` / `--qa-border-sub`.
@@ -62,49 +58,21 @@ Rules of thumb:
 - A filled dark control in both modes: `background: var(--color-text-primary); color: var(--color-background-primary)` (the chat send button does this).
 
 ### Theme switching
-- `<html data-theme="light|dark">`. Set before first paint by an inline script in `app/layout.tsx` (saved choice in `localStorage['wint_theme']`, else the OS setting). The toggle is in the top bar.
-- `app/dark-theme.css` also remaps common Tailwind colour classes (`bg-white`, `bg-gray-50`, `border-gray-200`, status tints, `hover:` variants) and inline styles with fixed light hex values (`style*="background:#fff"` etc.) so older pages work in dark. New code should use tokens and not rely on these catch-alls.
+- `<html data-theme="light|dark">`. Set before first paint by an inline script in `app/layout.tsx` (saved choice in `localStorage['wint_theme']`, else the OS setting). The toggle is in the account menu at the foot of the sidebar.
 
 ---
 
 ## 2. App shell and navigation
 
-```
-app/layout.tsx  ->  <Providers><TopBar/>{children}</Providers>
-                    each section layout adds its own sidebar shell
-```
-
-### Top bar: `components/shell/TopBar.tsx` + `app/topbar.css`
-- Three-column grid (`minmax(0,1fr) auto minmax(0,1fr)`): logo left, **tab pill centred**, theme toggle + account menu right. On phones (<=640px) it becomes `auto 1fr auto` and the pill scrolls horizontally.
-- Tabs come from `lib/nav.ts` (pure, unit-tested in `scripts/nav.test.ts`): `topTabs(role, skills)` returns Chat / Analytics / Quality / Settings filtered by skill (`chat:access`, `analytics:access`, `quality:analytics:access`, `settings:manage:access`; admin sees all). `activeTab(pathname)` maps routes to a tab (`/chat`; `/analytics`, `/call-analysis`, `/cx`; `/quality`, `/tl`, `/agent`; `/settings`, `/tokens`).
-- Hidden on `/login`, `/setup`, `/set-password` (`isAuthPath`) and when unauthenticated.
-- It injects a small `<style>` that subtracts `--topbar-h` (48px, set in `app/topbar.css`) from Tailwind's `h-screen` / `min-h-screen`, so pages sized with those classes still fit.
-- Account menu shows name, email, role chip and Sign out.
-
-### Sidebars: `components/RoleShell.tsx`
-`RoleShell` renders the left sidebar + `<main>` for a section. Props: `role`, `skills`, `navItems: NavItem[]`, `roleLabel`.
-
-```ts
-interface NavItem { label; href; icon; roles?: string[]; skill?: string; section?: string }
-```
-- Visibility: admin sees every item; others need `roles` to include their role and, if set, the `skill`.
-- **Section headings (admin only):** when `role === 'admin'` and an item has `section`, a heading is rendered whenever the section changes between consecutive visible items. The sidebar title (`Admin`) covers the first group; headings are **QA**, **TL**, **IR Agent**. Keep items of one section contiguous in the array.
-- **Pinned and collapsible:** the sidebar is `position: sticky` under the top bar (own scroll if the nav is long, never scrolls with the page). The chevron at the top collapses it to a 56px icon rail; the choice is stored in `localStorage.wint_sidebar`, and a first visit on <=1100px starts collapsed. Labels stay in the DOM as `.quality-shell-sidebar-label` (visually hidden, plus a `title` tooltip). <=560px it becomes a scrolling icon strip above the content (the reference hides it; the strip keeps every page reachable).
-- CSS classes (in `app/globals.css`): `.quality-shell-sidebar`, `.quality-shell-sidebar-title` (also used for section headings), `.quality-shell-sidebar-link` (+ `.active`), `.quality-shell-main`.
-
-**Other sidebars use the same CSS classes**, so they look and collapse the same way (shared `localStorage.wint_sidebar`): the chat sidebar (`components/Sidebar.tsx`), the Settings nav (`SettingsClient.tsx`), the Analytics-area nav for MCP / CX Dashboard / Call Analysis (`components/PageNav.tsx`, hidden when there is only one destination) and the PCG sidebar items (`PcgCallsClient.tsx`, which keeps its own header because PCG hides the global top bar). Do not hand-style a sidebar row; use `.quality-shell-sidebar-link` (+ `.quality-shell-sidebar-btn` for a `<button>`, `.active` for the current page).
-
-**Page titles** are one `<h1>` at 24px / 600 inside the page content (inline `fontSize: 24, fontWeight: 600` or `text-2xl font-semibold`). No title strip above the content.
-
-Shell wrappers and their layouts:
-
-| Layout | Shell | Notes |
+| Workspace | Sidebar | Notes |
 |---|---|---|
-| `app/quality/layout.tsx` | `QualityShell` (`components/quality/QualityShell.tsx`, exports `NAV_ALL`) | roles admin, quality, tl, agent |
-| `app/tl/layout.tsx` | `TLShell` (uses the same `NAV_ALL`) | roles admin, tl, agent |
-| `app/agent/layout.tsx` | `IRShell` for agents; **`QualityShell` for admin** | so an admin opening "My Quality Emails" keeps the admin sidebar instead of switching to the IR Agent one |
+| CX (`/quality`, `/tl`, `/agent`, ...) | `components/tl/TLNav.tsx`, rendered by `components/shell/TopBar.tsx` for admin, tl, quality and agent | holds notifications, usage and the account menu |
+| PCG (`/admin/pcg-calls`) | `components/admin/PcgNav.tsx` | notes and calendar pop-ups in `PcgTools.tsx` |
+| HRMS | its own top bar (`components/hrms`) | separate kit, not covered by this guide |
 
-`NAV_ALL` order (keep contiguous per section): Analytics; **QA**: Chat / Call / Email Evaluation; **TL**: Team Analytics, Member Analytics, Quality Chats, Quality Calls, Quality Emails, IR Reports; **IR Agent**: My Analytics, My Quality Chats, My Quality Calls, My Quality Emails, My Reports. `IRShell` has its own short `NAV` (agent view only, includes My Quality Emails).
+Both sidebars are built on `components/shell/SidebarShell.tsx`, which gives the workspace switcher, the collapse button (state in `localStorage.wint_sidebar`, via `useSidebarCollapsed()`) and the foot slot. Rows use `.quality-shell-sidebar-link` (+ `.active`); do not hand-style one.
+
+**Page titles** are one `<h1>` at 24px / 600 inside the page content. No title strip above the content.
 
 ---
 
@@ -112,12 +80,15 @@ Shell wrappers and their layouts:
 
 | Component | File | Use |
 |---|---|---|
-| `PeriodFilter` (+ `DEFAULT_PERIOD`, `PeriodState`) | `components/quality/PeriodFilter.tsx` | All / 7 days / 30 days / Custom range control (opens `DateRangePicker`). Controlled: `value`, `onChange`. Default All (`'all'`). Pair with `periodBounds()` from `lib/email/ui.ts` to build query params. |
+| `PeriodFilter` (+ `DEFAULT_PERIOD`, `PeriodState`) | `components/quality/PeriodFilter.tsx` | The one date filter: preset buttons plus a custom range (opens `DateRangePicker`). Controlled: `value`, `onChange`. Options: `presets` (own ranges), `showAll`, `custom`, `compact`. PCG screens use `components/admin/PcgPeriodFilter.tsx`. Pair with `periodBounds()` from `lib/email/ui.ts` to build query params. |
 | `TicketLinkButton` | `components/quality/TicketLinkButton.tsx` | Ticket/chat id rendered as the neutral `.id-link` chip (mono id + "↗", no blue) that opens `https://app.robylon.ai/unified-inbox/share/{id}` in a new tab. Props: `id` (used for the URL), optional `label` (display text, e.g. a shortened id). Stops click propagation so the row doesn't expand. |
 | `EmailMessageView`, `CustomerCoreQueryCard`, `CustomerEmailThreadCard`, `CustomerSummaryBlock`, `EmailHistoryPanel`, `stripHtml`, `sanitizeEmailHtml` | `components/quality/EmailContentRenderer.tsx` | Email body rendering. `EmailMessageView` runs content through `trimEmailBody` (no trailing blank lines/empty blocks) and uses the `.email-html-body` rules in `app/globals.css` (tight paragraphs, no trailing margin). `CustomerCoreQueryCard` renders the prominent, synthesized user intent; `CustomerEmailThreadCard` renders the inbound email thread separately with proper spacing and collapsible controls; `CustomerSummaryBlock` is the composite wrapper; `EmailHistoryPanel` shows prior-interaction history. |
 | `usePaging`, `ShowingCount`, `Pager` | `components/quality/TablePaging.tsx` | Client-side paging for the email tables, same look as the chat tables: `ShowingCount` = "Showing X of N" + rows-per-page button (20/50/100) at the right end of the filter bar; `Pager` = "Page x of y" + Prev/Next footer (hidden on one page); `usePaging(items, resetKey)` slices the rows and returns to page 1 when `resetKey` changes. Pure helpers `pageSlice` / `pageCount` live in `lib/email/ui.ts`. |
 | `ParamScoreRow` | `components/quality/ParamScoreRow.tsx` | One evaluation parameter laid out like the chat evaluation panel: name on the left, Yes / Half / No (/ NA) buttons and the weight (`25%`) on the same line, the AI reasoning underneath (no description; it is the name's tooltip). Pass `onChange` to make it editable (QA email drawer); without it the buttons are a read-only display with the selected answer highlighted and the rest dimmed (TL and agent drawers). A value that is none of the four (missing, numeric) shows as text. Used for every parameter list on the email pages. |
-| `ScoreRing` | `components/quality/ScoreRing.tsx` | Neutral IQS ring (64px, whole-number score, dash when unscored) used in the agent and TL email detail panels; token colours so it works in dark mode. The QA email page keeps its own colour-coded ring. |
+| `ScoreRing` | `components/quality/ScoreRing.tsx` | Neutral IQS ring (64px, serif whole-number score, dash when unscored) used in the evaluation panels; token colours so it works in dark mode. The QA email page keeps its own colour-coded ring. |
+| `StatCard` | `components/shell/StatCard.tsx` | Label, number and optional note (`sub`); `onClick` / `active` for a clickable tile. |
+| `SidebarShell`, `useSidebarCollapsed` | `components/shell/SidebarShell.tsx` | Frame of the CX and PCG sidebars (section 2). |
+| `maskText`, `renderMasked` | `components/quality/mask.tsx` | Masks API keys and tokens wherever notes or messages are shown. |
 | `DateRangePicker` | `components/quality/DateRangePicker.tsx` | Calendar popover used by `PeriodFilter` and the chat/call/email tables. |
 | `DisputeStatusPill` | exported from `components/tl/QualityChatsPage.tsx` | Dispute label for chats/calls (shared by TL chats, TL calls, My Quality Chats/Calls). Now **plain text**, despite the name. |
 | `IQSRing`, `IQSRingCard`, `EvalPanel`, `CallEvalPanel` | `components/quality/` | Older chat/call scoring pieces; not used by the email pages. |
@@ -155,7 +126,7 @@ Every chat, call and email page, for every persona (QA, TL, agent), uses the sam
                    footer:     Pager (Prev / Next), only when more than one page
 ```
 
-**Detail drawer (row expansion):** the evaluation is on the **left** (score ring/header, parameter list with values, weights and reasoning, QA notes / override) and the conversation is on the **right** (customer context, the agent's reply, history). This is how chat and call evaluations lay out, and it applies to the QA, TL and agent email drawers alike (QA/TL grid is `1fr 1.2fr`, agent left pane is a fixed 480px). Don't put the conversation on the left.
+**Detail drawer (row expansion):** the conversation or transcript is on the **left** and the evaluation (score ring, parameters, notes, dispute or override controls) is on the **right**, for chat, call and email and for every role. Build it with `.eval-wrap` / `.eval-pane` (section 7a).
 
 How each email page maps to it:
 
@@ -301,7 +272,7 @@ Source of truth: `Chat Evaluation Redesign.html`. Classes live in the "Evaluatio
 - **ID links**: chat, call-linked-chat and ticket IDs all render `TicketLinkButton` (the `.id-link` chip, opens Robylon in a new tab). Do not hand-roll `<a href=".../unified-inbox/share/...">`. No customer e-mail address under the ID in rows.
 - **Evaluation panels** (chat, call, e-mail): all use `.eval-wrap` with the conversation/transcript left and scoring right; the scoring head is ring + agent + `id · date · disposition/intent · mobile` + Close, the footer is `.eval-foot`. Dates and times live in that head line, not under the ID in the table row. Panes scroll internally (`.eval-scroll-t` / `.eval-scroll-r`), so collapsing an e-mail thread never resizes the panes. Internal notes (chat and e-mail) are collapsed `.eval-note` rows with secrets masked (`components/quality/mask.tsx`).
 - **Page frame**: pages render a title and content directly inside the shell's `<main>`; no extra padded or tinted wrapper.
-- **Dropdowns**: never a native `<select>` in the UI; use `UISelect` (`components/quality/UISelect.tsx`), a drop-in with the same `<option>` children and `value` / `onChange(e.target.value)`. It opens a themed popover; anything other than the first ("all") option shows as an active ink chip.
+- **Dropdowns**: in filter bars use `UISelect` (`components/quality/UISelect.tsx`), a drop-in with the same `<option>` children and `value` / `onChange(e.target.value)`. It opens a themed popover; anything other than the first ("all") option shows as an active ink chip. Native `<select>`s elsewhere are styled centrally in `globals.css`; do not restyle them.
 - **CSAT**: render `CsatPill` (`components/quality/csat.tsx`); labels are Robylon's own: Good (5), Could be better (3), Bad (1). Green / neutral / red, sans font, no mono.
 - **Message markers**: `[Attachment: name - url]` and `[Image: url]` become `.attachment-chip` links via `components/quality/attachments.tsx` (chat transcripts and e-mail bodies).
 - **Sorting**: every list column except IDs and Action sorts on click (`SortTh`, `useSort`, `sortRows` in `components/quality/sort.tsx`): ascending (A-Z, low to high), descending, off. It sorts the rows loaded on the page.
@@ -314,23 +285,22 @@ Source of truth: `Chat Evaluation Redesign.html`. Classes live in the "Evaluatio
 
 ## 8. Do / Don't (for AI assistants editing the UI)
 
-- **Do** use `var(--ink)` / `var(--ink-fg)` for filled neutral chips and buttons, `--pass` / `--fail` for status, and `--marker` only for focus and change markers.
+- **Do** use `.ui-btn-primary` for the main action, `var(--ink)` / `var(--ink-fg)` for selected filter chips, `--pass` / `--fail` for status, and `--marker` only for focus and change markers.
 - **Do** use tokens, `TicketLinkButton`, `PeriodFilter`, `paramLabel`, `disputeLabel`, `intentLabel`; reuse the column/tab/drawer patterns above.
 - **Do** round numeric scores from the API (`numeric` arrives as a string).
 - **Do** keep `colSpan` and `<colgroup>` in step with the column list.
-- **Do** keep a sidebar item's `section` contiguous in `NAV_ALL`.
+- **Do** add sidebar rows in `TLNav.tsx` (CX) or `PcgNav.tsx` (PCG).
 - **Don't** add coloured pills/badges to tables, or emoji to UI text (including status dots like 🟢/🟡 and icon glyphs like ⚡/📱/💬; use words or SVG).
 - **Don't** hard-code `#fff`/`#111` text or backgrounds in new UI; dark mode will break. (Some older files, notably parts of `MyQualityEmailsPage.tsx` and the call pages, still use fixed light hex colours and rely on the dark-theme inline-style overrides.)
 - **Do** cap any dropdown/popover list that can grow (agents, dispositions): `maxHeight: 'min(360px, calc(100vh - 220px))'`, `overflowY: 'auto'`, `overscrollBehavior: 'contain'`, so it scrolls inside the panel instead of running off the page (the Member Analytics "Viewing" agent list has ~170 entries).
 - **Don't** make the chat sidebar expand on hover.
-- **Don't** put `/agent/*` pages back under `IRShell` for admins.
 - **Known leftovers:** coloured pills may remain on TL Quality Chats (IQS cells), My Quality Chats and My Quality Calls; email tables page client-side over at most 500 rows (the API cap), not server-side; email CSAT is a placeholder; the `027` migration number is duplicated between the email and another migration (owner: email backend).
 
 ---
 
 ## 9. Testing and local verification
 
-- `npx tsc --noEmit`, `npm test` (node:test via tsx; includes `scripts/nav.test.ts`, `scripts/auth-cookie.test.ts`, `scripts/email-ui.test.ts`), `npm run build`. `npm test` currently has 2 known failing tests (SBAC skills) that predate this work.
+- `npx tsc --noEmit`, `npm test` (node:test via tsx; includes `scripts/nav.test.ts`, `scripts/auth-cookie.test.ts`, `scripts/email-ui.test.ts`), `npm run build`. `scripts/ui-tokens.test.ts` checks the score bands, dark-mode variables, banned hues and the 11px floor for Tailwind sizes.
 - Pure UI logic goes in `lib/` with a test in `scripts/`; add it to the `test` script in `package.json`.
 - Local dev: `npm run dev` on port 3000. `.env.development.local` should set `AUTH_TRUST_HOST=true` and `NEXTAUTH_URL=http://localhost:3000` (`.env.local` may point `NEXTAUTH_URL` at production, which sends logins to the wrong host). Login rate limiting needs Redis; with Redis blanked the limiter fails closed.
 - Tunnels (https): the route guard in `middleware.ts` picks the secure session cookie name from the request protocol (`lib/auth-cookie.ts`); don't revert that.
