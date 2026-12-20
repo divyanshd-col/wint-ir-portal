@@ -244,7 +244,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
             <div className="flex flex-wrap items-center gap-2 p-2.5 border-b border-[var(--color-border-tertiary)]">
               <div className="flex rounded-xl bg-[var(--color-background-tertiary)] p-1 text-xs font-semibold">
                 {TABS.map(([k, l]) => (
-                  <button key={k} onClick={() => setView((v) => ({ ...v, tab: k }))} className={`px-2.5 py-1 rounded-lg transition ${tab === k ? 'bg-[var(--color-background-primary)] shadow-sm' : C.sub}`}>
+                  <button key={k} onClick={() => setView((v) => ({ ...v, tab: k }))} className={`px-2.5 py-1 rounded-md transition ${tab === k ? 'bg-[var(--color-background-primary)] shadow-sm' : C.sub}`}>
                     {l} <span className={C.muted}>{counts[k]}</span>
                   </button>
                 ))}

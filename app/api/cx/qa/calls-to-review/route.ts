@@ -1,3 +1,4 @@
+import { callSearchTerms } from '@/lib/call-search';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { readConfig } from '@/lib/config';
@@ -41,7 +42,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const { searchParams } = new URL(req.url);
   log.info(ROUTE, 'params', { raw: req.url.split('?')[1] ?? '' });
 
-  // Resolve dispositions — admin sees ALL dispositions (unscoped), QA sees assigned (except Manorathi sees all)
+  // Reviewed vs pending mode
+  const reviewedMode = searchParams.get('reviewed') === 'true';
+
+  // Resolve dispositions — admin sees ALL dispositions (unscoped); QA sees assigned in the pending queue, all when reading reviewed calls
   const config = await readConfig();
   let dispositions: string[] = [];
   const map = config.qaDispositionMap ?? [];
@@ -50,9 +54,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const configUser = config.users.find((u: any) => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
   const userDisps = qaEntry?.dispositions ?? configUser?.assignedDispositions;
 
-  if (role === 'quality') {
+  if (role === 'quality' && !reviewedMode) {
     dispositions = userDisps ?? [];
-  } else if (role === 'admin') {
+  } else if (role === 'admin' || role === 'quality') {
     const rows = await query<{ d: string }>(
       `SELECT DISTINCT call_disposition AS d FROM call_recordings
        WHERE called_at >= NOW() - INTERVAL '60 days'
@@ -76,15 +80,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const cleanMobile = mobile ? mobile.replace(/\D/g, '') : '';
   const hasMobile = Boolean(cleanMobile);
 
-  const isDirectLookup = hasCallId || hasMobile;
+  const search = (searchParams.get('q') || '').trim(); // one box: call id or phone
+
+  const isDirectLookup = hasCallId || hasMobile || Boolean(search);
 
   if (!dispositions.length && !isDirectLookup) {
     log.warn(ROUTE, 'no dispositions assigned to QA', { email, role });
     return NextResponse.json({ calls: [], total: 0 });
   }
-
-  // Reviewed vs pending mode
-  const reviewedMode = searchParams.get('reviewed') === 'true';
 
   // Optional narrowing by one or more dispositions within the QA's set
   const dispositionFilters = searchParams.getAll('disposition_filter').filter(d => dispositions.includes(d));
@@ -96,23 +99,11 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let baseWhere = '';
 
   if (!isDirectLookup) {
-    if (role === 'admin') {
-      sqlParams.push(effectiveDispositions);
-      const dispParam = paramIdx++;
-      baseWhere = reviewedMode
-        ? `ce.status = 'reviewed' AND (EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) OR ce.reviewed_by IS NOT NULL)`
-        : `EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) AND ce.status IN ('pending', 'reopened') AND ce.iqs_percent IS NOT NULL AND (ce.iqs_percent <= ${reviewThreshold(config, 'call')} OR ce.verdict = 'FAILED_CRITICAL' OR (ce.borderline_items IS NOT NULL AND ce.borderline_items::text NOT IN ('[]', 'null', ''))) AND (a.status IS NULL OR a.status != 'inactive')`;
-    } else {
-      sqlParams.push(effectiveDispositions);
-      const dispParam = paramIdx++;
-      if (reviewedMode) {
-        const emailIdx = paramIdx++;
-        sqlParams.push(email.toLowerCase());
-        baseWhere = `ce.status = 'reviewed' AND (EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) OR LOWER(COALESCE(ce.reviewed_by, '')) = $${emailIdx})`;
-      } else {
-        baseWhere = `EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) AND ce.status IN ('pending', 'reopened') AND ce.iqs_percent IS NOT NULL AND (ce.iqs_percent <= ${reviewThreshold(config, 'call')} OR ce.verdict = 'FAILED_CRITICAL' OR (ce.borderline_items IS NOT NULL AND ce.borderline_items::text NOT IN ('[]', 'null', ''))) AND (a.status IS NULL OR a.status != 'inactive')`;
-      }
-    }
+    sqlParams.push(effectiveDispositions);
+    const dispParam = paramIdx++;
+    baseWhere = reviewedMode
+      ? `ce.status = 'reviewed' AND (EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) OR ce.reviewed_by IS NOT NULL)`
+      : `EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) AND ce.status IN ('pending', 'reopened') AND ce.iqs_percent IS NOT NULL AND (ce.iqs_percent <= ${reviewThreshold(config, 'call')} OR ce.verdict = 'FAILED_CRITICAL' OR (ce.borderline_items IS NOT NULL AND ce.borderline_items::text NOT IN ('[]', 'null', ''))) AND (a.status IS NULL OR a.status != 'inactive')`;
   } else {
     // When searching directly by mobile number or call ID, match ALL calls across statuses, agents, and dispositions
     baseWhere = '1=1';
@@ -140,6 +131,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     extraWhere += ` AND (ct_cr.phone LIKE $${pIdx} OR ct_c.phone LIKE $${pIdx} OR c.phone_number LIKE $${pIdx})`;
     sqlParams.push(`%${noLeadingZero}%`);
     filters.mobile = noLeadingZero;
+  }
+
+  if (search) {
+    const { id, phone } = callSearchTerms(search);
+    const idIdx = paramIdx++;
+    const phoneIdx = paramIdx++;
+    extraWhere += ` AND (ce.call_id ILIKE $${idIdx} OR ce.chat_id ILIKE $${idIdx} OR ct_cr.phone ILIKE $${phoneIdx} OR ct_c.phone ILIKE $${phoneIdx} OR c.phone_number ILIKE $${phoneIdx})`;
+    sqlParams.push(`%${id}%`, `%${phone}%`);
   }
 
   const subDispos = searchParams.getAll('sub_disposition');

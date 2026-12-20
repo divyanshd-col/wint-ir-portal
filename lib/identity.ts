@@ -20,6 +20,15 @@ export function normalizeName(raw: string): string {
     .trim();
 }
 
+/** The active lead a saved team-lead name refers to, or undefined. Team views match loosely
+ *  ("Sundar" counts as "Priya Sundar"), so this does too. */
+export function activeLead(saved: string, active: string[]): string | undefined {
+  const words = (s: string) => s.trim().toLowerCase().split(/\s+/);
+  const exact = saved.trim().toLowerCase();
+  return active.find(n => n.trim().toLowerCase() === exact)
+    ?? active.find(n => words(n).some(w => w.length >= 3 && words(saved).includes(w)));
+}
+
 export const ALLOWED_EMAIL_DOMAIN = 'wintwealth.com';
 
 /** True if the email is syntactically plausible and on the allowed domain. */

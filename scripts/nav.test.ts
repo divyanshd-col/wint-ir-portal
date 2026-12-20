@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { topTabs, activeTab, isAuthPath, hasNavSkill } from '../lib/nav';
+import { topTabs, activeTab, isAuthPath, hasNavSkill, tlActiveKey, usesTlNav } from '../lib/nav';
 
 const labels = (role: string, skills?: string[]) => topTabs(role, skills).map((t) => t.label);
 
@@ -46,6 +46,28 @@ test('activeTab - Analytics group, Quality group, Chat, Settings (incl. Token Us
   assert.equal(activeTab('/roster'), 'roster'); // its own tab, not Quality
   assert.equal(activeTab('/leave'), 'leave'); assert.equal(activeTab('/leave/requests'), 'leave');
   assert.equal(activeTab('/qualityx'), null); // segment match, not prefix match
+});
+
+test('TL sidebar - which item is highlighted', () => {
+  assert.equal(tlActiveKey('/quality', null), 'performance');
+  for (const s of ['performance', 'quality', 'disputes', 'ai-accuracy']) assert.equal(tlActiveKey('/quality', s), s);
+  assert.equal(tlActiveKey('/quality/chat-evaluation', null), 'quality');
+  assert.equal(tlActiveKey('/tl/quality-calls', null), 'quality');
+  assert.equal(tlActiveKey('/tl/member-analytics', null), 'performance');
+  assert.equal(tlActiveKey('/chat', null), 'chat');
+  for (const p of ['/analytics', '/cx', '/call-analysis']) assert.equal(tlActiveKey(p, null), 'mcp', p);
+  assert.equal(tlActiveKey('/roster', null), null);
+});
+
+test('TL sidebar - only for team leads in the CX workspace', () => {
+  assert.equal(usesTlNav({ role: 'tl', platformDomain: 'cx' }), true);
+  assert.equal(usesTlNav({ role: 'tl', platformDomain: 'both', activeDomain: 'pcg' }), false);
+  assert.equal(usesTlNav({ role: 'agent', platformDomain: 'cx' }), true);
+  assert.equal(usesTlNav({ role: 'agent', platformDomain: 'pcg' }), false);
+  assert.equal(usesTlNav({ role: 'quality' }), true);
+  assert.equal(usesTlNav({ role: 'admin' }), true);
+  assert.equal(usesTlNav({ role: 'admin', platformDomain: 'both', activeDomain: 'pcg' }), false);
+  assert.equal(usesTlNav(undefined), false);
 });
 
 test('isAuthPath - login, setup and set-password hide the top bar', () => {

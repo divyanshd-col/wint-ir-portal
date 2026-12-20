@@ -288,6 +288,15 @@ async function _GET(req: NextRequest) {
       effectiveDispositions = scopedDispositions;
     }
 
+    // QA reads every topic's reviewed e-mails; the queues and the badge counts stay on their own.
+    const readsAll = userRole === 'quality' && !isAdmin && tab === 'reviewed';
+    const listSingle = readsAll && dispositionParam && dispositionParam !== 'all' ? dispositionParam.trim() : singleDisposition;
+    const listEffective = readsAll ? null : effectiveDispositions;
+    if (readsAll && singleDisposition === '__FORBIDDEN__') {
+      singleDisposition = null;
+      effectiveDispositions = scopedDispositions;
+    }
+
     let whereClauses: string[] = ['1=1'];
     const params: any[] = [];
 
@@ -306,21 +315,14 @@ async function _GET(req: NextRequest) {
     }
 
     // Disposition scoping & filtering
-    if (singleDisposition === '__FORBIDDEN__') {
+    if (listSingle === '__FORBIDDEN__') {
       whereClauses.push('1 = 0');
-    } else if (singleDisposition) {
-      params.push(singleDisposition.toLowerCase());
+    } else if (listSingle) {
+      params.push(listSingle.toLowerCase());
       whereClauses.push(`LOWER(TRIM(COALESCE(c.intent_l1, ''))) = $${params.length}`);
-    } else if (effectiveDispositions) {
-      const lowerDisps = effectiveDispositions.map(d => d.trim().toLowerCase());
-      params.push(lowerDisps);
-      const dispIdx = params.length;
-      if (tab === 'reviewed') {
-        params.push(userEmail.toLowerCase());
-        whereClauses.push(`(LOWER(TRIM(COALESCE(c.intent_l1, ''))) = ANY($${dispIdx}::text[]) OR LOWER(COALESCE(e.reviewed_by, '')) = $${params.length})`);
-      } else {
-        whereClauses.push(`LOWER(TRIM(COALESCE(c.intent_l1, ''))) = ANY($${dispIdx}::text[])`);
-      }
+    } else if (listEffective) {
+      params.push(listEffective.map(d => d.trim().toLowerCase()));
+      whereClauses.push(`LOWER(TRIM(COALESCE(c.intent_l1, ''))) = ANY($${params.length}::text[])`);
     }
 
     // QA Review workflow filtering
@@ -401,6 +403,9 @@ async function _GET(req: NextRequest) {
       } else if (tlOwns && tlView) {
         // A TL on this page sees their own queue: every open IR dispute, whether or not it was already forwarded to QA.
         whereClauses.push(tlOpenSql);
+      } else if (isAdmin) {
+        // Admins see every open dispute, whoever it is waiting on.
+        whereClauses.push(`e.dispute_status IN ('Raised', 'Under_Review')`);
       } else {
         // Default QA dispute queue shows forwarded disputes ('Under_Review')
         whereClauses.push(`e.dispute_status = 'Under_Review'`);
@@ -418,7 +423,7 @@ async function _GET(req: NextRequest) {
     }
 
     // QA's dispute tab does not list open IR disputes while TLs own them (decided ones and TL-raised ones stay visible).
-    if (tlOwns && tab === 'disputes' && !disputeQueue && !tlView) {
+    if (tlOwns && tab === 'disputes' && !disputeQueue && !tlView && !isAdmin) {
       whereClauses.push(`NOT ${tlOpenSql}`);
     }
 
@@ -857,7 +862,7 @@ async function _GET(req: NextRequest) {
       agentBreakdown: agentBreakdown || [],
       availableAgents: scopedAgentNames || (agentBreakdown || []).map((a: any) => a.agent_name),
       disputesOwner: tlOwns ? 'tl' : 'qa',
-      assignedDispositions: scopedDispositions || allDispositions,
+      assignedDispositions: (!readsAll && scopedDispositions) || allDispositions,
     });
   } catch (err: any) {
     console.error('[api/email-evaluations] Error:', err);

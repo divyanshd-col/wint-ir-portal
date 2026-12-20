@@ -11,6 +11,7 @@ import { readConfig } from './config';
 import { diarizeAudioWithPyannote, pyannoteToPass1 } from './pyannote';
 import { DEFAULT_GEMINI_MODEL } from './models';
 import { verifyAndFixCxSpeakerLabels, auditAndSplitMixedCxTurns } from './cx/speaker-diarization';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 const GEMINI_UPLOAD_BASE = 'https://generativelanguage.googleapis.com/upload/v1beta/files';
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
@@ -236,6 +237,7 @@ async function geminiGenerate(
       throw new Error(`Gemini generate failed (${res.status}): ${text.slice(0, 300)}`);
     }
     const data = await res.json();
+    await recordLlmUsage(data, { model: MODEL, feature: 'call_analysis' });
     console.log('[Gemini debug] Raw Response Data:', JSON.stringify(data, null, 2));
     const finishReason = data?.candidates?.[0]?.finishReason;
     if (finishReason && finishReason !== 'STOP') {

@@ -12,7 +12,8 @@ export default async function AnalyticsPageContent({ inModal = false }: { inModa
   const user = session.user as { isAdmin?: boolean; role?: string; email?: string; skills?: string[] };
   const { hasSkill, getSkillsForPersona } = await import('@/lib/skills');
   const skills = user?.skills || (await getSkillsForPersona(user?.role));
-  if (!hasSkill({ ...user, skills }, 'analytics:access')) redirect('/');
+  // IR agents may not connect over MCP (lib/mcp/tokens.ts), so the screen is closed to them even if the skill is granted.
+  if (user.role === 'agent' || !hasSkill({ ...user, skills }, 'analytics:access')) redirect('/');
 
   const config = await readConfig();
   const flags = {

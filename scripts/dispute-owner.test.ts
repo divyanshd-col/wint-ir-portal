@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentInTeam, disputeOwnerOf, emailReviewDenial, isTlActionable, parseDisputeOwner, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '../lib/dispute-owner';
+import { agentInTeam, disputeOwnerOf, emailReviewDenial, hiddenFromQaQueue, isTlActionable, parseDisputeOwner, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '../lib/dispute-owner';
 import { diffTrackedSettings, restoreToConfigPatch } from '../lib/settings-history-keys';
 
 test('the owner comes from the saved config: only "tl" means TL, anything else (or no config) is QA', () => {
@@ -101,4 +101,11 @@ test('a TL resolving an email dispute writes only the challenged parameter score
   assert.deepEqual(tlEmailParamScores(incoming, []), { tone: 'yes', accuracy: 'no' });   // no challenged params: all open
   assert.deepEqual(tlEmailParamScores(incoming, undefined), { tone: 'yes', accuracy: 'no' });
   assert.deepEqual(tlEmailParamScores(undefined, ch), {});
+});
+
+test('admins see every dispute; QA does not see the ones waiting on a TL', () => {
+  const open = { status: 'pending', raisedByRole: 'ir' } as const;
+  assert.equal(hiddenFromQaQueue(open, 'tl', 'quality'), true);
+  assert.equal(hiddenFromQaQueue(open, 'tl', 'admin'), false);
+  assert.equal(hiddenFromQaQueue(open, 'qa', 'quality'), false);
 });

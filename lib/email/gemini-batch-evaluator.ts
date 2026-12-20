@@ -17,6 +17,7 @@ import { readConfig } from '@/lib/config';
 import { getKbContextForScoring } from '../scoring/engine';
 import { buildEmailEvaluationPrompt, calculateEmailIQS, emailWeightMap, resolveEmailParameters, stripQuotedEmailChain, ThreadSummary } from './context-builder';
 import { sendEmailComplianceSlackAlert } from './compliance-alert';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 
@@ -380,7 +381,7 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
   evaluatedRepliesCount: number;
   details: any[];
 }> {
-  const { ai } = await getGeminiClient();
+  const { ai, model } = await getGeminiClient();
   const emailWeights = emailWeightMap((await loadEmailParameters()).parameters);
 
   // Find all distinct batch jobs currently In_Batch
@@ -422,7 +423,15 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
           (job as any).inlinedResponses ||
           [];
 
+        // A job can be collected again (asked for by name, or after a run that died), so count only replies still waiting.
+        const waiting = new Set((await query(
+          `SELECT message_id FROM email_reply_evaluations WHERE batch_job_id = $1 AND evaluation_status = 'In_Batch'`,
+          [jobName]
+        ) || []).map((r: any) => r.message_id));
+        const jobModel = String((job as any).model || model).replace(/^models\//, '');
+
         for (const item of inlinedResponses) {
+          if (waiting.has(item.metadata?.message_id)) await recordLlmUsage(item.response, { model: jobModel, feature: 'email_evaluation', batch: true });
           const messageId = item.metadata?.message_id;
           if (!messageId) continue;
 
@@ -656,6 +665,7 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
       throw genErr;
     }
   }
+  await recordLlmUsage(response, { model, feature: 'email_evaluation' });
 
   const text = response.text || '{}';
   let parsed: any = {};

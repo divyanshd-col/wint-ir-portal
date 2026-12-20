@@ -1433,7 +1433,7 @@ export default function PcgCallsClient() {
                   key={src}
                   type="button"
                   onClick={() => setDisputeSourceFilter(src)}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
                     disputeSourceFilter === src
                       ? 'bg-white text-[#111111] shadow-sm font-bold'
                       : 'text-[#71717A] hover:text-[#111111]'
@@ -2022,20 +2022,6 @@ export default function PcgCallsClient() {
             <span className="quality-shell-sidebar-label">{activePersona === 'agent' ? 'My Analytics' : 'Member Analytics'}</span>
           </button>
 
-          {/* 3. Call Quality Navigation Link */}
-          <button
-            type="button"
-            onClick={() => handleTabChange('calls')}
-            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'calls' || activeTab === 'disputes' ? ' active' : ''}`}
-          >
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3-8.63 2 2 0 0 1 2-2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
-              </svg>
-            </span>
-            <span className="quality-shell-sidebar-label">Call Quality</span>
-          </button>
-
           {/* 3c. Chat Quality Navigation Link */}
           <button
             type="button"
@@ -2048,6 +2034,20 @@ export default function PcgCallsClient() {
               </svg>
             </span>
             <span className="quality-shell-sidebar-label">Chat Quality</span>
+          </button>
+
+          {/* 3. Call Quality Navigation Link */}
+          <button
+            type="button"
+            onClick={() => handleTabChange('calls')}
+            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'calls' || activeTab === 'disputes' ? ' active' : ''}`}
+          >
+            <span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3-8.63 2 2 0 0 1 2-2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+            </span>
+            <span className="quality-shell-sidebar-label">Call Quality</span>
           </button>
 
           {/* 3d. Email Quality Navigation Link */}
@@ -2159,7 +2159,7 @@ export default function PcgCallsClient() {
                       key={key}
                       type="button"
                       onClick={() => setAdminPerfSubTab(key)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                         adminPerfSubTab === key
                           ? 'bg-zinc-900 text-white shadow-xs'
                           : 'text-zinc-600 hover:text-zinc-900'
@@ -2242,7 +2242,7 @@ export default function PcgCallsClient() {
                       key={key}
                       type="button"
                       onClick={() => setTlPerfSubTab(key)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                         tlPerfSubTab === key
                           ? 'bg-zinc-900 text-white shadow-xs'
                           : 'text-zinc-600 hover:text-zinc-900'
@@ -2312,7 +2312,7 @@ export default function PcgCallsClient() {
                       key={key}
                       type="button"
                       onClick={() => setPerfSubTab(key)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                         perfSubTab === key
                           ? 'bg-zinc-900 text-white shadow-xs'
                           : 'text-zinc-600 hover:text-zinc-900'
@@ -2371,15 +2371,12 @@ export default function PcgCallsClient() {
             <div className="space-y-5">
               <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
                 <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
-                  {(isSwethaTl || isPcgAdmin
-                    ? ([['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] as const)
-                    : ([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const)
-                  ).map(([key, label]) => (
+                  {([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const).map(([key, label]) => (
                     <button
                       key={key}
                       type="button"
                       onClick={() => setQualityChannel(key)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                         qualityChannel === key
                           ? 'bg-zinc-900 text-white shadow-xs'
                           : 'text-zinc-600 hover:text-zinc-900'
@@ -2426,7 +2423,7 @@ export default function PcgCallsClient() {
                       key={key}
                       type="button"
                       onClick={() => setDisputesChannel(key)}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                      className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                         disputesChannel === key
                           ? 'bg-zinc-900 text-white shadow-xs'
                           : 'text-zinc-600 hover:text-zinc-900'
@@ -2603,15 +2600,12 @@ export default function PcgCallsClient() {
               {hasUnifiedPcgHome && activeTab === 'quality' && (
                 <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
                   <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
-                    {(isSwethaTl || isPcgAdmin
-                      ? ([['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] as const)
-                      : ([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const)
-                    ).map(([key, label]) => (
+                    {([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const).map(([key, label]) => (
                       <button
                         key={key}
                         type="button"
                         onClick={() => setQualityChannel(key)}
-                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                           qualityChannel === key
                             ? 'bg-zinc-900 text-white shadow-xs'
                             : 'text-zinc-600 hover:text-zinc-900'
@@ -2635,7 +2629,7 @@ export default function PcgCallsClient() {
                         key={key}
                         type="button"
                         onClick={() => setDisputesChannel(key)}
-                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                        className={`px-4 py-1.5 rounded-md text-xs font-semibold transition cursor-pointer ${
                           disputesChannel === key
                             ? 'bg-zinc-900 text-white shadow-xs'
                             : 'text-zinc-600 hover:text-zinc-900'

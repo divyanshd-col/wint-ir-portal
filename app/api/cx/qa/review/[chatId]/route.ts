@@ -12,6 +12,7 @@ import { ALL_DB_KEY_TO_PASCAL as DB_TO_PASCAL } from '@/lib/param-keys';
 import { fireKbChangeAlert } from '@/lib/quality-alert';
 import { checkTlResolve, tlEditStatus } from '@/lib/dispute-owner';
 import { readConfig } from '@/lib/config';
+import { qaMayReopen, qaName, qaTopics } from '@/lib/qa-scope';
 import { reviewThreshold } from '@/lib/quality-thresholds';
 
 // Bot-distinctive DB keys — parameters that appear ONLY in the bot rubric, never
@@ -298,6 +299,20 @@ export async function PATCH(
         }
       }
     } else if (action === 'reopen') {
+      // QA now lists every topic's reviewed chats, but only reopens their own.
+      if (role === 'quality') {
+        const cfg = await readConfig();
+        const own = await query<{ reviewed_by: string | null; qa_name: string | null }>(
+          `SELECT i.reviewed_by, a.qa_name FROM iqs_scores i
+           JOIN conversations c ON c.id = i.chat_id LEFT JOIN agents a ON a.id = c.agent_id
+           WHERE i.chat_id = $1`, [chatId]
+        );
+        const ok = qaMayReopen(
+          { email, name: qaName(cfg, email), topics: qaTopics(cfg, email) },
+          { disposition: (beforeState[0]?.tags as any)?.disposition, reviewedBy: own[0]?.reviewed_by, agentQaName: own[0]?.qa_name },
+        );
+        if (!ok) return NextResponse.json({ error: 'This chat is outside your topics' }, { status: 403 });
+      }
 
       await query(
         `UPDATE iqs_scores

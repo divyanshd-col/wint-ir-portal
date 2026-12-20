@@ -686,7 +686,7 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
     <div className="w-full max-w-[760px] mx-auto">
       <form
         onSubmit={handleSubmit}
-        className="rounded-[26px] border border-[var(--color-border-tertiary)] bg-[var(--color-background-primary)] shadow-[0_6px_24px_rgba(0,0,0,0.06)] px-5 pt-4 pb-3"
+        className="rounded-2xl border border-[var(--color-border-tertiary)] focus-within:border-[var(--color-border-secondary)] bg-[var(--color-background-primary)] shadow-xs px-4 pt-3.5 pb-2.5"
       >
         {attachedImage && (
           <div className="mb-3 flex items-start gap-2">
@@ -725,7 +725,7 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
           }}
           placeholder="Paste user issue, or try /sip-cancel, /refund-status..." // Fix 16 — input placeholder
           rows={2}
-          className="w-full resize-none bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-[16px] leading-6 text-[var(--color-text-primary)] placeholder-gray-400 max-h-40"
+          className="w-full resize-none bg-transparent border-0 outline-none focus:outline-none focus:ring-0 text-[15px] leading-6 text-[var(--color-text-primary)] placeholder-gray-400 max-h-40"
         />
         <div className="flex items-center justify-between mt-2">
           <button
@@ -737,14 +737,14 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
             className="p-1.5 rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-background-tertiary)] transition disabled:opacity-30"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M21.4 11.1l-9.2 9.2a5.5 5.5 0 0 1-7.8-7.8l9.2-9.2a3.7 3.7 0 0 1 5.2 5.2l-9.2 9.2a1.8 1.8 0 0 1-2.6-2.6l8.5-8.5" />
+              <path d="M12 5v14M5 12h14" />
             </svg>
           </button>
           <button
             type="submit"
             disabled={loading || (!input.trim() && !attachedImage)}
             aria-label="Send"
-            className="w-10 h-10 rounded-full bg-[var(--color-text-primary)] text-[var(--color-background-primary)] flex items-center justify-center transition disabled:opacity-30 disabled:cursor-not-allowed"
+            className="w-9 h-9 rounded-full bg-[var(--color-text-primary)] text-[var(--color-background-primary)] flex items-center justify-center transition disabled:bg-[var(--color-background-tertiary)] disabled:text-[var(--color-text-tertiary)] disabled:cursor-not-allowed"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 19V5M5 12l7-7 7 7" />
@@ -752,27 +752,26 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
           </button>
         </div>
       </form>
-      <p className="text-center text-[12px] text-gray-400 mt-3">Wint Wealth · Internal use only</p>
+      <p className="px-4 mt-2 text-[12px] text-[var(--color-text-tertiary)]">Wint Wealth · Internal use only</p>
     </div>
   );
 
   return (
-    <div className="flex flex-col h-full bg-[var(--page-bg)]">
+    <div className="flex flex-col h-full">
       {/* Messages area */}
       <div className={`flex-1 overflow-y-auto py-5 ${messages.length === 0 ? 'flex' : ''}`}>
-        <div className={`max-w-4xl mx-auto px-6 space-y-4 ${messages.length === 0 ? 'my-auto w-full' : ''}`}>
+        <div className={`max-w-[808px] mx-auto px-6 space-y-4 ${messages.length === 0 ? 'my-auto w-full' : ''}`}>
           {messages.length === 0 ? (
-            <div className="flex flex-col items-center text-center px-4 pb-10">
-              <h2
-                className="text-[40px] leading-[1.15] font-normal text-[var(--color-text-primary)] mb-3 tracking-[-0.01em]"
-                style={{ fontFamily: 'ui-serif, Georgia, "Times New Roman", serif' }}
-              >
-                IR Support Assistant
-              </h2>
-              <p className="text-[14px] text-gray-400 max-w-sm mb-8 leading-relaxed">
-                Select a common issue below or describe the investor&apos;s problem.
+            <div className="flex flex-col items-center text-center px-4">
+              <div className="w-16 h-16 mb-5 rounded-full bg-[var(--color-background-secondary)] flex items-center justify-center text-[var(--color-text-primary)]">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+              </div>
+              <h2 className="text-[17px] font-semibold text-[var(--color-text-primary)] mb-2">Start a chat with IR Assistant</h2>
+              <p className="text-[14px] leading-relaxed text-[var(--color-text-tertiary)] max-w-md">
+                Describe the investor&apos;s problem, or pick a common issue below.
               </p>
-              {composer}
               <div className="flex flex-wrap justify-center gap-2 w-full max-w-[760px] mt-6">
                 {SUGGESTED_QUESTIONS.map(q => (
                   <button
@@ -796,7 +795,7 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src="/wint-logo.png" alt="Wint" className="object-contain w-full h-full" />
                       </div>
-                      <span className="text-[11.5px] font-[600] text-gray-400 tracking-wide uppercase">Wint IR</span>
+                      <span className="text-[11.5px] font-[600] text-gray-400 tracking-wide uppercase">IR Assistant</span>
                     </div>
                   )}
 
@@ -1229,15 +1228,12 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
             ))
           )}
           <div ref={bottomRef} />
-        </div>{/* end max-w-4xl centered column */}
+        </div>{/* end centered column, as wide as the composer */}
       </div>
 
-      {/* Input bar (docked once the conversation has started) */}
-      {messages.length > 0 && (
-        <div className="bg-[var(--page-bg)] px-6 pb-4 pt-2">
-          {composer}
-        </div>
-      )}
+      <div className="px-6 pb-3 pt-2">
+        {composer}
+      </div>
     </div>
   );
 }

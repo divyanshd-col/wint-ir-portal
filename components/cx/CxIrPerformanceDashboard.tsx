@@ -408,44 +408,6 @@ export default function CxIrPerformanceDashboard({
 
           {/* CHANNEL TABS SELECTOR (Calls, Chats, Emails) */}
           <div style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--dk-bg-f4f4f5, #f4f4f5)', padding: 3, borderRadius: 8, border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', gap: 2 }}>
-            {/* CALLS TAB */}
-            <button
-              type="button"
-              onClick={() => setSelectedChannel('calls')}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '6px 13px',
-                fontSize: 12,
-                fontWeight: selectedChannel === 'calls' ? 600 : 500,
-                borderRadius: 6,
-                border: 'none',
-                cursor: 'pointer',
-                background: selectedChannel === 'calls' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
-                color: selectedChannel === 'calls' ? 'var(--dk-fg-18181b, #18181b)' : 'var(--dk-fg-71717a, #71717a)',
-                boxShadow: selectedChannel === 'calls' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                transition: 'all 0.15s ease',
-              }}
-            >
-              <svg style={{ width: 13, height: 13 }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-              </svg>
-              <span>Calls</span>
-              {channelsData.calls.length > 0 && (
-                <span style={{
-                  fontSize: 10,
-                  fontWeight: 600,
-                  background: selectedChannel === 'calls' ? 'var(--dk-bg-ecfdf5, #ecfdf5)' : 'var(--dk-bg-e4e4e7, #e4e4e7)',
-                  color: selectedChannel === 'calls' ? 'var(--dk-fg-065f46, #065f46)' : 'var(--dk-fg-71717a, #71717a)',
-                  padding: '1px 5px',
-                  borderRadius: 10,
-                }}>
-                  {channelsData.calls.length}
-                </span>
-              )}
-            </button>
-
             {/* CHATS TAB */}
             <button
               type="button"
@@ -480,6 +442,44 @@ export default function CxIrPerformanceDashboard({
                   borderRadius: 10,
                 }}>
                   {channelsData.chats.length}
+                </span>
+              )}
+            </button>
+
+            {/* CALLS TAB */}
+            <button
+              type="button"
+              onClick={() => setSelectedChannel('calls')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '6px 13px',
+                fontSize: 12,
+                fontWeight: selectedChannel === 'calls' ? 600 : 500,
+                borderRadius: 6,
+                border: 'none',
+                cursor: 'pointer',
+                background: selectedChannel === 'calls' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
+                color: selectedChannel === 'calls' ? 'var(--dk-fg-18181b, #18181b)' : 'var(--dk-fg-71717a, #71717a)',
+                boxShadow: selectedChannel === 'calls' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <svg style={{ width: 13, height: 13 }} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+              </svg>
+              <span>Calls</span>
+              {channelsData.calls.length > 0 && (
+                <span style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  background: selectedChannel === 'calls' ? 'var(--dk-bg-ecfdf5, #ecfdf5)' : 'var(--dk-bg-e4e4e7, #e4e4e7)',
+                  color: selectedChannel === 'calls' ? 'var(--dk-fg-065f46, #065f46)' : 'var(--dk-fg-71717a, #71717a)',
+                  padding: '1px 5px',
+                  borderRadius: 10,
+                }}>
+                  {channelsData.calls.length}
                 </span>
               )}
             </button>

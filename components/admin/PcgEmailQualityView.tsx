@@ -507,7 +507,7 @@ export default function PcgEmailQualityView({
         {/* Total Evaluated */}
         <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Evaluated Emails</div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {summary.totalCount}
           </div>
         </div>
@@ -515,7 +515,7 @@ export default function PcgEmailQualityView({
         {/* Average IQS */}
         <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Average Email IQS</div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {summary.avgIqs}%
           </div>
         </div>
@@ -523,7 +523,7 @@ export default function PcgEmailQualityView({
         {/* Compliance Pass Rate */}
         <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Compliance Pass Rate</div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {summary.compliancePassRate}%
           </div>
         </div>
@@ -535,7 +535,7 @@ export default function PcgEmailQualityView({
           title="View active disputes"
         >
           <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Disputes</div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
             {sectionCounts.disputesPending}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">

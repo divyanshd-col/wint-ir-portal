@@ -1,5 +1,6 @@
 'use client';
 
+import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import DateRangePicker from '@/components/quality/DateRangePicker';
@@ -59,26 +60,7 @@ function fmtDateDisplay(iso: string) {
 function ChannelSeg({ value, onChange, channels = ['chats', 'calls', 'emails'] }: {
   value: Channel; onChange: (c: Channel) => void; channels?: Channel[];
 }) {
-  return (
-    <div style={{
-      display: 'inline-flex', background: 'var(--qa-fill-light)',
-      border: '1px solid var(--qa-border)', borderRadius: 8, padding: 2, gap: 2,
-    }}>
-      {channels.map(ch => (
-        <button key={ch} onClick={() => onChange(ch)} style={{
-          height: 28, padding: '0 14px', background: value === ch ? 'var(--qa-card)' : 'transparent',
-          border: 0, borderRadius: 6, fontSize: 13, fontFamily: 'inherit',
-          color: value === ch ? 'var(--qa-text)' : 'var(--qa-text-2)',
-          fontWeight: value === ch ? 600 : 400, cursor: 'pointer',
-          display: 'inline-flex', alignItems: 'center', gap: 7,
-          boxShadow: value === ch ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-        }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', background: value === ch ? 'var(--qa-text)' : 'var(--qa-text-4)' }} />
-          {CHANNEL_LABELS[ch]}
-        </button>
-      ))}
-    </div>
-  );
+  return <ChannelSwitch value={value} onChange={v => onChange(v as Channel)} options={channels.map(ch => [ch, CHANNEL_LABELS[ch]] as [string, string])} />;
 }
 
 function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: string; cxValue: string }) {
@@ -90,12 +72,12 @@ function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: str
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)' }}>Team</span>
-          <span style={{ fontSize: 32, fontWeight: 700, color: 'var(--qa-text)', lineHeight: 1 }}>{teamValue}</span>
+          <span className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, color: 'var(--qa-text)', lineHeight: 1 }}>{teamValue}</span>
         </div>
         <div style={{ width: 1, background: 'var(--qa-border)', alignSelf: 'stretch', marginBottom: 3 }} />
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, paddingBottom: 3 }}>
           <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)' }}>CX</span>
-          <span style={{ fontSize: 20, fontWeight: 600, color: 'var(--qa-text-2)', lineHeight: 1 }}>{cxValue}</span>
+          <span className="tabular-nums" style={{ fontSize: 20, fontWeight: 600, color: 'var(--qa-text-2)', lineHeight: 1 }}>{cxValue}</span>
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { callSearchTerms } from '../call-search';
 import { query } from '@/lib/cx/db';
 import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
@@ -1444,6 +1445,8 @@ export async function getAllScoredCalls(opts: {
   dateTo?: string;
   callId?: string;
   phone?: string;
+  /** One box for either: matches the call id or the phone number. */
+  search?: string;
   minScore?: number;
   maxScore?: number;
   unreviewedOnly?: boolean;
@@ -1459,6 +1462,11 @@ export async function getAllScoredCalls(opts: {
   if (opts.callId) {
     params.push(`%${opts.callId.trim()}%`);
     conditions.push(`r.id ILIKE $${params.length}`);
+  }
+  if (opts.search?.trim()) {
+    const { id, phone } = callSearchTerms(opts.search);
+    params.push(`%${id}%`, `%${phone}%`);
+    conditions.push(`(r.id ILIKE $${params.length - 1} OR COALESCE(ct_cr.phone, ct_c.phone, '') ILIKE $${params.length})`);
   }
   if (opts.phone) {
     const cleanPhone = opts.phone.replace(/[^\d+]/g, '').trim() || opts.phone.trim();
