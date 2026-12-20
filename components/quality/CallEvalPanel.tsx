@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { normalizeScore } from '@/lib/quality';
+import DisputePane from './DisputePane';
 import { DisputeThread } from './DisputeThread';
 import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
@@ -133,6 +134,8 @@ export interface CallEvalPanelProps {
   isPcg?: boolean;
   sopTriggers?: any[];
   rightPanelSlot?: React.ReactNode;
+  /** Buttons that act on the dispute (cancel, resolve, forward). Shown in the Dispute tab. */
+  disputeActions?: React.ReactNode;
   onOverrideSubmit?: (data: {
     callId: string;
     scores: Record<string, string>;
@@ -494,6 +497,7 @@ export default function CallEvalPanel({
   isPcg = false,
   sopTriggers,
   rightPanelSlot,
+  disputeActions,
   onOverrideSubmit,
   onReevaluate,
 }: CallEvalPanelProps) {
@@ -654,7 +658,11 @@ export default function CallEvalPanel({
 
   const gateFail = overallGateResult === 'FAIL';
 
+  // Which gates the reviewer touched: a TL sends only these, so the AI's evidence on the others is left as stored.
+  const editedGates = useRef(new Set<string>());
+
   const handleGateStatusChange = (gateKey: string, status: 'pass' | 'fail' | 'not_applicable') => {
+    editedGates.current.add(gateKey);
     setGateState(prev => ({
       ...prev,
       [gateKey]: { ...(prev[gateKey] || { reasoning: '' }), status }
@@ -662,6 +670,7 @@ export default function CallEvalPanel({
   };
 
   const handleGateReasoningChange = (gateKey: string, reasoning: string) => {
+    editedGates.current.add(gateKey);
     setGateState(prev => ({
       ...prev,
       [gateKey]: { ...(prev[gateKey] || { status: 'pass' }), reasoning }
@@ -1085,8 +1094,11 @@ export default function CallEvalPanel({
           callId,
           scores,
           reasoning,
-          gates: gatesPayload,
-          callGateResult: overallGateResult,
+          ...(userRole !== 'tl'
+            ? { gates: gatesPayload, callGateResult: overallGateResult }
+            : editedGates.current.size
+              ? { gates: Object.fromEntries([...editedGates.current].map(k => [k, gatesPayload[k]])), callGateResult: overallGateResult }
+              : {}),
           note,
           flagId: dispute?.flagId,
           action: mode === 'review' || mode === 'resolve' ? 'resolve' : 'override',
@@ -1183,8 +1195,10 @@ export default function CallEvalPanel({
     ...Object.entries(jumps).flatMap(([p, times]) => times.map(at => ({ at, label: activeNames[p] || p, lost: !['Yes', 'NA'].includes(paramState[p]?.score ?? 'NA') }))),
     ...COMPLIANCE_GATES_LIST.flatMap(g => gateJumps[g.key].map(at => ({ at, label: g.shortLabel, lost: gateState[g.key]?.status === 'fail' }))),
   ];
-  // A TL (resolving a dispute, or overriding) may change any score; the AI's reasons and the gates stay read-only (the API enforces the same).
+  // A TL (resolving a dispute, or overriding) may change any score; the AI's reasons stay read-only. Gates open only while
+  // resolving a dispute (the API enforces both).
   const aiLocked = isReadOnly || overriding || (mode === 'resolve' && userRole === 'tl');
+  const gatesLocked = isReadOnly || overriding;
   const isReviewMode = mode === 'review' || mode === 'resolve';
   const effectiveChatId = chatId || fetchedChatId;
   const chatLink = !hideShowChat && effectiveChatId && <TicketLinkButton id={effectiveChatId} label={`Chat ${effectiveChatId}`} />;
@@ -1212,74 +1226,13 @@ export default function CallEvalPanel({
     background: 'var(--qa-card)',
     margin: '16px auto', boxSizing: 'border-box',
   };
-  const hasBanners = Boolean((effectiveChallengedParams && effectiveChallengedParams.length > 0) || dispute?.flagId || raisingDispute);
+  const hasDispute = Boolean(effectiveChallengedParams.length > 0 || dispute?.flagId);
 
   const panelContent = (
     <>
-      {hasBanners && (
+      {raisingDispute && (
         <div style={{ padding: '16px 16px 0' }}>
-          {/* Disputed Params banner */}
-          {effectiveChallengedParams && effectiveChallengedParams.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-2)' }}>
-                Disputed Params:
-              </span>
-              {effectiveChallengedParams.map((cp: any) => {
-                const resolvedName = activeNames[cp.param] || (function () {
-                  const rawClean = String(cp.param).toLowerCase().replace(/[^a-z0-9]/g, '');
-                  for (const [k, v] of Object.entries(activeNames)) {
-                    if (k.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean) return v;
-                  }
-                  for (const [k, aliases] of Object.entries(activeAliases)) {
-                    if (aliases.some(a => a.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean)) {
-                      return activeNames[k] || k;
-                    }
-                  }
-                  return cp.param;
-                })();
-                return (
-                  <span
-                    key={cp.param}
-                    title={cp.note}
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      letterSpacing: '0.02em',
-                      background: 'var(--qa-fill-light)',
-                      border: '1px solid var(--qa-border)',
-                      borderRadius: 4,
-                      padding: '2px 8px',
-                      color: 'var(--qa-text-2)',
-                      cursor: cp.note ? 'help' : 'default',
-                    }}
-                  >
-                    {resolvedName && resolvedName !== cp.param ? `${cp.param}: ${resolvedName}` : cp.param}
-                  </span>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Dispute Thread & Activity (When reviewing dispute or viewing existing dispute) */}
-          {dispute?.flagId && (
-            <div style={{ marginBottom: 16 }}>
-              <DisputeThread
-                flagId={dispute.flagId}
-                agentNote={dispute.agentNote}
-                reviewNote={dispute.reviewNote || note}
-                agentName={dispute.agentName || agentName}
-                raisedByRole={dispute.raisedByRole || (dispute.raisedBy === 'TL' ? 'tl' : 'agent')}
-                raisedByName={dispute.raisedByName}
-                reviewedBy={dispute.reviewedBy || dispute.resolvedBy || dispute.qaName}
-                reviewerRole="quality"
-                flaggedAt={dispute.flaggedAt || dispute.raisedAt}
-                reviewedAt={dispute.reviewedAt}
-              />
-            </div>
-          )}
-
           {/* Inline Raise Dispute Form */}
-          {raisingDispute && (
             <div style={{ padding: 16, background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 8, marginBottom: 16 }}>
               <h4 style={{ margin: '0 0 8px 0', fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>
                 Raise Dispute on Call {callId}
@@ -1335,7 +1288,6 @@ export default function CallEvalPanel({
                 </button>
               </div>
             </div>
-          )}
         </div>
       )}
 
@@ -1454,7 +1406,92 @@ export default function CallEvalPanel({
             </div>
           </div>
 
-          <div className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
+          <DisputePane
+            className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}
+            data-padded
+            thread={hasDispute ? (
+              <>
+          {/* Disputed Params banner */}
+          {effectiveChallengedParams && effectiveChallengedParams.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-2)' }}>
+                Disputed Params:
+              </span>
+              {effectiveChallengedParams.map((cp: any) => {
+                const resolvedName = activeNames[cp.param] || (function () {
+                  const rawClean = String(cp.param).toLowerCase().replace(/[^a-z0-9]/g, '');
+                  for (const [k, v] of Object.entries(activeNames)) {
+                    if (k.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean) return v;
+                  }
+                  for (const [k, aliases] of Object.entries(activeAliases)) {
+                    if (aliases.some(a => a.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean)) {
+                      return activeNames[k] || k;
+                    }
+                  }
+                  return cp.param;
+                })();
+                return (
+                  <span
+                    key={cp.param}
+                    title={cp.note}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      background: 'var(--qa-fill-light)',
+                      border: '1px solid var(--qa-border)',
+                      borderRadius: 4,
+                      padding: '2px 8px',
+                      color: 'var(--qa-text-2)',
+                      cursor: cp.note ? 'help' : 'default',
+                    }}
+                  >
+                    {resolvedName && resolvedName !== cp.param ? `${cp.param}: ${resolvedName}` : cp.param}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Dispute Thread & Activity (When reviewing dispute or viewing existing dispute) */}
+          {dispute?.flagId && (
+            <div>
+              <DisputeThread
+                flagId={dispute.flagId}
+                agentNote={dispute.agentNote}
+                reviewNote={dispute.reviewNote || note}
+                agentName={dispute.agentName || agentName}
+                raisedByRole={dispute.raisedByRole || (dispute.raisedBy === 'TL' ? 'tl' : 'agent')}
+                raisedByName={dispute.raisedByName}
+                reviewedBy={dispute.reviewedBy || dispute.resolvedBy || dispute.qaName}
+                reviewerRole={dispute.status === 'tl_resolved' ? 'tl' : 'quality'}
+                flaggedAt={dispute.flaggedAt || dispute.raisedAt}
+                reviewedAt={dispute.reviewedAt}
+                compact
+              />
+            </div>
+          )}
+          {disputeActions}
+              </>
+            ) : undefined}
+            footer={!isReadOnly && (
+              <div style={{ marginTop: 0 }}>
+                <button
+                  type="button"
+                  disabled={saving || (showAiAudit && !callAuditValid)}
+                  onClick={handleSubmitOverride}
+                  className="eval-submit"
+                  style={{
+                    width: '100%',
+                    opacity: saving || (showAiAudit && !callAuditValid) ? 0.45 : 1,
+                    cursor: saving || (showAiAudit && !callAuditValid) ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}
+                </button>
+              </div>
+            )}
+          >
             {rightPanelSlot && (
               <div style={{ marginBottom: 14, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--qa-border, #e5e7eb)' }}>
                 {rightPanelSlot}
@@ -1658,8 +1695,8 @@ export default function CallEvalPanel({
                             <button
                               key={opt.val} type="button" data-v={opt.val}
                               aria-pressed={gItem.status === opt.val}
-                              disabled={aiLocked}
-                              onClick={() => !aiLocked && handleGateStatusChange(g.key, opt.val)}
+                              disabled={gatesLocked}
+                              onClick={() => !gatesLocked && handleGateStatusChange(g.key, opt.val)}
                             >
                               {opt.label}
                             </button>
@@ -1670,7 +1707,7 @@ export default function CallEvalPanel({
 
                         {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
                         {(gItem.status === 'fail' || (!hideBorderline && (gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')))) && (
-                          aiLocked ? (
+                          gatesLocked ? (
                             gItem.reasoning ? (
                               <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
                                 <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
@@ -1825,7 +1862,7 @@ export default function CallEvalPanel({
 
                               {isChallenged && (
                                 <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
-                                  <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}:</strong> {challengedNote || 'No specific note'}
+                                  <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}{challengedNote ? ':' : ''}</strong> {challengedNote}
                                 </div>
                               )}
 
@@ -1905,7 +1942,7 @@ export default function CallEvalPanel({
 
                           {isChallenged && (
                             <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
-                              <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}:</strong> {challengedNote || 'No specific note'}
+                              <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}{challengedNote ? ':' : ''}</strong> {challengedNote}
                             </div>
                           )}
 
@@ -1943,26 +1980,7 @@ export default function CallEvalPanel({
                 </div>
               )}
             </div>
-
-            {/* Submit evaluation override button placed directly below the 3 sections */}
-            {!isReadOnly && (
-              <div style={{ marginTop: 0 }}>
-                <button
-                  type="button"
-                  disabled={saving || (showAiAudit && !callAuditValid)}
-                  onClick={handleSubmitOverride}
-                  className="eval-submit"
-                  style={{
-                    width: '100%',
-                    opacity: saving || (showAiAudit && !callAuditValid) ? 0.45 : 1,
-                    cursor: saving || (showAiAudit && !callAuditValid) ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}
-                </button>
-              </div>
-            )}
-          </div>
+          </DisputePane>
         </div>
       </div>
     </>

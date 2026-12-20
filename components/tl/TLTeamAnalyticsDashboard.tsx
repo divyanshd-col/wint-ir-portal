@@ -127,7 +127,7 @@ function ParamRow({ p }: { p: ParamData }) {
 function EmptyChannelState({ channel }: { channel: Channel }) {
   return (
     <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13 }}>
-      {channel === 'emails' ? 'Email data is coming soon.' : 'No data available for this channel in the selected period.'}
+      No data available for this channel in the selected period.
     </div>
   );
 }
@@ -408,8 +408,6 @@ export default function TLTeamAnalyticsDashboard({
               <div style={{ overflowX: 'auto' }}>
                 {loading ? (
                   <div style={{ padding: '32px 20px', color: 'var(--qa-text-3)', fontSize: 13 }}><Skeleton /></div>
-                ) : breakdownCh === 'emails' ? (
-                  <EmptyChannelState channel="emails" />
                 ) : !data?.agents.length ? (
                   <EmptyChannelState channel={breakdownCh} />
                 ) : (

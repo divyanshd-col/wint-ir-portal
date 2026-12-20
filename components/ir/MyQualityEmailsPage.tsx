@@ -24,6 +24,7 @@ import {
   CxEmailParamsAccordion,
 } from '@/components/quality/CxEmailSharedBlocks';
 import { IrDisputeActionCell, type IrDisputeActionState } from '@/components/ir/IrDisputeActionCell';
+import DisputePane from '../quality/DisputePane';
 import { IrDisputeComposeBox, IrDisputeHeaderBlock } from '@/components/ir/IrDisputeBlocks';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
@@ -134,9 +135,6 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
-  const [expandedParams, setExpandedParams] = useState<Record<string, boolean>>({});
-  const toggleParam = (k: string, defaultExpanded = false) =>
-    setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
 
   // Tabs
   const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
@@ -689,27 +687,36 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                   </div>
                                 </div>
                                 {/* ── Right Pane: PCG-Style Card Stack (Overall Summary, Score Ring, Collapsible Parameters, Dispute) ── */}
-                                <div
-                                  style={{
-                                    width: '42.6%',
-                                    minWidth: 360,
-                                    flexShrink: 0,
-                                    borderLeft: '1px solid #e2e8f0',
-                                    background: '#f8fafc',
-                                    padding: 16,
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 14,
-                                    overflowY: 'auto',
-                                  }}
-                                >
+                                <div style={{ width: '42.6%', minWidth: 360, flexShrink: 0, borderLeft: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                                  <div style={{ padding: '16px 16px 0', flexShrink: 0 }}>
                                   <CxEmailScoreCard
+                                    onClose={() => setExpandedId(null)}
                                     score={score}
                                     originalAiScore={item.quality_score}
                                     isOverridden={isOverridden}
                                     scoreRing={<ScoreRing score={score} />}
                                   />
-
+                                  </div>
+                                  <DisputePane
+                                    data-padded
+                                    style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}
+                                    thread={isDisputed && activeTab !== 'evaluated' ? (
+                                          <IrDisputeHeaderBlock
+                                            flagId={item.flag_id || item.message_id}
+                                            challengedParams={item.challenged_params}
+                                            formatParamName={(k) => emailParams.find(d => d.key === k)?.name || k}
+                                            agentNote={item.dispute_notes}
+                                            agentName={item.agent_name || agentName}
+                                            raisedByRole="agent"
+                                            raisedByName={item.agent_name || agentName}
+                                            reviewedBy={item.reviewed_by}
+                                            qaName={(item as any).qa_name || item.reviewed_by}
+                                            reviewerRole={item.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
+                                            flaggedAt={item.sent_at}
+                                            reviewedAt={item.reviewed_at}
+                                          />
+                                    ) : undefined}
+                                  >
                                   <CxEmailComplianceBanner
                                     parameterScores={item.parameter_scores}
                                     complianceIssues={item.compliance_issues}
@@ -719,8 +726,6 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                   <CxEmailParamsAccordion
                                     emailParams={emailParams}
                                     parameterScores={item.parameter_scores}
-                                    expandedParams={expandedParams}
-                                    onToggleParam={toggleParam}
                                     challengedParams={item.challenged_params}
                                     isSelectingDispute={disputingId === item.message_id}
                                     selectedDisputeParams={selectedParams}
@@ -728,7 +733,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                   />
 
                                   {/* Dispute Section right below Parameters (matching Chats & Calls) */}
-                                  {(isDisputed || disputingId === item.message_id || disputeSuccessMsg || disputeError) && (
+                                  {((!isDisputed && disputingId === item.message_id) || disputeSuccessMsg || disputeError) && (
                                     <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', background: '#FFFFFF', flexShrink: 0 }}>
                                       {disputeSuccessMsg && (
                                         <div
@@ -758,24 +763,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                         </div>
                                       )}
 
-                                      {isDisputed ? (
-                                        activeTab !== 'evaluated' ? (
-                                          <IrDisputeHeaderBlock
-                                            flagId={item.flag_id || item.message_id}
-                                            challengedParams={item.challenged_params}
-                                            formatParamName={(k) => emailParams.find(d => d.key === k)?.name || k}
-                                            agentNote={item.dispute_notes}
-                                            agentName={item.agent_name || agentName}
-                                            raisedByRole="agent"
-                                            raisedByName={item.agent_name || agentName}
-                                            reviewedBy={item.reviewed_by}
-                                            qaName={(item as any).qa_name || item.reviewed_by}
-                                            reviewerRole={item.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
-                                            flaggedAt={item.sent_at}
-                                            reviewedAt={item.reviewed_at}
-                                          />
-                                        ) : null
-                                      ) : disputingId === item.message_id ? (
+                                      {!isDisputed && disputingId === item.message_id ? (
                                         <IrDisputeComposeBox
                                           selectedCount={selectedParams.size}
                                           note={disputeNotes}
@@ -788,6 +776,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                       ) : null}
                                     </div>
                                   )}
+                                  </DisputePane>
                                 </div>
                               </div>
 

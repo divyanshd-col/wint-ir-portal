@@ -159,6 +159,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [dateTo, setDateTo] = useState('');
   const [csat, setCsat] = useState('');
   const [qualityParam, setQualityParam] = useState('');
+  const [compliance, setCompliance] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
 
@@ -270,6 +271,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
       if (dateFrom) p.set('dateFrom', dateFrom);
       if (dateTo) p.set('dateTo', dateTo);
       if (csat) p.set('csat', csat);
+      if (compliance) p.set('compliance', compliance);
       if (iqsMin) p.set('minScore', iqsMin);
       if (iqsMax) p.set('maxScore', iqsMax);
       if (agentFilter === 'has_calls') p.set('type', 'has_calls');
@@ -290,7 +292,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
     } finally {
       setLoadingEntries(false);
     }
-  }, [agentName, page, pageSize, chatIdSearch, disposition, subDisposition, dateFrom, dateTo, csat, qualityParam, iqsMin, iqsMax, agentFilter]);
+  }, [agentName, page, pageSize, chatIdSearch, disposition, subDisposition, dateFrom, dateTo, csat, compliance, qualityParam, iqsMin, iqsMax, agentFilter]);
 
   useEffect(() => {
     fetchEvaluatedChats();
@@ -365,6 +367,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
     setDateTo('');
     setCsat('');
     setQualityParam('');
+    setCompliance('');
     setIqsMin('');
     setIqsMax('');
     setPage(0);
@@ -426,6 +429,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               ...(disposition && subDispsForPicked.length > 0 ? [listItem('Sub-disposition', subDisposition, [{ value: '', label: 'All' }, ...subDispsForPicked.map(d => ({ value: d, label: d }))], setSubDisposition)] : []),
               rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
               listItem('CSAT', csat, [{ value: '', label: 'All' }, { value: '5', label: 'Good' }, { value: '3', label: 'Could be better' }, { value: '1', label: 'Bad' }], setCsat),
+              listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], v => { setCompliance(v); setPage(0); }),
               listItem('Failed check', qualityParam, [{ value: '', label: 'Any' }, ...PARAM_LIST.map(p => ({ value: p.key, label: p.label }))], setQualityParam),
               dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }),
             ]}
@@ -694,8 +698,8 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                       </tr>
                       {isOpen && (
                         <>
-                          <tr>
-                            <td colSpan={6} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)' }}>
+                          <IRScorePanel
+                            thread={<>
                               <div style={{ textAlign: 'right' }}>
                             {(row.status === 'pending' || row.status === 'ir_pending_tl') && (
                               <button
@@ -755,9 +759,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                                 reviewedAt={row.reviewedAt}
                                 compact
                               />
-                            </td>
-                          </tr>
-                          <IRScorePanel
+                            </>}
                             key={`panel-${row.flagId}`}
                             chatId={row.chatId}
                             agentName={agentName}
@@ -948,8 +950,8 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                       </tr>
                       {isOpen && (
                         <>
-                          <tr>
-                            <td colSpan={8} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)' }}>
+                          <IRScorePanel
+                            thread={<>
                               {row.challengedParams.length > 0 && (() => {
                                 const targetInfo = getDisputeClassification(row.challengedParams);
                                 return (
@@ -986,9 +988,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                                 reviewedAt={row.reviewedAt}
                                 compact
                               />
-                            </td>
-                          </tr>
-                          <IRScorePanel
+                            </>}
                             key={`panel-${row.flagId}`}
                             chatId={row.chatId}
                             agentName={agentName}

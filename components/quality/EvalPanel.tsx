@@ -63,6 +63,8 @@ export interface EvalPanelProps {
   colSpan:       number;
   inset?:        boolean;
   conversationType?: 'bot' | 'agent' | 'hybrid';
+  /** The dispute conversation. It gets its own tab beside the parameters, and opens on it. */
+  thread?: React.ReactNode;
 }
 
 // ── Message transcript types ──────────────────────────────────────────────────
@@ -104,8 +106,10 @@ export default function EvalPanel({
   mobileNumber, reviewedBy, reviewedAt, reviewerRole, reviewNote,
   allowRaiseDispute,
   allowOverride = false, onDisputeRaised,
-  onDone, onClose, colSpan, inset, conversationType,
+  onDone, onClose, colSpan, inset, conversationType, thread,
 }: EvalPanelProps) {
+  const [onThread, setOnThread] = useState(true);
+  const threadOpen = !!thread && onThread;
 
   // Detect a bot chat by BOT-DISTINCTIVE parameters only. IssueResolution/Accuracy/
   // Personalization are shared between the v4 human and bot rubrics, so keying off
@@ -971,14 +975,21 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
 
 
             {/* Param list */}
-            {showTabs ? (
+            {showTabs || thread ? (
               <div role="tablist" style={{ display: 'flex', gap: 4, padding: '8px 16px 0', borderBottom: '1px solid var(--qa-border)' }}>
-                <button type="button" role="tab" aria-selected={activeTab === 'agent'} className="eval-rtab" onClick={() => setActiveTab('agent')}>
-                  Agent Parameters
+                <button type="button" role="tab" aria-selected={!threadOpen && activeTab === 'agent'} className="eval-rtab" onClick={() => { setActiveTab('agent'); setOnThread(false); }}>
+                  {showTabs ? 'Agent Parameters' : 'Parameters'}
                 </button>
-                <button type="button" role="tab" aria-selected={activeTab === 'bot'} className="eval-rtab" onClick={() => setActiveTab('bot')}>
-                  Bot Parameters
-                </button>
+                {showTabs && (
+                  <button type="button" role="tab" aria-selected={!threadOpen && activeTab === 'bot'} className="eval-rtab" onClick={() => { setActiveTab('bot'); setOnThread(false); }}>
+                    Bot Parameters
+                  </button>
+                )}
+                {thread && (
+                  <button type="button" role="tab" aria-selected={threadOpen} className="eval-rtab" onClick={() => setOnThread(true)}>
+                    Dispute
+                  </button>
+                )}
               </div>
             ) : (
               <div style={{
@@ -989,6 +1000,8 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
               </div>
             )}
             <div className="eval-scroll-r" style={{ flex: 1, overflowY: 'auto' }}>
+              {thread && <div className="eval-thread" hidden={!threadOpen}>{thread}</div>}
+              <div hidden={threadOpen}>
               {isQA && !isReadOnly && (
                 <AiEvaluationAuditBox
                   type="chat"
@@ -1308,6 +1321,8 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
               })}
                   </div>
                 )}
+              </div>
+
               </div>
 
               {/* Submit evaluation override button placed directly below Parameters */}
