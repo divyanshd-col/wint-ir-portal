@@ -1,10 +1,12 @@
 'use client';
 
+import CollapseIcon from '@/components/shell/CollapseIcon';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import type { SavedConversation } from '@/lib/types';
 import TimeAgo from '@/components/TimeAgo';
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
+import { usesTlNav } from '@/lib/nav';
 
 interface SidebarProps {
   username: string;
@@ -45,21 +47,10 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
     return next;
   });
 
-  const canSwitch = Boolean(session?.user?.isSuperAdmin) || session?.user?.platformDomain === 'both';
+  const inTlNav = usesTlNav(session?.user);
 
-  return (
-    <aside className={`quality-shell-sidebar chat-sidebar${collapsed ? ' collapsed' : ''}`}>
-      <div className="quality-shell-sidebar-head">
-        {canSwitch ? (!collapsed && <WorkspaceSwitcher />) : <div className="quality-shell-sidebar-title">Chat</div>}
-        <button
-          type="button" className="quality-shell-sidebar-toggle" onClick={toggle}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : undefined}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
-        </button>
-      </div>
-      {canSwitch && collapsed && <div className="quality-shell-ws-collapsed"><WorkspaceSwitcher collapsed /></div>}
-
+  const chatItems = (
+    <>
       <button type="button" onClick={onNewChat} className="quality-shell-sidebar-link quality-shell-sidebar-btn" aria-label="New chat" title={collapsed ? 'New chat' : undefined}>
         <span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
@@ -67,7 +58,7 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
         <span className="quality-shell-sidebar-label">New chat</span>
       </button>
 
-      {!collapsed && historyEnabled && conversations.length > 0 && (
+      {(inTlNav || !collapsed) && historyEnabled && conversations.length > 0 && (
         <div className="chat-sidebar-recents">
           <div className="quality-shell-sidebar-title">Recent chats</div>
           {conversations.map(conv => (
@@ -78,6 +69,30 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
           ))}
         </div>
       )}
+    </>
+  );
+
+  // Team leads already have the main sidebar (TLNav), so chat history gets its own panel beside it.
+  if (inTlNav) return (
+    <aside className="tl-panel tl-panel-chat" aria-label="Chat history">
+      <div className="tl-panel-head">IR Assistant</div>
+      {chatItems}
+    </aside>
+  );
+
+  return (
+    <aside className={`quality-shell-sidebar chat-sidebar${collapsed ? ' collapsed' : ''}`}>
+      <div className="quality-shell-sidebar-head">
+        {!collapsed && <WorkspaceSwitcher />}
+        <button
+          type="button" className="quality-shell-sidebar-toggle" onClick={toggle}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : undefined}
+        >
+          <CollapseIcon />
+        </button>
+      </div>
+
+      {chatItems}
     </aside>
   );
 }

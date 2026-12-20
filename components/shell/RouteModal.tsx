@@ -3,8 +3,8 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 
-/** A page shown as a popup over whatever page is open (Settings, MCP). Closing (X, Esc, click outside) goes back to that page. */
-export default function RouteModal({ label, size = 'wide', children }: { label: string; size?: 'wide' | 'narrow'; children: ReactNode }) {
+/** A page shown over whatever page is open: MCP as a small popup, Settings full screen. Closing (X, Esc, click outside) goes back to that page. */
+export default function RouteModal({ label, size = 'full', children }: { label: string; size?: 'full' | 'narrow'; children: ReactNode }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDivElement>(null);
   const close = () => router.back();
@@ -30,9 +30,12 @@ export default function RouteModal({ label, size = 'wide', children }: { label: 
   return (
     <div className="route-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div ref={dialogRef} className={`route-modal-panel ${size}`} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}>
-        <button type="button" className="route-modal-close" onClick={close} aria-label={`Close ${label}`} title="Close (Esc)">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3 3l10 10M13 3L3 13" /></svg>
-        </button>
+        {/* Full screen content brings its own close buttons. */}
+        {size === 'narrow' && (
+          <button type="button" className="route-modal-close" onClick={close} aria-label={`Close ${label}`} title="Close (Esc)">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M3 3l10 10M13 3L3 13" /></svg>
+          </button>
+        )}
         {children}
       </div>
     </div>

@@ -202,8 +202,8 @@ export async function GET(req: NextRequest) {
 
   const user = session.user as any;
   const role = user.role || (user.isAdmin ? 'admin' : '');
-  if (role !== 'admin' && !user.isAdmin) {
-    return NextResponse.json({ error: 'Forbidden. Admin role required.' }, { status: 403 });
+  if (role !== 'admin' && role !== 'quality' && !user.isAdmin) {
+    return NextResponse.json({ error: 'Forbidden. Admin or QA role required.' }, { status: 403 });
   }
 
   try {

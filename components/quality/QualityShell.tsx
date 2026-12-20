@@ -1,6 +1,8 @@
 'use client';
 
 import React from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import ViewHeader from '../ir/ViewHeader';
 import RoleShell, { type NavItem } from '../RoleShell';
 
 interface Props {
@@ -19,11 +21,6 @@ const BarChartIcon = () => (
 const TrendingUpIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
-  </svg>
-);
-const ChatIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
   </svg>
 );
 const PhoneIcon = () => (
@@ -52,12 +49,6 @@ const DocumentIcon = () => (
   </svg>
 );
 
-const MailIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>
-  </svg>
-);
-
 const TrophyIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
@@ -69,30 +60,15 @@ const TrophyIcon = () => (
   </svg>
 );
 
-const ClockIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
-  </svg>
-);
-
+// The admin sidebar (components/tl/TLNav.tsx): one entry per job, not one per role. The evaluation screens give admin
+// every override, so the TL and IR Agent copies of them are not listed.
 export const NAV_ALL: NavItem[] = [
-  { label: 'Analytics',        href: '/quality',                icon: StarIcon,       roles: ['admin', 'quality', 'tl', 'agent'], skill: 'quality:analytics:access' },
-  { label: 'IR Performance',   href: '/tl/ir-performance',      icon: TrophyIcon,     roles: ['admin'],                           skill: 'tl:team_analytics:access' },
-  { label: 'SLA / TAT Analytics', href: '/tl/sla-analytics',   icon: ClockIcon,      roles: ['admin'] },
-  { label: 'Chat Evaluation',  href: '/quality/chat-evaluation', icon: ChatIcon,       roles: ['admin', 'quality'],                skill: 'quality:chat_eval:access', section: 'QA' },
-  { label: 'Call Evaluation',  href: '/quality/call-evaluation', icon: PhoneIcon,      roles: ['admin', 'quality'],                skill: 'quality:call_eval:access', section: 'QA' },
-  { label: 'Email Evaluation', href: '/quality/email-evaluation', icon: MailIcon,      roles: ['admin', 'quality'],                section: 'QA' },
-  { label: 'Team Analytics',   href: '/tl',                     icon: TrendingUpIcon, roles: ['admin', 'tl'],                     skill: 'tl:team_analytics:access', section: 'TL' },
-  { label: 'Member Analytics', href: '/tl/member-analytics',    icon: UserIcon,       roles: ['admin', 'tl'],                     skill: 'tl:member_analytics:access', section: 'TL' },
-  { label: 'Quality Chats',    href: '/tl/quality-chats',       icon: ChatIcon,       roles: ['admin', 'tl'],                     skill: 'tl:quality_chats:access', section: 'TL' },
-  { label: 'Quality Calls',    href: '/tl/quality-calls',       icon: PhoneIcon,      roles: ['admin', 'tl'],                     skill: 'tl:quality_calls:access', section: 'TL' },
-  { label: 'Quality Emails',   href: '/tl/quality-emails',      icon: MailIcon,       roles: ['admin', 'tl'],                     section: 'TL' },
-  { label: 'IR Reports',       href: '/tl/reports',             icon: DocumentIcon,   roles: ['admin', 'tl'],                     skill: 'tl:reports:access', section: 'TL' },
-  { label: 'My Analytics',     href: '/tl/member-analytics',    icon: UserIcon,       roles: ['agent'],                           skill: 'agent:my_analytics:access', section: 'IR Agent' },
-  { label: 'My Quality Chats', href: '/agent/quality-chats',    icon: ChatIcon,       roles: ['agent'],                           skill: 'agent:my_chats:access', section: 'IR Agent' },
-  { label: 'My Quality Calls', href: '/agent/quality-calls',    icon: PhoneIcon,      roles: ['agent'],                           skill: 'agent:my_calls:access', section: 'IR Agent' },
-  { label: 'My Quality Emails', href: '/agent/quality-emails',  icon: MailIcon,       roles: ['agent'],                           section: 'IR Agent' },
-  { label: 'My Reports',       href: '/agent/reports',          icon: DocumentIcon,   roles: ['agent'],                           skill: 'agent:reports:access', section: 'IR Agent' },
+  { label: 'Analytics',           href: '/quality',                  icon: BarChartIcon,   roles: ['admin'] },
+  { label: 'IR Performance',      href: '/tl/ir-performance',        icon: TrophyIcon,     roles: ['admin'] },
+  { label: 'Quality',             href: '/quality/chat-evaluation',  icon: StarIcon,       roles: ['admin'] },
+  { label: 'Team Analytics',      href: '/tl',                       icon: TrendingUpIcon, roles: ['admin'] },
+  { label: 'Member Analytics',    href: '/tl/member-analytics',      icon: UserIcon,       roles: ['admin'] },
+  { label: 'IR Reports',          href: '/tl/reports',               icon: DocumentIcon,   roles: ['admin'] },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -112,22 +88,38 @@ const PCG_NAV: NavItem[] = [
 export default function QualityShell({ role, name, skills, children }: Props) {
   const { data: session } = useSession();
   const user = session?.user as any;
+  const pathname = usePathname() || '';
+  const router = useRouter();
   const platformDomain = user?.platformDomain || 'cx';
   const activeDomain: 'cx' | 'pcg' = user?.activeDomain || (platformDomain === 'pcg' ? 'pcg' : 'cx');
 
   const resolvedRole = (role || user?.role || '').toLowerCase();
-  if (activeDomain !== 'pcg' && ['agent', 'tl', 'quality'].includes(resolvedRole)) {
-    return <>{children}</>;
+  // In CX the sidebar is components/tl/TLNav.tsx (or the QA dashboard's own). Admin pages keep the content padding.
+  if (activeDomain !== 'pcg') {
+    if (resolvedRole !== 'admin') return <>{children}</>;
+    return (
+      <div className="quality-shell-container">
+        <div className="quality-shell-body">
+          <main className={`quality-shell-main${pathname.endsWith('-evaluation') ? ' page-panel' : ''}`} style={pathname.endsWith('-evaluation') ? { padding: '0 24px 24px' } : undefined}>
+            {pathname.endsWith('-evaluation') && (
+              // ViewHeader brings its own side margins; cancel them so it lines up with the page below.
+              <div style={{ margin: '0 -24px 20px' }}>
+                <ViewHeader title="Quality" groups={[{ label: 'Channel', value: pathname, onChange: router.push, options: [['/quality/chat-evaluation', 'Chats'], ['/quality/call-evaluation', 'Calls'], ['/quality/email-evaluation', 'Emails']] }]} />
+              </div>
+            )}
+            {children}
+          </main>
+        </div>
+      </div>
+    );
   }
-
-  const nav = activeDomain === 'pcg' ? PCG_NAV : NAV_ALL;
 
   return (
     <RoleShell
       role={role}
       name={name}
       skills={skills}
-      navItems={nav}
+      navItems={PCG_NAV}
       roleLabel={ROLE_LABELS[role] ?? role}
     >
       {children}

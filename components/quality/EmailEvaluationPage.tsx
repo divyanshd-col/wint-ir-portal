@@ -1,14 +1,15 @@
 'use client';
 
+import { rowProps } from '@/components/quality/rowClick';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_PERIOD, type PeriodState } from './PeriodFilter';
-import DateRangePicker from './DateRangePicker';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import * as T from '@/components/quality/tableStyles';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
-import { useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { useServerPaging, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { getDisputeClassification } from '@/lib/quality';
 import {
@@ -19,7 +20,7 @@ import {
 } from '@/lib/email/context-builder';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
 import AiEvaluationAuditBox, { type AiAuditSelection } from '@/components/quality/AiEvaluationAuditBox';
-import EmailMessageView, {
+import {
   EmailHistoryPanel,
   InternalNotesBlock,
   type InternalNote,
@@ -35,7 +36,6 @@ import {
 } from './CxEmailSharedBlocks';
 export { COMPLIANCE_GATES_LIST, findEmailBreachesForGate, resolveGateData, type GateParamState };
 import { DisputeThread } from '@/components/quality/DisputeThread';
-import UISelect from '@/components/quality/UISelect';
 import AutoTextarea from './AutoTextarea';
 
 type Tab = 'pending' | 'reviewed' | 'disputes' | 'unscored';
@@ -121,39 +121,7 @@ const tdNum: React.CSSProperties = {
   fontSize: 13,
 };
 
-const chip: React.CSSProperties = {
-  height: 32,
-  padding: '0 10px',
-  borderWidth: 1,
-  borderStyle: 'solid',
-  borderColor: 'var(--qa-border)',
-  borderRadius: 8,
-  background: 'var(--qa-card)',
-  color: 'var(--qa-text)',
-  fontSize: 13,
-  fontFamily: 'inherit',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  cursor: 'pointer',
-  whiteSpace: 'nowrap',
-  userSelect: 'none',
-};
 
-const chipActive: React.CSSProperties = {
-  ...chip,
-  background: 'var(--qa-gray-700)',
-  color: '#fff',
-  borderColor: 'var(--qa-gray-700)',
-};
-
-const fmtShort = (iso: string) => {
-  try {
-    return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  } catch {
-    return iso;
-  }
-};
 
 
 // ─── SVG Score Ring (identical to EvalPanel) ──────────────────────────────────
@@ -239,7 +207,7 @@ type Col = 'ticket' | 'dateTime' | 'agent' | 'intent' | 'iqs' | 'raised' | 'disp
 const TAB_COLS: Record<Tab, Col[]> = {
   pending: ['ticket', 'dateTime', 'agent', 'intent', 'iqs', 'action'],
   reviewed: ['ticket', 'dateTime', 'agent', 'intent', 'iqs', 'reviewedBy', 'reviewedAt', 'action'],
-  disputes: ['ticket', 'agent', 'intent', 'iqs', 'raised', 'dispute', 'action'],
+  disputes: ['ticket', 'agent', 'iqs', 'raised', 'dispute'],
   unscored: ['ticket', 'dateTime', 'agent', 'intent', 'action'],
 };
 const COL_LABEL: Record<Col, string> = { ticket: 'Ticket ID', dateTime: 'Date & Time', agent: 'Agent', intent: 'Disposition', iqs: 'IQS', raised: 'Raised', dispute: 'Status', reviewedBy: 'Reviewed By', reviewedAt: 'Reviewed At', action: 'Action' };
@@ -248,7 +216,7 @@ const COL_WIDTH: Partial<Record<Col, number>> = {};
 const TAB_WIDTHS: Record<Tab, number[]> = {
   pending:  [12, 13, 16, 16.4, 21.3, 21.3],
   reviewed: [12, 12, 15, 18.4, 10, 14, 10, 8.6],
-  disputes: [11, 16, 30.4, 8, 12, 14, 8.6],
+  disputes: [16, 30, 10, 20, 24],
   unscored: [14, 14, 22, 34, 16],
 };
 const RIGHT: Col[] = ['iqs', 'action'];
@@ -278,7 +246,7 @@ export default function EmailEvaluationPage({
   const [emailComplianceOpen, setEmailComplianceOpen] = useState<Record<string, boolean>>({});
   const [emailParametersOpen, setEmailParametersOpen] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<Tab>(embedded ? 'disputes' : 'pending');
-  // A TL resolving a dispute changes only the score of the disputed parameters: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
+  // A TL resolving a dispute may change any parameter score: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
   const tlResolving = isTL && tab === 'disputes';
   // Deep link from the TL dispute list: ?tab=disputes&search=<ticket>. A TL with no link lands on Disputes.
   const urlParams = useSearchParams();
@@ -320,7 +288,6 @@ export default function EmailEvaluationPage({
   const [availableDispositions, setAvailableDispositions] = useState<string[]>([]);
   const [availableAgents, setAvailableAgents] = useState<string[]>([]);
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
-  const [showFilterBarPicker, setShowFilterBarPicker] = useState(false);
   const [sort, setSort] = useState<{ col: SortCol; dir: 'asc' | 'desc' } | null>(null);
   const [serverTotal, setServerTotal] = useState(0);
   const serverPaging = useServerPaging(`${tab}|${search}|${agentFilter}|${dispositionFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
@@ -503,7 +470,7 @@ export default function EmailEvaluationPage({
       if (to) params.set('to', to);
       if (disputeFilter) params.set('disputeStatus', disputeFilter);
       params.set('tab', tab);
-      if (embedded) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too
+      if (embedded && !isQA) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too. QA embeds its own queue.
       params.set('limit', String(serverPaging.pageSize));
       params.set('offset', String((serverPaging.page - 1) * serverPaging.pageSize));
 
@@ -533,7 +500,7 @@ export default function EmailEvaluationPage({
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, serverPaging.page, serverPaging.pageSize]);
+  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, isQA, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchData();
@@ -736,7 +703,6 @@ export default function EmailEvaluationPage({
     cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
   });
 
-  const hasFilters = Boolean(search || agentFilter || dispositionFilter || disputeFilter || iqsMin || iqsMax || period.period !== 'all');
   const cols = TAB_COLS[tab];
   const iqsOf = (i: EvaluationItem) => Number(i.effective_score ?? i.quality_score ?? -1);
   const sortKey = (i: EvaluationItem, col: SortCol): string | number => {
@@ -789,7 +755,7 @@ export default function EmailEvaluationPage({
     <div>
       {/* ── Page Header ── */}
       {!embedded && (
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           Email Evaluation
         </h1>
@@ -818,20 +784,7 @@ export default function EmailEvaluationPage({
         </div>
       )}
 
-      {/* ── Tab Bar (Matching ChatEvaluationPage) ── */}
-      {!embedded && (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        flexWrap: 'wrap',
-        gap: 16,
-      }}>
-        <div style={{
-          display: 'flex', gap: 4,
-          borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-        }}>
+      <QueueTabs tabs={!embedded && (<>
           {!isTL && (
           <button
             style={tabStyle(tab === 'pending')}
@@ -852,7 +805,7 @@ export default function EmailEvaluationPage({
           {!isTL && !hideDisputes && (
           <button style={tabStyle(tab === 'disputes')} onClick={() => handleTabChange('disputes')}>
             Disputes
-            <CountBadge count={summary?.qaDisputesCount ?? (tab === 'disputes' ? items.length : 0)} active={tab === 'disputes'} />
+            <CountBadge count={(isAdmin ? summary?.activeDisputesCount : summary?.qaDisputesCount) ?? (tab === 'disputes' ? items.length : 0)} active={tab === 'disputes'} />
           </button>
           )}
           <button style={tabStyle(tab === 'reviewed')} onClick={() => handleTabChange('reviewed')}>
@@ -865,10 +818,7 @@ export default function EmailEvaluationPage({
               <CountBadge count={summary?.unscoredCount ?? (tab === 'unscored' ? items.length : 0)} active={tab === 'unscored'} />
             </button>
           )}
-        </div>
-
-      </div>
-      )}
+      </>)}>
 
       {/* ── One card: filter bar + table + pager (as in the chat tables) ── */}
       <div style={{
@@ -876,251 +826,19 @@ export default function EmailEvaluationPage({
         border: '1px solid var(--qa-border)',
         borderRadius: 8,
       }}>
-        <div style={{
-          padding: '8px 16px',
-          minHeight: 56,
-          background: 'var(--sunk)',
-          borderBottom: '1px solid var(--qa-border)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-          borderRadius: '8px 8px 0 0',
-        }}>
-          {/* Search Input */}
-          <div style={{ position: 'relative', width: 220 }}>
-            <input
-              type="text"
-              placeholder="Search Ticket, Query, Email…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                width: '100%',
-                height: 32,
-                padding: '0 10px 0 30px',
-                border: '1px solid var(--qa-border)',
-                borderRadius: 8,
-                background: 'var(--qa-fill-light)',
-                color: 'var(--qa-text)',
-                fontSize: 13,
-                fontFamily: 'inherit',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-            <svg
-              width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-              style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}
-            >
-              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </div>
-
-          {/* Agent Filter: Dropdown of mapped team members for CX TLs; search input for QA/Admin */}
-          {isTL ? (
-            <UISelect
-              value={agentFilter}
-              onChange={(e) => setAgentFilter(e.target.value)}
-              style={{
-                height: 32,
-                padding: '0 10px',
-                border: `1px solid ${agentFilter ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`,
-                borderRadius: 8,
-                background: 'var(--qa-card)',
-                color: agentFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                fontSize: 13,
-                fontFamily: 'inherit',
-                outline: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">All Agents</option>
-              {agentOptions.map((agent) => (
-                <option key={agent} value={agent}>
-                  {agent}
-                </option>
-              ))}
-            </UISelect>
-          ) : (
-            <div style={{ position: 'relative', width: 170 }}>
-              <input
-                type="text"
-                placeholder="Search by Agent…"
-                value={agentFilter}
-                onChange={(e) => setAgentFilter(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 32,
-                  padding: '0 10px 0 28px',
-                  border: `1px solid ${agentFilter ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`,
-                  borderRadius: 8,
-                  background: 'var(--qa-fill-light)',
-                  color: 'var(--qa-text)',
-                  fontSize: 13,
-                  fontFamily: 'inherit',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-              <svg
-                width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}
-              >
-                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </div>
-          )}
-
-          {/* Disposition Filter Dropdown (QA only; TLs get all team disputes) */}
-          {!embedded && (
-          <UISelect
-            value={dispositionFilter}
-            onChange={(e) => setDispositionFilter(e.target.value)}
-            style={{
-              height: 32,
-              padding: '0 10px',
-              border: '1px solid var(--qa-border)',
-              borderRadius: 8,
-              background: 'var(--qa-card)',
-              color: dispositionFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
-              fontSize: 13,
-              fontFamily: 'inherit',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
-          >
-            <option value="">{isAdmin ? 'All Dispositions' : 'All My Dispositions'}</option>
-            {dispositionOptions.map((disp) => (
-              <option key={disp} value={disp}>
-                {disp}
-              </option>
-            ))}
-          </UISelect>
-          )}
-
-          <span className="qf-group">
-            <span className="qf-label">IQS</span>
-            <input
-              type="number"
-              value={iqsMin}
-              onChange={(e) => setIqsMin(e.target.value)}
-              placeholder="min"
-              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
-            />
-            <input
-              type="number"
-              value={iqsMax}
-              onChange={(e) => setIqsMax(e.target.value)}
-              placeholder="max"
-              style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
-            />
-          </span>
-
-          {/* Date Range Filter Chip */}
-          <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-            <button
-              style={period.period !== 'all' ? chipActive : chip}
-              onClick={() => setShowFilterBarPicker((v) => !v)}
-              title={
-                period.period === 'custom' && period.customFrom && period.customTo
-                  ? `${fmtShort(period.customFrom)} to ${fmtShort(period.customTo)}`
-                  : period.period === '7'
-                  ? 'Last 7 days'
-                  : period.period === '30'
-                  ? 'Last 30 days'
-                  : 'Filter by date range'
-              }
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ opacity: 0.8 }}
-              >
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-              {period.period === 'custom' && period.customFrom && period.customTo
-                ? (period.customFrom === period.customTo ? fmtShort(period.customFrom) : `${fmtShort(period.customFrom)} – ${fmtShort(period.customTo)}`)
-                : period.period === '7'
-                ? 'Last 7 days'
-                : period.period === '30'
-                ? 'Last 30 days'
-                : 'Date range'}
-              <span style={{ fontSize: 9, opacity: 0.7 }}>▾</span>
-            </button>
-            {showFilterBarPicker && (
-              <DateRangePicker
-                align="left"
-                initialFrom={period.customFrom}
-                initialTo={period.customTo}
-                onApply={(from, to) => {
-                  setPeriod({ period: 'custom', customFrom: from, customTo: to });
-                  setShowFilterBarPicker(false);
-                }}
-                onCancel={() => setShowFilterBarPicker(false)}
-              />
-            )}
-          </div>
-
-          {/* Dispute Status Filter Dropdown (QA only; TLs only see Pending TL review in embedded Disputes Raised) */}
-          {!hideDisputes && !embedded && (
-            <UISelect
-              value={disputeFilter}
-              onChange={(e) => setDisputeFilter(e.target.value)}
-              style={{
-                height: 32,
-                padding: '0 10px',
-                border: '1px solid var(--qa-border)',
-                borderRadius: 8,
-                background: 'var(--qa-card)',
-                color: disputeFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                fontSize: 13,
-                fontFamily: 'inherit',
-                outline: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">{tab === 'disputes' ? 'All Disputes' : 'All Dispute Statuses'}</option>
-              <option value="forwarded_to_tl">Pending TL review</option>
-              <option value="forwarded_to_qa">Forwarded to QA</option>
-              <option value="reviewed">Reviewed Disputes</option>
-              {tab !== 'disputes' && <option value="none">No Dispute</option>}
-            </UISelect>
-          )}
-
-          {/* Reset Filters */}
-          <button
-            disabled={!hasFilters}
-            onClick={() => {
-              setSearch('');
-              setAgentFilter('');
-              setDispositionFilter('');
-              setDisputeFilter('');
-              setIqsMin('');
-              setIqsMax('');
-              setPeriod({ period: 'all' });
-            }}
-            style={{
-              ...chip,
-              color: hasFilters ? 'var(--qa-text)' : 'var(--qa-text-3)',
-              opacity: hasFilters ? 1 : 0.5,
-              cursor: hasFilters ? 'pointer' : 'not-allowed',
-            }}
-          >
-            Reset Filters
-          </button>
-
-          <div style={{ flex: 1 }} />
-          <ShowingCount shown={paging.pageItems.length} total={paging.total} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
-        </div>
+                <QueueBar
+          count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
+          items={[
+            isTL ? agentItem(agentFilter, agentOptions.filter((a): a is string => Boolean(a)), setAgentFilter) : textItem('Agent', agentFilter, setAgentFilter, 'Agent name…'),
+            ...(!embedded ? [listItem('Disposition', dispositionFilter, [{ value: '', label: isAdmin ? 'All' : 'All mine' }, ...dispositionOptions.map(d => ({ value: d, label: d }))], setDispositionFilter)] : []),
+            rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+            periodItem(period, setPeriod),
+            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
+          ]}
+          onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
+          search={search} onSearch={setSearch} placeholder="Search ticket, query, email…"
+          pageSize={paging.pageSize} onPageSize={paging.setPageSize}
+        />
 
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -1234,7 +952,7 @@ export default function EmailEvaluationPage({
                   return (
                     <React.Fragment key={item.message_id}>
                       <tr
-                        onClick={() => setExpandedId(isExpanded ? null : item.message_id)}
+                        {...rowProps(() => setExpandedId(isExpanded ? null : item.message_id))}
                         style={{
                           background: isExpanded ? 'var(--accent-weak)' : undefined,
                           cursor: 'pointer',
@@ -1584,7 +1302,7 @@ export default function EmailEvaluationPage({
                                                   weight={def.defaultWeight}
                                                   disputed={isDisputed}
                                                   reason={currentReasoning[def.key] ?? ''}
-                                                  onChange={tlResolving && !isDisputed && item.challenged_params?.length ? undefined : (v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
+                                                  onChange={(v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
                                                   onReasonChange={tlResolving ? undefined : (r) => handleReasoningChange(item.message_id, def.key, r)}
                                                   last={idx === emailParams.length - 1}
                                                 />
@@ -1640,6 +1358,7 @@ export default function EmailEvaluationPage({
         </div>
         <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
       </div>
+    </QueueTabs>
     </div>
   );
 }

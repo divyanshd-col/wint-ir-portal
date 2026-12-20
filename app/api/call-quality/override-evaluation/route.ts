@@ -4,8 +4,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { query } from '@/lib/cx/db';
 import { computeCallIQS, finalVerdict } from '@/lib/scoring/call-pipeline';
-import { isJunkDisposition, tlMayRescore } from '@/lib/quality';
-import { checkTlResolve, tlEditStatus } from '@/lib/dispute-owner';
+import { isJunkDisposition } from '@/lib/quality';
+import { checkTlResolve, checkTlOverride, tlEditStatus } from '@/lib/dispute-owner';
 import { readConfig } from '@/lib/config';
 import { reviewThreshold } from '@/lib/quality-thresholds';
 
@@ -50,18 +50,19 @@ async function _PATCH(req: NextRequest): Promise<NextResponse> {
   const actualCallId = existingEval.call_id;
   const actualChatId = existingEval.chat_id || callId.trim();
 
-  // A TL may only change scores to resolve an open dispute of their own team.
+  // A TL works on their own team only: with a flagId they resolve that open dispute, without one they override an undisputed call.
   const role = (session.user as any)?.role as string;
   if (role === 'tl') {
     const agentRows = existingEval.agent_id != null
       ? await query<{ name: string }>(`SELECT name FROM agents WHERE id = $1`, [existingEval.agent_id])
       : [];
-    const allowed = await checkTlResolve({ role, email, flagId, agentName: agentRows[0]?.name });
+    const agentName = agentRows[0]?.name;
+    const allowed = flagId
+      ? await checkTlResolve({ role, email, flagId, agentName })
+      : (await checkTlOverride({ role, email, agentName, ids: [actualCallId] })) ?? {};
     if ('error' in allowed) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
-    // The TL re-scores only the disputed parameters. The AI's reasons and the gates stay as stored.
-    const stored = existingEval.iqs_scores?.scores || {};
-    const disputed = Object.entries(scores).filter(([k]) => tlMayRescore(allowed.flag?.challengedParams, k));
-    scores = { ...stored, ...Object.fromEntries(disputed) };
+    // The TL may re-score any parameter. The AI's reasons and the gates stay as stored.
+    scores = { ...(existingEval.iqs_scores?.scores || {}), ...scores };
     reasoning = undefined;
     incomingGates = undefined;
     callGateResult = call_gate_result = undefined;
@@ -122,7 +123,7 @@ async function _PATCH(req: NextRequest): Promise<NextResponse> {
       JSON.stringify({ ...scores, __gates: mergedGates, call_gate_result: gateVerdict }),
       email,
       note || '',
-      role === 'tl' ? 'tl_resolve' : 'override',
+      role === 'tl' ? (flagId ? 'tl_resolve' : 'tl_override') : 'override',
     ]);
 
     // 2. Update call_evaluations

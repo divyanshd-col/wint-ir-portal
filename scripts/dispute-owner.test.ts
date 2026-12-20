@@ -1,10 +1,10 @@
 /**
- * TL-owned dispute resolution: owner setting, history, queue membership, team matching and the QA audit-queue rule.
+ * TL-owned dispute resolution and TL score overrides: owner setting, history, queue membership, team matching and the QA audit-queue rule.
  * Run: npx tsx --test scripts/dispute-owner.test.ts
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentInTeam, disputeOwnerOf, emailReviewDenial, isTlActionable, parseDisputeOwner, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '../lib/dispute-owner';
+import { agentInTeam, disputeOwnerOf, emailReviewDenial, hasOpenDispute, hiddenFromQaQueue, isTlActionable, parseDisputeOwner, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '../lib/dispute-owner';
 import { diffTrackedSettings, restoreToConfigPatch } from '../lib/settings-history-keys';
 
 test('the owner comes from the saved config: only "tl" means TL, anything else (or no config) is QA', () => {
@@ -79,26 +79,34 @@ test('email scoring by a TL: needs TL ownership, an open dispute, not their own,
   for (const role of ['admin', 'quality']) assert.equal(tlEmailDenial({ ...ok, role, owner: 'qa', inTeam: false, disputeStatus: 'None' }), null, role); // never restricts QA / admin
 });
 
-test('a TL resolving a dispute may re-score only the disputed parameters', async () => {
-  const { tlMayRescore } = await import('../lib/quality');
-  const call = [{ param: 'P6' }, { param: 'P9' }];
-  assert.equal(tlMayRescore(call, 'P6'), true);
-  assert.equal(tlMayRescore(call, 'P1'), false);                          // case: Vedant could edit P1 on a P6/P8/P9 dispute
-  const chat = [{ param: 'agent:Accuracy' }];
-  assert.equal(tlMayRescore(chat, 'Accuracy'), true);
-  assert.equal(tlMayRescore(chat, 'Accuracy', 'bot'), false);             // the agent's dispute does not open the bot side
-  assert.equal(tlMayRescore([{ param: 'Accuracy' }], 'accuracy'), true);  // older chat disputes: bare key, any case
-  assert.equal(tlMayRescore([], 'P1'), true);                             // a dispute naming no parameter leaves scores open
-  assert.equal(tlMayRescore(undefined, 'P1'), true);
+test('a TL writes any email parameter score, never reasoning or gates', () => {
+  const incoming = { tone: 'yes', accuracy: 'no', __reasoning: { tone: 'x' }, __gates: { G1: 'fail' } };
+  assert.deepEqual(tlEmailParamScores(incoming), { tone: 'yes', accuracy: 'no' });
+  assert.deepEqual(tlEmailParamScores(undefined), {});
 });
 
-test('a TL resolving an email dispute writes only the challenged parameter scores', () => {
-  const incoming = { tone: 'yes', accuracy: 'no', __reasoning: { tone: 'x' }, __gates: { G1: 'fail' } };
-  const ch = [{ param: 'accuracy', note: 'n' }];
-  assert.deepEqual(tlEmailParamScores(incoming, ch), { accuracy: 'no' });   // tone is undisputed
-  assert.deepEqual(tlEmailParamScores(incoming, [{ param: '__reasoning' }, { param: '__gates' }]), {});   // __* keys never pass even when named
-  assert.deepEqual(tlEmailParamScores(incoming, [{ param: '__gates' }, { param: 'tone' }]), { tone: 'yes' });
-  assert.deepEqual(tlEmailParamScores(incoming, []), { tone: 'yes', accuracy: 'no' });   // no challenged params: all open
-  assert.deepEqual(tlEmailParamScores(incoming, undefined), { tone: 'yes', accuracy: 'no' });
-  assert.deepEqual(tlEmailParamScores(undefined, ch), {});
+test('email override by a TL: no dispute needed, own team only, and an open dispute keeps the dispute rules', () => {
+  const ok = { role: 'tl', owner: 'qa' as const, email: 'tl@x.com', inTeam: true, disputeStatus: 'None', allowUndisputed: true };
+  for (const st of ['None', 'Resolved', 'Rejected', null, undefined]) assert.equal(tlEmailDenial({ ...ok, disputeStatus: st }), null, String(st));
+  assert.equal(tlEmailDenial({ ...ok, inTeam: false })?.status, 403);
+  assert.equal(tlEmailDenial({ ...ok, disputeStatus: 'Raised' })?.status, 403);                                        // QA owns that dispute
+  assert.equal(tlEmailDenial({ ...ok, owner: 'tl', disputeStatus: 'Under_Review', flagRaisedByRole: 'tl' })?.status, 403); // TL-raised: stays with QA
+  assert.equal(tlEmailDenial({ ...ok, owner: 'tl', disputeStatus: 'Raised', flagRaisedByRole: 'ir' }), null);
+});
+
+test('an open dispute blocks a plain override of that chat or call only', () => {
+  const chat = { chatId: 'c1', status: 'pending' } as const;
+  const call = { chatId: 'c2', callId: 'call9', status: 'tl_forwarded' } as const;   // call flags carry the linked chat id too
+  assert.equal(hasOpenDispute([chat], ['c1']), true);
+  assert.equal(hasOpenDispute([call], ['call9']), true);
+  assert.equal(hasOpenDispute([call], ['c2']), false);                               // the linked chat stays overridable
+  assert.equal(hasOpenDispute([{ ...chat, status: 'reviewed' }], ['c1']), false);
+  assert.equal(hasOpenDispute([], ['c1']), false);
+});
+
+test('admins see every dispute; QA does not see the ones waiting on a TL', () => {
+  const open = { status: 'pending', raisedByRole: 'ir' } as const;
+  assert.equal(hiddenFromQaQueue(open, 'tl', 'quality'), true);
+  assert.equal(hiddenFromQaQueue(open, 'tl', 'admin'), false);
+  assert.equal(hiddenFromQaQueue(open, 'qa', 'quality'), false);
 });

@@ -24,6 +24,7 @@ import {
   resolveEmailParameters,
   type ThreadSummary,
 } from '@/lib/email/context-builder';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 
@@ -174,6 +175,7 @@ export async function evaluatePcgEmailReply(
       temperature: 0.1,
     },
   });
+  await recordLlmUsage(response, { model, feature: 'email_evaluation' });
 
   const text = response.text || '{}';
   let parsed: any = {};

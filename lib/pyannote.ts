@@ -1,4 +1,3 @@
-import { logLlmTokenUsage } from './token-tracker';
 
 export interface PyannoteSegment {
   start: number;
@@ -101,20 +100,7 @@ export async function diarizeAudioWithPyannote(
       const duration = segments.length ? Math.max(...segments.map(s => Number(s.end) || 0)) : 0;
       const latencyMs = Date.now() - t0;
 
-      // Log token/duration usage to llm_token_logs for bifurcation analytics
-      logLlmTokenUsage({
-        jobType: 'call_diarization_pass1',
-        featureGroup: 'Calls',
-        modelName: 'pyannote-precision-2',
-        inputTokens: 0,
-        outputTokens: 0,
-        durationSeconds: duration,
-        latencyMs,
-        entityId: opts?.entityId,
-        userEmail: opts?.userEmail,
-      }).catch(() => {});
-
-      // Record token & cost tracking for Pyannote (main token tracker)
+      // Record token & cost tracking for Pyannote
       try {
         const audioSeconds = Math.round(duration) || 120;
         const inputTokens = audioSeconds * 30; // audio token equivalent (~30 tokens/sec)
@@ -127,7 +113,8 @@ export async function diarizeAudioWithPyannote(
           inputTokens,
           outputTokens,
           latencyMs,
-          metadata: { jobId, audioSeconds, segments: segments.length },
+          userEmail: opts?.userEmail,
+          metadata: { jobId, audioSeconds, segments: segments.length, entityId: opts?.entityId },
         });
       } catch {}
 

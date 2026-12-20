@@ -230,21 +230,21 @@ export default function CsatBifurcationSection({ initial, onSaved }: Props) {
             <button
               type="button"
               onClick={() => { setFilterType('all'); setPage(1); }}
-              className={`px-3 py-1 rounded-lg transition ${filterType === 'all' ? 'bg-white text-gray-900 shadow-sm font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
+              className={`px-3 py-1 rounded-md transition ${filterType === 'all' ? 'bg-white text-gray-900 shadow-sm font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
             >
               All ({items.length})
             </button>
             <button
               type="button"
               onClick={() => { setFilterType('solvable'); setPage(1); }}
-              className={`px-3 py-1 rounded-lg transition ${filterType === 'solvable' ? 'bg-white text-emerald-800 shadow-sm font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
+              className={`px-3 py-1 rounded-md transition ${filterType === 'solvable' ? 'bg-white text-emerald-800 shadow-sm font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
             >
               Solvable ({solvableCount})
             </button>
             <button
               type="button"
               onClick={() => { setFilterType('unsolvable'); setPage(1); }}
-              className={`px-3 py-1 rounded-lg transition ${filterType === 'unsolvable' ? 'bg-white text-amber-800 shadow-sm font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
+              className={`px-3 py-1 rounded-md transition ${filterType === 'unsolvable' ? 'bg-white text-amber-800 shadow-sm font-semibold' : 'text-gray-500 hover:text-gray-700'}`}
             >
               Unsolvable ({unsolvableCount})
             </button>

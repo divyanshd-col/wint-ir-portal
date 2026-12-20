@@ -108,6 +108,33 @@ body {
   font-family: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
 }
 
+h1, h2, h3 { text-wrap-style: balance; }
+p { text-wrap-style: pretty; }
+table { font-variant-numeric: tabular-nums; }
+
+/* Panel entrances (.animate-in / .animate-fade-in; the drawer also slides in). */
+.animate-in, .animate-fade-in { animation: enter-fade .2s ease-out; }
+.animate-in.slide-in-from-right { animation-name: enter-from-right; }
+@keyframes enter-fade { from { opacity: 0; } }
+@keyframes enter-from-right { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .animate-in.slide-in-from-right { animation-name: enter-fade; } }
+
+/* ── Data tables: one header look ──
+   Compact grey uppercase row with a hairline under it, and a roomy centred message when a table is empty.
+   !important because most headers carry inline styles. HRMS (.tbl) has its own; e-mail HTML is left as sent.
+   :where() keeps specificity low, so a header that sets its own background still wins. */
+table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) thead th {
+  height: 36px !important; padding-top: 10px !important; padding-bottom: 10px !important;
+  font-size: 12px !important; line-height: 16px; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important;
+  color: var(--qa-text-3) !important; background: var(--qa-gray-50); border-bottom: 1px solid var(--qa-border-sub) !important;
+}
+table:where(:not(.tbl)) thead th button { font: inherit !important; letter-spacing: inherit !important; text-transform: inherit !important; color: inherit !important; }
+table:where(:not(.tbl)) thead th.cursor-pointer:hover { color: var(--qa-text) !important; }
+/* A body that is one full-width cell is an empty or loading state (an expanded detail row always follows another row). */
+table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) > tbody > tr:only-child > td[colspan]:only-child {
+  padding: 48px 16px !important; text-align: center !important; color: var(--qa-text-3);
+}
+
 /* ── QualityShell Layout Classes ── */
 .quality-shell-container {
   background: var(--qa-bg);
@@ -270,15 +297,12 @@ body:has(.quality-shell-sidebar:not(.in-modal)) .topbar { padding-left: calc(16p
 body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 56px); }
 .quality-shell-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; min-height: var(--topbar-h, 48px); }
 .quality-shell-sidebar-head .quality-shell-sidebar-title { padding: 0; }
-.quality-shell-sidebar-head:has(.ws-root) { padding-left: 16px; margin-bottom: 4px; } /* tile centre lines up with the nav icons */
-.quality-shell-ws-collapsed { display: flex; justify-content: center; padding: 2px 0 6px; }
+.quality-shell-sidebar-head:has(.ws-root) { padding-left: 8px; margin-bottom: 4px; } /* tile centre lines up with the nav icons */
 .quality-shell-sidebar-toggle { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text-3); cursor: pointer; }
 .quality-shell-sidebar-toggle:hover { background: var(--sb-hover); color: var(--qa-text); }
-.quality-shell-sidebar-toggle svg { transition: transform .16s ease; }
 .quality-shell-sidebar.collapsed { width: 56px; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-head { justify-content: center; padding: 0; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-head .quality-shell-sidebar-title { display: none; }
-.quality-shell-sidebar.collapsed .quality-shell-sidebar-toggle svg { transform: rotate(180deg); }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-title { height: 1px; margin: 12px 16px; padding: 0; background: var(--sb-border); font-size: 0; overflow: hidden; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-link { justify-content: center; margin: 0 10px 2px; padding: 0; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -294,7 +318,6 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
   body:has(.quality-shell-sidebar:not(.in-modal)) .topbar, body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: 12px; }
   .quality-shell-sidebar-head:has(.ws-root) { display: flex; flex-shrink: 0; margin: 0 4px 0 0; padding: 0; }
   .quality-shell-sidebar-head:has(.ws-root) .quality-shell-sidebar-toggle { display: none; }
-  .quality-shell-ws-collapsed { padding: 0; flex-shrink: 0; }
   .quality-shell-sidebar-title, .quality-shell-sidebar.collapsed .quality-shell-sidebar-title { width: 1px; height: 20px; margin: 0 6px; padding: 0; flex-shrink: 0; background: var(--sb-border); font-size: 0; overflow: hidden; }
   .quality-shell-sidebar-link, .quality-shell-sidebar.collapsed .quality-shell-sidebar-link { width: 44px; height: 44px; margin: 0; padding: 0; justify-content: center; flex-shrink: 0; }
   .quality-shell-sidebar-label, .quality-shell-sidebar.collapsed .quality-shell-sidebar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -363,7 +386,7 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .eval-foot.failed { border-top-color: var(--fail); background: var(--fail-soft); }
 .eval-foot-err { flex-basis: 100%; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--sunk); font-size: 12px; color: var(--qa-text); }
 .eval-status { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
-.eval-big { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--qa-text); }
+.eval-big { font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--qa-text); }
 .eval-small { font-size: 12px; color: var(--qa-text-2); }
 .eval-kb { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--qa-text-2); cursor: pointer; }
 .eval-kb input { accent-color: var(--accent); }
@@ -412,6 +435,7 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 
 /* Queue rows that open an inline panel on click (see components/quality/rowClick.ts). */
 tr[data-row-click] { cursor: pointer; }
+tr[data-row-click]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ── Queue filter bars ───────────────────────────────────────────────────────
    One look for every queue's filter bar (Chat Evaluation is the reference): recessed --sunk surface, 32px / 8px-radius
@@ -439,6 +463,30 @@ tr[data-row-click] { cursor: pointer; }
 .qfilters.roster-filters select { max-width: 190px; }
 .qfilters.roster-filters .qf-chip:focus-visible, .qfilters.roster-filters select:focus-visible, .qfilters.roster-filters input:focus-visible, .qfilters.roster-filters .qf-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .quality-shell-sidebar-link { white-space: nowrap; }
+
+/* ── Filters menu (components/quality/FilterMenu.tsx): a row per filter with its current value; choices fly out to the left. ── */
+.qfilters.plain { background: var(--qa-card); border-radius: 8px 8px 0 0; }
+.qf-count { margin-right: auto; font-size: 12px; color: var(--qa-text-2); white-space: nowrap; }
+.qfilters.plain .qf-search input:not([type="checkbox"]):not([type="radio"]) { width: 250px; }
+.fm-menu, .fm-sub { position: absolute; z-index: 60; background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 6px; }
+.fm-menu { top: calc(100% + 6px); right: 0; width: 248px; }
+.fm-sub { top: -7px; right: calc(100% + 10px); min-width: 190px; max-height: 300px; overflow-y: auto; }
+.fm-anchor { position: absolute; top: -15px; right: calc(100% + 10px); }
+.fm-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--qa-text); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.fm-row:hover, .fm-row.open { background: var(--qa-fill-light); }
+.fm-row:disabled { opacity: .45; cursor: default; background: transparent; }
+.fm-value { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--qa-text-3); }
+.fm-value.on { color: var(--qa-text); font-weight: 600; }
+.fm-chevron { color: var(--qa-text-3); font-size: 15px; }
+.fm-check { width: 14px; flex-shrink: 0; }
+.fm-count { min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--ink); color: var(--ink-fg); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+.fm-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--qa-border-sub); }
+.fm-range { display: flex; align-items: center; gap: 6px; padding: 4px; }
+.fm-range input { width: 78px; }
+.fm-text { padding: 4px; }
+.fm-text input { width: 190px; }
+.fm-sub .fm-range input, .fm-sub .fm-text input { height: 32px; padding: 0 10px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-card); color: var(--qa-text); font: inherit; font-size: 13px; }
+@media (max-width: 560px) { .fm-sub { position: static; border: 0; box-shadow: none; padding: 0 0 0 16px; } }
 
 /* Chat / ticket ID link chip: identical in every queue and panel. */
 .id-link { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--qa-border); border-radius: 6px; background: var(--qa-card); color: var(--qa-text); font-family: ui-monospace, monospace; font-size: 12px; line-height: 18px; text-decoration: none; white-space: nowrap; }
@@ -542,39 +590,22 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .roster-month-c .hol { font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 3px; background: var(--roster-hol-bg); color: var(--roster-hol-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .roster-month-c .more { font-size: 11px; color: var(--qa-text-3); padding-left: 2px; }
 
-/* ── Workspace switcher (sidebar top, Todoist profile-button style) ── */
+/* ── Workspace switcher (sidebar top): a pill, opening a card of pills with a tick on the current one ── */
 .ws-root { min-width: 0; }
-.ws-tile { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border-radius: 6px; }
-.ws-cx  { background: #e4ebfa; color: #2f56c4; }
-.ws-pcg { background: var(--accent-weak); color: var(--accent); }
-[data-theme="dark"] .ws-cx { background: #1d2744; color: #9db2f6; }
-.ws-trigger { display: flex; align-items: center; gap: 8px; max-width: 100%; height: 32px; padding: 0 8px 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--qa-text); font-size: 14px; font-weight: 600; cursor: pointer; }
-.ws-trigger:hover, .ws-trigger[aria-expanded="true"] { background: var(--sb-hover); }
+.ws-tile { flex-shrink: 0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
+.ws-trigger { display: flex; align-items: center; gap: 10px; max-width: 100%; height: 40px; padding: 0 12px 0 6px; border: 0; border-radius: 999px; background: var(--sb-hover); color: var(--qa-text); font-size: 14px; font-weight: 600; cursor: pointer; }
 .ws-trigger:focus-visible, .ws-menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.ws-trigger.collapsed { padding: 0 4px; }
+.ws-static { background: transparent; cursor: default; }
 .ws-trigger-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-chevron { flex-shrink: 0; color: var(--qa-text-3); transition: transform .15s ease; }
-.ws-chevron.open { transform: rotate(180deg); }
+.ws-chevron { flex-shrink: 0; color: var(--qa-text-3); }
 
-.ws-menu { position: fixed; z-index: 200; width: 300px; padding: 4px 0; border-radius: 10px; background: var(--color-background-primary); border: 1px solid var(--color-border-tertiary); box-shadow: 0 10px 30px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.08); }
-.ws-menu-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
-.ws-menu-head-text { min-width: 0; flex: 1; }
-.ws-menu-title { font-size: 14px; font-weight: 700; color: var(--color-text-primary); }
-.ws-menu-sub { font-size: 12.5px; color: var(--color-text-secondary); margin-top: 1px; }
-.ws-menu-hint { font-size: 12px; color: var(--color-text-tertiary); white-space: nowrap; }
-.ws-menu-sep { height: 1px; margin: 4px 0; background: var(--color-border-tertiary); }
-.ws-menu-label { padding: 6px 14px 4px; font-size: 12px; font-weight: 600; color: var(--color-text-tertiary); }
-.ws-menu-item { width: calc(100% - 8px); margin: 0 4px; display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--color-text-primary); font-size: 14px; text-align: left; cursor: pointer; }
-.ws-menu-item:hover { background: var(--color-background-tertiary); }
-.ws-menu-item.active { font-weight: 600; }
-.ws-menu-item-name { white-space: nowrap; }
-.ws-menu-item-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 400; color: var(--color-text-tertiary); }
-.ws-check { flex-shrink: 0; color: var(--accent); }
-.ws-menu-note { padding: 6px 14px 8px; font-size: 12px; line-height: 1.45; color: var(--color-text-tertiary); }
+.ws-menu { position: fixed; z-index: 200; width: 232px; display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 20px; background: var(--qa-card); border: 1px solid var(--qa-border); box-shadow: 0 10px 30px rgba(0,0,0,.14), 0 2px 6px rgba(0,0,0,.08); }
+.ws-menu-item { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px 0 6px; border: 0; border-radius: 999px; background: transparent; color: var(--qa-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.ws-menu-item:hover, .ws-menu-item.active { background: var(--sb-hover); }
+.ws-menu-item-name { flex: 1; min-width: 0; white-space: nowrap; }
+.ws-check { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: var(--ink-fg); }
 
-/* Settings nav reuses the sidebar classes; these cover the bits RoleShell does not have (a page title). <button> rows use .quality-shell-sidebar-btn. */
-.settings-nav-head { padding: 0 8px 0 16px; }
-.settings-nav-head h1 { font-size: 15px; font-weight: 700; color: var(--qa-text); }
+/* <button> rows that look like sidebar links use .quality-shell-sidebar-btn. */
 .quality-shell-sidebar-btn { width: calc(100% - 24px); border: 0; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
 .quality-shell-sidebar-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-btn { width: calc(100% - 20px); }
@@ -596,26 +627,45 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .dd-search input::placeholder { color: var(--qa-text-3); }
 .dd-search input:focus { border-color: var(--accent); background: var(--qa-card); }
 
-/* ── Settings popup (opened from the top bar gear) ──
-   The Settings shell is built as a full page: sidebar 100vh tall and pulled up over the top bar, container min-height 100vh.
-   In the popup the shell fills the panel instead and the content area scrolls, so nothing depends on the viewport size. */
+/* ── Pages shown over the current page (components/shell/RouteModal.tsx) ── */
 .route-modal-backdrop { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(0, 0, 0, .45); animation: route-modal-fade .14s ease-out; }
 .route-modal-panel { position: relative; width: min(1280px, 100%); height: min(860px, 100%); display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: var(--qa-bg); border: 1px solid var(--color-border-tertiary); box-shadow: 0 24px 64px rgba(0, 0, 0, .28), 0 4px 16px rgba(0, 0, 0, .12); outline: none; }
 .route-modal-panel.narrow { width: min(820px, 100%); height: auto; max-height: 100%; overflow-y: auto; display: block; background: var(--qa-bg, #f7f8f7); }
 .route-modal-close { position: absolute; top: 10px; right: 12px; z-index: 5; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text-3); cursor: pointer; }
 .route-modal-close:hover { background: var(--sb-hover); color: var(--qa-text); }
 .route-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.settings-modal.quality-shell-container { flex: 1; min-height: 0; height: 100%; }
-.settings-modal .quality-shell-body { height: 100%; min-height: 0; }
-.settings-modal .quality-shell-sidebar { position: static; height: 100%; min-height: 0; margin-top: 0; }
-.settings-modal .quality-shell-body > main { min-width: 0; height: 100%; overflow-y: auto; padding-right: 56px; }
+.route-modal-panel.full { width: 100%; height: 100%; border: 0; border-radius: 0; }
+.route-modal-backdrop:has(> .full) { padding: 0; }
+
+/* ── Settings: full screen, its own sidebar beside a bordered panel (components/SettingsClient.tsx) ── */
+.settings-shell { display: flex; flex: 1; min-height: 0; height: 100%; background: var(--sb-bg); }
+.settings-shell.page { position: fixed; inset: 0; z-index: 100; }   /* a direct visit to /settings covers the top bar too */
+.quality-shell-sidebar.settings-nav { display: flex; flex-direction: column; width: 256px; height: 100%; min-height: 0; padding: 12px 0 8px; overflow: hidden; border-right: 0; }
+.settings-nav > * { flex-shrink: 0; }
+.settings-search { margin: 6px 12px 4px; height: 38px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--qa-text); background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 10px; outline: none; }
+.settings-search:focus { border-color: var(--accent); }
+.settings-nav > .settings-nav-list { flex: 1; min-height: 0; overflow-y: auto; }
+.settings-nav-list > :first-child { margin-top: 8px; }
+.settings-nav-pinned { padding-top: 8px; border-top: 1px solid var(--sb-border); }
+.settings-empty { padding: 8px 24px; font-size: 13px; color: var(--qa-text-3); }
+.settings-panel { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; margin: 8px 8px 8px 0; background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 12px; overflow: hidden; }
+.settings-crumbs { display: flex; align-items: center; gap: 10px; flex-shrink: 0; height: 52px; padding: 0 12px 0 24px; font-size: 14px; color: var(--qa-text-3); }
+.settings-crumbs h1 { font-size: 14px; font-weight: 400; }
+.settings-crumbs [aria-current] { color: var(--qa-text); font-weight: 500; }
+.settings-close { margin-left: auto; width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text-3); cursor: pointer; }
+.settings-close:hover { background: var(--sb-hover); color: var(--qa-text); }
+.settings-main { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 40px 32px; }
 @keyframes route-modal-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (max-width: 560px) {
   .route-modal-backdrop { padding: 0; }
   .route-modal-panel, .route-modal-panel.narrow { height: 100%; border-radius: 0; border: 0; }
-  .settings-modal .quality-shell-body { flex-direction: column; }
-  .settings-modal .quality-shell-sidebar { height: auto; flex-shrink: 0; }
-  .settings-modal .quality-shell-body > main { padding: 16px; flex: 1; }
+  .settings-shell { flex-direction: column; }
+  .quality-shell-sidebar.settings-nav { flex-direction: row; width: 100%; height: auto; padding: 6px 8px; overflow-x: auto; }
+  .settings-nav > .settings-nav-list, .settings-nav-pinned { display: contents; }
+  .settings-search, .settings-empty { display: none; }
+  .settings-nav .quality-shell-sidebar-btn { width: 44px; }
+  .settings-panel { margin: 0; border: 0; border-radius: 0; }
+  .settings-main { padding: 8px 16px 24px; }
   .route-modal-close { top: 6px; right: 8px; }
 }
 
@@ -687,3 +737,34 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .roster-month-c .chip.k-leave { background: var(--roster-leave-bg); color: var(--roster-leave-fg); }
 .roster-month-c .hol { font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 3px; background: var(--roster-hol-bg); color: var(--roster-hol-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .roster-month-c .more { font-size: 11px; color: var(--qa-text-3); padding-left: 2px; }
+
+/* Channel swap: icons only; the selected one keeps its colour, the others are greyed. */
+.chswap { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--qa-border); border-radius: 10px; background: var(--qa-card); }
+.chswap button { width: 34px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--qa-text); cursor: pointer; filter: grayscale(1) brightness(.8); opacity: .75; }
+.chswap button:hover { opacity: 1; }
+.chswap button[aria-pressed="true"] { background: var(--qa-fill-light); filter: none; opacity: 1; }
+
+/* Page panel: one inset white sheet holding a plain header, underline tabs and the table (Quality, Disputes, Performance). */
+.quality-shell-main.page-panel { margin: 12px; background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 14px; }
+.page-head { position: sticky; top: 0; z-index: 20; padding: 18px 24px 0; background: var(--qa-card); border-radius: 14px 14px 0 0; }
+.page-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; min-height: 36px; }
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--qa-text); }
+.page-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
+.page-head-tabs { margin-top: 8px; border-bottom: 1px solid var(--qa-border); }
+.page-head-tabs button { height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--qa-text-2); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.page-head-tabs button[aria-pressed="true"] { border-bottom-color: var(--qa-text); color: var(--qa-text); font-weight: 600; }
+/* Tabs on the filter row sit on its bottom line. */
+.qfilters.has-tabs { padding-top: 0; padding-bottom: 0; }
+.qfilters.has-tabs > :not(.page-tabs) { margin-block: 10px; }
+.qfilters.has-tabs .page-tabs button { height: 52px !important; margin-bottom: -1px !important; }
+/* Inside the panel the queue is not a second card. */
+.page-panel div:has(> .qfilters), .page-panel div:has(> div > .qfilters) { border: 0 !important; border-radius: 0 !important; }
+.page-panel .qfilters.plain { padding-inline: 0; background: transparent; border-radius: 0; }
+/* Title, first tab and first column share one left edge. */
+.page-panel .page-tabs button:first-child { padding-left: 0 !important; }
+.page-panel div:has(> .qfilters) table tr > :first-child { padding-left: 8px !important; }
+.page-panel .dup-title { display: none !important; } /* the panel header already names the page */
+/* Screens that also work as full pages drop their own ground, gutter and narrow column inside the panel. */
+.page-panel .panel-view { display: block !important; height: auto !important; min-height: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: transparent !important; }
+.page-panel .panel-bar { padding-inline: 0 !important; margin-bottom: 16px; }
+.page-panel .dup-title + div:last-child { margin-left: auto; }

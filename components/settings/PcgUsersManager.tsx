@@ -426,7 +426,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
         <button
           type="button"
           onClick={() => setTab('users')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
             tab === 'users' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
           }`}
         >
@@ -435,7 +435,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
         <button
           type="button"
           onClick={() => setTab('teams')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
             tab === 'teams' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
           }`}
         >

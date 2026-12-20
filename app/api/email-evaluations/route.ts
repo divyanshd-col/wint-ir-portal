@@ -147,11 +147,11 @@ const EVAL_FOR_REVIEW_SQL = `
 const denial = (d: { status: number; error: string } | null) => (d ? NextResponse.json({ error: d.error }, { status: d.status }) : null);
 
 /** Gate for a TL changing an email's scores or deciding its dispute (rules: tlEmailDenial). Null when allowed. */
-async function tlEmailGate(o: { role: string; email: string; name: string; existing: any; tlOwns: boolean }): Promise<NextResponse | null> {
+async function tlEmailGate(o: { role: string; email: string; name: string; existing: any; tlOwns: boolean; allowUndisputed?: boolean }): Promise<NextResponse | null> {
   if (o.role !== 'tl') return null;
   const team = (await getScopedAgentNamesForUser(o.email, o.name, 'tl', false)) || [];
   return denial(tlEmailDenial({
-    role: o.role, owner: o.tlOwns ? 'tl' : 'qa', email: o.email, inTeam: agentInTeam(team, o.existing.agent_name),
+    role: o.role, owner: o.tlOwns ? 'tl' : 'qa', email: o.email, inTeam: agentInTeam(team, o.existing.agent_name), allowUndisputed: o.allowUndisputed,
     disputeStatus: o.existing.dispute_status, flagRaisedByRole: o.existing.flag_raised_by_role, flagAgentEmail: o.existing.flag_agent_email,
   }));
 }
@@ -288,6 +288,15 @@ async function _GET(req: NextRequest) {
       effectiveDispositions = scopedDispositions;
     }
 
+    // QA reads every topic's reviewed e-mails; the queues and the badge counts stay on their own.
+    const readsAll = userRole === 'quality' && !isAdmin && tab === 'reviewed';
+    const listSingle = readsAll && dispositionParam && dispositionParam !== 'all' ? dispositionParam.trim() : singleDisposition;
+    const listEffective = readsAll ? null : effectiveDispositions;
+    if (readsAll && singleDisposition === '__FORBIDDEN__') {
+      singleDisposition = null;
+      effectiveDispositions = scopedDispositions;
+    }
+
     let whereClauses: string[] = ['1=1'];
     const params: any[] = [];
 
@@ -306,21 +315,14 @@ async function _GET(req: NextRequest) {
     }
 
     // Disposition scoping & filtering
-    if (singleDisposition === '__FORBIDDEN__') {
+    if (listSingle === '__FORBIDDEN__') {
       whereClauses.push('1 = 0');
-    } else if (singleDisposition) {
-      params.push(singleDisposition.toLowerCase());
+    } else if (listSingle) {
+      params.push(listSingle.toLowerCase());
       whereClauses.push(`LOWER(TRIM(COALESCE(c.intent_l1, ''))) = $${params.length}`);
-    } else if (effectiveDispositions) {
-      const lowerDisps = effectiveDispositions.map(d => d.trim().toLowerCase());
-      params.push(lowerDisps);
-      const dispIdx = params.length;
-      if (tab === 'reviewed') {
-        params.push(userEmail.toLowerCase());
-        whereClauses.push(`(LOWER(TRIM(COALESCE(c.intent_l1, ''))) = ANY($${dispIdx}::text[]) OR LOWER(COALESCE(e.reviewed_by, '')) = $${params.length})`);
-      } else {
-        whereClauses.push(`LOWER(TRIM(COALESCE(c.intent_l1, ''))) = ANY($${dispIdx}::text[])`);
-      }
+    } else if (listEffective) {
+      params.push(listEffective.map(d => d.trim().toLowerCase()));
+      whereClauses.push(`LOWER(TRIM(COALESCE(c.intent_l1, ''))) = ANY($${params.length}::text[])`);
     }
 
     // QA Review workflow filtering
@@ -401,6 +403,9 @@ async function _GET(req: NextRequest) {
       } else if (tlOwns && tlView) {
         // A TL on this page sees their own queue: every open IR dispute, whether or not it was already forwarded to QA.
         whereClauses.push(tlOpenSql);
+      } else if (isAdmin) {
+        // Admins see every open dispute, whoever it is waiting on.
+        whereClauses.push(`e.dispute_status IN ('Raised', 'Under_Review')`);
       } else {
         // Default QA dispute queue shows forwarded disputes ('Under_Review')
         whereClauses.push(`e.dispute_status = 'Under_Review'`);
@@ -418,7 +423,7 @@ async function _GET(req: NextRequest) {
     }
 
     // QA's dispute tab does not list open IR disputes while TLs own them (decided ones and TL-raised ones stay visible).
-    if (tlOwns && tab === 'disputes' && !disputeQueue && !tlView) {
+    if (tlOwns && tab === 'disputes' && !disputeQueue && !tlView && !isAdmin) {
       whereClauses.push(`NOT ${tlOpenSql}`);
     }
 
@@ -857,7 +862,7 @@ async function _GET(req: NextRequest) {
       agentBreakdown: agentBreakdown || [],
       availableAgents: scopedAgentNames || (agentBreakdown || []).map((a: any) => a.agent_name),
       disputesOwner: tlOwns ? 'tl' : 'qa',
-      assignedDispositions: scopedDispositions || allDispositions,
+      assignedDispositions: (!readsAll && scopedDispositions) || allDispositions,
     });
   } catch (err: any) {
     console.error('[api/email-evaluations] Error:', err);
@@ -900,18 +905,19 @@ async function _POST(req: NextRequest) {
       if (!existing) {
         return NextResponse.json({ error: 'Evaluation not found' }, { status: 404 });
       }
-      const tlDenied = await tlEmailGate({ role, email: reviewerEmail, name: reviewerName, existing, tlOwns });
+      const tlDenied = await tlEmailGate({ role, email: reviewerEmail, name: reviewerName, existing, tlOwns, allowUndisputed: true });
       if (tlDenied) return tlDenied;
       if (role === 'tl') {
-        // A TL changes only the score of the disputed parameters; reasoning, gates, compliance and the overall score come from the server.
-        parameterScores = tlEmailParamScores(parameterScores, existing.challenged_params);
+        // A TL changes parameter scores only; reasoning, gates, compliance and the overall score come from the server.
+        parameterScores = tlEmailParamScores(parameterScores);
         compliancePassed = undefined;
         complianceIssues = undefined;
         const cfg = await readPortalConfig().catch(() => null);
         const recomputed = calculateEmailIQS({ ...(existing.parameter_scores || {}), ...parameterScores }, emailWeightMap(resolveEmailParameters(cfg?.emailRubric)), existing.intent_l1);
         finalScore = recomputed ?? (existing.qa_override_score != null ? Number(existing.qa_override_score) : existing.quality_score != null ? Number(existing.quality_score) : null);
       }
-      const reviewStatus = await reviewStatusAfter({ role, tlOwns, existing, newScore: finalScore, compliancePassed: compliancePassed !== undefined ? Boolean(compliancePassed) : undefined, complianceIssues });
+      // A TL reaches here only past the gate above, so their edit follows the QA audit rule even when QA owns disputes (a plain override).
+      const reviewStatus = await reviewStatusAfter({ role, tlOwns: tlOwns || role === 'tl', existing, newScore: finalScore, compliancePassed: compliancePassed !== undefined ? Boolean(compliancePassed) : undefined, complianceIssues });
 
       if (role === 'quality' && !sessionUser?.isAdmin) {
         const { scopedDispositions } = await getScopedDispositionsForUser(reviewerEmail, role, false);
@@ -987,6 +993,16 @@ async function _POST(req: NextRequest) {
           actorRole: role,
           ts: new Date().toISOString(),
           meta: { flagId: existing.flag_id, messageId, decision: 'Resolved', newScore: finalScore, notes: qaNotes, reviewerName },
+        } as any);
+      } else if (role === 'tl') {
+        await storeAppendAuditEntry({
+          id: randomUUID(),
+          action: 'score_overridden',
+          chatId: existing.ticket_id || messageId,
+          actorEmail: reviewerEmail,
+          actorRole: role,
+          ts: new Date().toISOString(),
+          meta: { messageId, oldScore: existing.qa_override_score ?? existing.quality_score, newScore: finalScore, parameterScores, reviewerName },
         } as any);
       }
 

@@ -85,7 +85,7 @@ export default function AnalyticsMcpClient({ username, role, isAdmin, flags, mcp
 
           <SafetyNote />
 
-          {inModal && otherPages.length > 0 && (
+          {(inModal || role === 'tl') && otherPages.length > 0 && (
             <nav aria-label="Other analytics pages" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               <span className="text-gray-500">Also in Analytics:</span>
               {otherPages.map(p => <Link key={p.href} href={p.href} className="font-medium text-[#1f7a4d] hover:underline">{p.label}</Link>)}

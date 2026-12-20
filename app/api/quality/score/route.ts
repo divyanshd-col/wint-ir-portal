@@ -7,6 +7,7 @@ import { getSystemPrompt, buildScoringPrompt, parseScoringResponse, trimTranscri
 import { storeSetTranscript, storeAppendCallSkipped } from '@/lib/store';
 import { hasCallInteraction, fireQualityAlert } from '@/lib/quality-alert';
 import Anthropic from '@anthropic-ai/sdk';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 export async function POST(req: NextRequest) {
   // TL is view-only for chat quality — only QA/admin may run scoring.
@@ -49,13 +50,14 @@ export async function POST(req: NextRequest) {
         system: iqsSystemPrompt,
         messages: [{ role: 'user', content: userPrompt }],
       });
+      await recordLlmUsage(resp, { model: scoringModel.id, feature: 'quality_scoring' });
       rawResponse = resp.content[0].type === 'text' ? resp.content[0].text : '';
     } else if (geminiKeys.length > 0) {
       rawResponse = await geminiGenerate(
         geminiKeys,
         scoringModel.provider === 'gemini' ? scoringModel.id : DEFAULT_GEMINI_MODEL,
         [{ role: 'user', parts: [{ text: iqsSystemPrompt + '\n\n' + userPrompt }] }],
-        {},
+        { feature: 'quality_scoring' },
         60000,
       );
     } else {

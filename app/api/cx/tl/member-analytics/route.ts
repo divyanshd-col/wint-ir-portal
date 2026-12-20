@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { getAgentNamesByTL } from '@/lib/robylon/db';
 import { readConfig } from '@/lib/config';
 import { getWeekStart, getLast8Weeks } from '@/lib/cx/week';
@@ -225,7 +226,6 @@ async function getCachedCxAverages(dateFrom: string, dateTo: string) {
   if (hit && hit.expiry > Date.now()) {
     return hit.data;
   }
-  const BOTS = `('Robylon', 'Robylon AI', 'Robylon Automation')`;
   const safe = <T>(p: Promise<T>, fallback: T): Promise<T> => p.catch(() => fallback);
 
   const [cxChatRows, cxCallRows, cxEmailRows] = await Promise.all([
@@ -237,7 +237,7 @@ async function getCachedCxAverages(dateFrom: string, dateTo: string) {
       FROM conversations c
       JOIN agents a ON a.id = c.agent_id
       LEFT JOIN iqs_scores s ON s.chat_id = c.id
-      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND a.name NOT IN ${BOTS}
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND a.name NOT IN (${BOT_AGENT_NAMES_SQL})
     `, [dateFrom, dateTo]), []),
     safe(query<{ csat_pct: number | null; iqs: number | null; volume: number; agents: number }>(`
       SELECT ROUND(COUNT(CASE WHEN c.csat_label='good' OR c.csat_score = 5 THEN 1 END)::numeric
@@ -253,7 +253,7 @@ async function getCachedCxAverages(dateFrom: string, dateTo: string) {
       LEFT JOIN conversations c ON c.id = cr.chat_id
       LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
       JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND a.name NOT IN ${BOTS}
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND a.name NOT IN (${BOT_AGENT_NAMES_SQL})
     `, [dateFrom, dateTo]), []),
     safe(query<{ iqs: number | null; volume: number; agents: number }>(`
       SELECT ROUND(AVG(COALESCE(e.qa_override_score, e.quality_score)) FILTER (WHERE c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')::numeric,1)::float AS iqs,
@@ -282,7 +282,8 @@ export async function GET(req: NextRequest) {
     readConfig(),
   ]);
   const configUser = (config.users as any[]).find(u => (u.email || u.username || '').toLowerCase() === email);
-  const role = dbUser?.role || configUser?.role || userAny.role || (userAny.isAdmin ? 'admin' : 'agent');
+  const ownRole = dbUser?.role || configUser?.role || userAny.role || (userAny.isAdmin ? 'admin' : 'agent');
+  const role = ownRole === 'quality' ? 'admin' : ownRole; // QA reads every team, like an admin
 
   if (role !== 'tl' && role !== 'admin' && role !== 'agent') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
 
@@ -308,7 +309,7 @@ export async function GET(req: NextRequest) {
       FROM agents a
       LEFT JOIN conversations c ON c.agent_id = a.id AND c.closed_at >= NOW() - INTERVAL '60 days'
       WHERE a.status = 'active'
-        AND a.name NOT IN ('Robylon', 'Robylon AI', 'Robylon Automation')
+        AND a.name NOT IN (${BOT_AGENT_NAMES_SQL})
       GROUP BY a.name
       ORDER BY COUNT(c.id) DESC, a.name ASC
     `, []);

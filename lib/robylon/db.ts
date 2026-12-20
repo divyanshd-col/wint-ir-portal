@@ -1,5 +1,6 @@
+import { callSearchTerms } from '../call-search';
 import { query } from '@/lib/cx/db';
-import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID } from '@/lib/cx/bots';
+import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
 import { PARAM_ORDER, calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -727,9 +728,9 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
          )
     )`);
   } else if (opts.conversationType === 'human_only') {
-    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
+    conditions.push(`(a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL})) AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType === 'bot_only') {
-    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
+    conditions.push(`(a.name IN (${BOT_AGENT_NAMES_SQL}) OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType && opts.conversationType !== 'all') {
     params.push(opts.conversationType);
     conditions.push(`c.conversation_type = $${params.length}`);
@@ -1444,6 +1445,8 @@ export async function getAllScoredCalls(opts: {
   dateTo?: string;
   callId?: string;
   phone?: string;
+  /** One box for either: matches the call id or the phone number. */
+  search?: string;
   minScore?: number;
   maxScore?: number;
   unreviewedOnly?: boolean;
@@ -1459,6 +1462,11 @@ export async function getAllScoredCalls(opts: {
   if (opts.callId) {
     params.push(`%${opts.callId.trim()}%`);
     conditions.push(`r.id ILIKE $${params.length}`);
+  }
+  if (opts.search?.trim()) {
+    const { id, phone } = callSearchTerms(opts.search);
+    params.push(`%${id}%`, `%${phone}%`);
+    conditions.push(`(r.id ILIKE $${params.length - 1} OR COALESCE(ct_cr.phone, ct_c.phone, '') ILIKE $${params.length})`);
   }
   if (opts.phone) {
     const cleanPhone = opts.phone.replace(/[^\d+]/g, '').trim() || opts.phone.trim();

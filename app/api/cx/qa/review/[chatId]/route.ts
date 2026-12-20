@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
-import { calculateIQS, isV4Evaluation, hasJunkTag, tlMayRescore } from '@/lib/quality';
+import { calculateIQS, isV4Evaluation, hasJunkTag } from '@/lib/quality';
 import type { ParamScore } from '@/lib/quality';
 import { storeUpdateIQSFlag, storeAppendAuditEntry } from '@/lib/store';
 import type { IQSAuditEntry } from '@/lib/store';
@@ -10,8 +10,9 @@ import { log } from '@/lib/log';
 import { randomUUID } from 'crypto';
 import { ALL_DB_KEY_TO_PASCAL as DB_TO_PASCAL } from '@/lib/param-keys';
 import { fireKbChangeAlert } from '@/lib/quality-alert';
-import { checkTlResolve, tlEditStatus } from '@/lib/dispute-owner';
+import { checkTlResolve, checkTlOverride, tlEditStatus } from '@/lib/dispute-owner';
 import { readConfig } from '@/lib/config';
+import { qaMayReopen, qaName, qaTopics } from '@/lib/qa-scope';
 import { reviewThreshold } from '@/lib/quality-thresholds';
 
 // Bot-distinctive DB keys — parameters that appear ONLY in the bot rubric, never
@@ -69,17 +70,17 @@ export async function PATCH(
        LEFT JOIN agents a ON a.id = c.agent_id
        WHERE i.chat_id = $1`, [chatId]
     );
-    // A TL may only resolve an open dispute of their own team, and only by 'resolve' (never a plain submit/override/reopen).
-    // The TL re-scores only the disputed parameters (and may override compliance breaches); the AI's reasons and KB flag stay as stored.
-    let tlMay: ((key: string, tab: 'agent' | 'bot') => boolean) | null = null;
-    if (role === 'tl') {
-      const allowed = action !== 'resolve'
-        ? { status: 403, error: 'A TL can only resolve a dispute' }
-        : await checkTlResolve({ role, email, flagId, agentName: beforeState[0]?.agent_name });
+    // A TL works on their own team only: 'resolve' decides an open dispute, 'override' corrects the AI on an undisputed chat
+    // (never a plain submit/reopen). Either way they may change any score and compliance breach; the AI's reasons and KB flag stay as stored.
+    const isTl = role === 'tl';
+    if (isTl) {
+      const agentName = beforeState[0]?.agent_name;
+      const allowed = action === 'resolve' ? await checkTlResolve({ role, email, flagId, agentName })
+        : action === 'override' ? (await checkTlOverride({ role, email, agentName, ids: [chatId] })) ?? {}
+        : { status: 403, error: 'A TL can only resolve a dispute or override scores' };
       if ('error' in allowed) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
-      tlMay = (key, tab) => tlMayRescore(allowed.flag?.challengedParams, DB_TO_PASCAL[key] || key, tab);
     }
-    const config = role === 'tl' ? await readConfig().catch(() => null) : null;
+    const config = isTl ? await readConfig().catch(() => null) : null;
     // Only a TL edit keeps below-threshold chats in QA's audit queue; QA and admin edits mark the chat reviewed as before.
     const statusAfter = (iqs: number | null) =>
       role === 'tl' ? tlEditStatus(iqs, reviewThreshold(config, 'chat'), beforeState[0]?.status) : 'reviewed';
@@ -128,19 +129,17 @@ export async function PATCH(
           merged.__bot_parameters = { ...(merged.__bot_parameters || {}) };
           for (const [key, val] of Object.entries(parameters.__bot_parameters) as [string, any][]) {
             const prev = merged.__bot_parameters[key];
-            if (tlMay && !tlMay(key, 'bot')) continue;
-            if (tlMay) val.reasoning = prev?.reasoning ?? '';
+            if (isTl) val.reasoning = prev?.reasoning ?? '';
             if (!prev || prev.score !== val.score || prev.reasoning !== val.reasoning) paramChanges++;
             merged.__bot_parameters[key] = { score: val.score, reasoning: val.reasoning };
           }
         }
 
         for (const [key, val] of Object.entries(parameters) as [string, any][]) {
-          // A TL may also override compliance breaches (gates + breach list); everything else outside the disputed parameters stays as stored.
-          const tlGate = !!tlMay && (key === '__gates' || key === '__breaches' || key === 'breaches');
-          if (tlMay && !tlGate && key.startsWith('__')) continue;
-          if (tlMay && !tlGate && !tlMay(key, 'agent')) continue;
-          if (tlMay && !tlGate) val.reasoning = (existingParams[key] ?? existingParams.__agent_parameters?.[key])?.reasoning ?? '';
+          // A TL writes parameter scores and compliance breaches (gates + breach list); other __ keys stay as stored.
+          const tlGate = isTl && (key === '__gates' || key === '__breaches' || key === 'breaches');
+          if (isTl && !tlGate && key.startsWith('__')) continue;
+          if (isTl && !tlGate) val.reasoning = (existingParams[key] ?? existingParams.__agent_parameters?.[key] ?? existingParams.__bot_parameters?.[key])?.reasoning ?? '';
           if (key === '__needs_kb_update') {
             merged['__needs_kb_update'] = val;
           } else if (key === '__gates') {
@@ -298,6 +297,20 @@ export async function PATCH(
         }
       }
     } else if (action === 'reopen') {
+      // QA now lists every topic's reviewed chats, but only reopens their own.
+      if (role === 'quality') {
+        const cfg = await readConfig();
+        const own = await query<{ reviewed_by: string | null; qa_name: string | null }>(
+          `SELECT i.reviewed_by, a.qa_name FROM iqs_scores i
+           JOIN conversations c ON c.id = i.chat_id LEFT JOIN agents a ON a.id = c.agent_id
+           WHERE i.chat_id = $1`, [chatId]
+        );
+        const ok = qaMayReopen(
+          { email, name: qaName(cfg, email), topics: qaTopics(cfg, email) },
+          { disposition: (beforeState[0]?.tags as any)?.disposition, reviewedBy: own[0]?.reviewed_by, agentQaName: own[0]?.qa_name },
+        );
+        if (!ok) return NextResponse.json({ error: 'This chat is outside your topics' }, { status: 403 });
+      }
 
       await query(
         `UPDATE iqs_scores

@@ -26,7 +26,6 @@ export async function upsertDoubleTickCallRecording(body: any): Promise<{
   const event = String(body.event || 'CALL_EVENT').toUpperCase();
   const rawDirection = String(body.callDirection || '').trim().toLowerCase();
   const callStatus = String(body.callStatus || '').trim().toUpperCase();
-  const channel = String(body.channel || 'PSTN').trim().toUpperCase();
 
   const agentName = body.agentName ? String(body.agentName).trim() : null;
   const customerId = body.customerId ? String(body.customerId).trim() : null;

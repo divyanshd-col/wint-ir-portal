@@ -102,7 +102,9 @@ const CALL_PARAM_LATERAL = `
 
 export async function GET(req: NextRequest) {
   const { requireSkill } = await import('@/lib/skills');
-  const auth = await requireSkill('tl:team_analytics:access');
+  // QA reads every team by role: no extra skill to switch on for the persona.
+  const isQa = ((await getServerSession(authOptions))?.user as any)?.role === 'quality';
+  const auth = await requireSkill(isQa ? 'quality:analytics:access' : 'tl:team_analytics:access');
   if (auth.error) return auth.error;
   const session = auth.session!;
   const userAny = session.user as Record<string, string | undefined>;
@@ -143,9 +145,9 @@ export async function GET(req: NextRequest) {
   let agentNames: string[];
   let selectedTL: string | null = null;
 
-  const isAdmin = role === 'admin' || (userAny as any).isAdmin;
+  const seesAllTeams = role === 'admin' || isQa || (userAny as any).isAdmin;
 
-  if (isAdmin) {
+  if (seesAllTeams) {
     const requestedTL = searchParams.get('tl');
     selectedTL = (requestedTL && allTLs.includes(requestedTL)) ? requestedTL : (allTLs[0] ?? null);
     if (selectedTL) {
@@ -170,7 +172,7 @@ export async function GET(req: NextRequest) {
   if (agentNames.length === 0) {
     return NextResponse.json({
       dateFrom, dateTo, agentCount: 0,
-      tls: isAdmin ? allTLs : undefined,
+      tls: seesAllTeams ? allTLs : undefined,
       selectedTL,
       agents: [],
       channels: {
@@ -452,7 +454,7 @@ export async function GET(req: NextRequest) {
     dateFrom,
     dateTo,
     agentCount: agents.length,
-    tls: isAdmin ? allTLs : undefined,
+    tls: seesAllTeams ? allTLs : undefined,
     selectedTL,
     agents,
     channels: {

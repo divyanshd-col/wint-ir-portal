@@ -1,18 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
 
-// ── Icons ─────────────────────────────────────────────────────────────────────
-
-const GridIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="3" width="7" height="7" rx="1.5" />
-    <rect x="14" y="3" width="7" height="7" rx="1.5" />
-    <rect x="14" y="14" width="7" height="7" rx="1.5" />
-    <rect x="3" y="14" width="7" height="7" rx="1.5" />
-  </svg>
-);
+/** Quick notes and the holiday calendar, opened from the sidebar on any page. Notes stay in this browser. */
 
 const StickyNoteIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -30,61 +20,6 @@ const CalendarIcon = () => (
     <line x1="16" y1="2" x2="16" y2="6" />
     <line x1="8" y1="2" x2="8" y2="6" />
     <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
-
-const ChatBubbleIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-  </svg>
-);
-
-const QualityShieldIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-);
-
-const CalendarRosterIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-    <line x1="16" y1="2" x2="16" y2="6" />
-    <line x1="8" y1="2" x2="8" y2="6" />
-    <line x1="3" y1="10" x2="21" y2="10" />
-  </svg>
-);
-
-const StarOutlineIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-);
-
-const MoreHorizontalIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="1" />
-    <circle cx="19" cy="12" r="1" />
-    <circle cx="5" cy="12" r="1" />
-  </svg>
-);
-
-const CopyIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-  </svg>
-);
-
-const CheckIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="20 6 9 17 4 12" />
-  </svg>
-);
-
-const TrashIcon = () => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <polyline points="3 6 5 6 21 6" />
-    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
   </svg>
 );
 
@@ -118,7 +53,7 @@ const NOTE_CATEGORIES: {
   },
   {
     key: 'General',
-    label: 'General TL Notes',
+    label: 'General',
     border: 'border-gray-200',
     badge: 'bg-gray-100 text-gray-700 border-gray-200',
     bg: 'bg-gray-50/40',
@@ -325,16 +260,13 @@ const HOLIDAY_LIST: HolidayItem[] = [
   },
 ];
 
-interface Props {
-  tlName?: string;
-}
-
-export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
-  const router = useRouter();
-  const [collapsed, setCollapsed] = useState(false);
-  const [activeTool, setActiveTool] = useState<'notes' | 'calendar' | null>(null);
+export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | 'calendar' | null; onClose: () => void; notesKey: string }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-
+  const copyNote = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2500);
+  };
   // Notes State (Saved in LocalStorage)
   const [notes, setNotes] = useState<NoteItem[]>(DEFAULT_NOTES);
   const [newNoteText, setNewNoteText] = useState('');
@@ -360,37 +292,29 @@ export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
   // Load saved notes from LocalStorage on mount
   useEffect(() => {
     try {
-      const saved = localStorage.getItem('wint_sidebar');
-      if (saved) setCollapsed(saved === 'collapsed');
-
-      const savedNotes = localStorage.getItem('wint_harsh_notes');
+      const savedNotes = localStorage.getItem(notesKey);
       if (savedNotes) {
         const parsed = JSON.parse(savedNotes);
         if (Array.isArray(parsed)) {
-          const sampleIds = new Set(['n_tl_1', 'n_tl_2', 'n_tl_3']);
+          const sampleIds = new Set(['n_tl_1', 'n_tl_2', 'n_tl_3', 'n_1', 'n_2', 'n_3', 'n_4']);
           const cleaned = parsed.filter((n: any) => !sampleIds.has(n?.id));
           setNotes(cleaned);
           if (cleaned.length !== parsed.length) {
-            localStorage.setItem('wint_harsh_notes', JSON.stringify(cleaned));
+            localStorage.setItem(notesKey, JSON.stringify(cleaned));
           }
         }
       }
     } catch {
       // ignore
     }
-  }, []);
+  }, [notesKey]);
 
-  const toggleSidebar = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('wint_sidebar', next ? 'collapsed' : 'expanded');
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  useEffect(() => {
+    if (!tool) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [tool, onClose]);
 
   const handleSaveNote = (e: React.FormEvent) => {
     e.preventDefault();
@@ -408,7 +332,7 @@ export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
     setNewNoteText('');
     setExpandedCategories((prev) => ({ ...prev, [newNoteCategory]: true }));
     try {
-      localStorage.setItem('wint_harsh_notes', JSON.stringify(updated));
+      localStorage.setItem(notesKey, JSON.stringify(updated));
     } catch {
       // ignore
     }
@@ -421,7 +345,7 @@ export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
       setNotes((prev) => {
         const updated = prev.filter((n) => n.id !== id);
         try {
-          localStorage.setItem('wint_harsh_notes', JSON.stringify(updated));
+          localStorage.setItem(notesKey, JSON.stringify(updated));
         } catch {
           // ignore
         }
@@ -435,16 +359,10 @@ export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
     const updated = notes.filter((n) => n.id !== id);
     setNotes(updated);
     try {
-      localStorage.setItem('wint_harsh_notes', JSON.stringify(updated));
+      localStorage.setItem(notesKey, JSON.stringify(updated));
     } catch {
       // ignore
     }
-  };
-
-  const copyToClipboard = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2500);
   };
 
   // Filtered Holidays for the Holiday & Settlement Calendar
@@ -464,193 +382,11 @@ export default function HarshHomePage({ tlName = 'Harsh' }: Props) {
     return true;
   });
 
-  const copyableHolidayList = `Wint Wealth & Exchange Settlement Holidays (2026):
-${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.notes}${h.isLongWeekend ? ' [Long Weekend]' : ''}`).join('\n')}`;
-
-  const applications = [
-    {
-      id: 'chats',
-      title: 'AI Chat',
-      subtitle: 'IR Chat Support Queue',
-      status: 'Active queue',
-      href: '/chat',
-      bgClass: 'bg-gray-200 hover:bg-gray-300/80 border-gray-300',
-      iconBgClass: 'bg-white text-gray-800',
-      icon: <ChatBubbleIcon />,
-    },
-    {
-      id: 'quality',
-      title: 'Quality',
-      subtitle: 'Evaluations, Performance & Disputes',
-      status: '3 channels',
-      href: '/quality',
-      bgClass: 'bg-gray-200 hover:bg-gray-300/80 border-gray-300',
-      iconBgClass: 'bg-white text-gray-800',
-      icon: <QualityShieldIcon />,
-    },
-    {
-      id: 'roster',
-      title: 'Roster',
-      subtitle: 'Team Schedule & Shifts',
-      status: 'Team rotation',
-      href: '/roster',
-      bgClass: 'bg-gray-200 hover:bg-gray-300/80 border-gray-300',
-      iconBgClass: 'bg-white text-gray-800',
-      icon: <CalendarRosterIcon />,
-    },
-    {
-      id: 'leave',
-      title: 'Leave',
-      subtitle: 'Leave Requests & Balances',
-      status: 'On shift',
-      href: '/leave',
-      bgClass: 'bg-gray-200 hover:bg-gray-300/80 border-gray-300',
-      iconBgClass: 'bg-white text-gray-800',
-      icon: <CalendarIcon />,
-    },
-  ].filter(app => app.id !== 'roster' && app.id !== 'leave');
-
   return (
-    <div className="quality-shell-container">
-      <div className="quality-shell-body">
-        {/* Left Side Panel: CX TL Tools */}
-        <aside className={`quality-shell-sidebar${collapsed ? ' collapsed' : ''}`}>
-          <div className="quality-shell-sidebar-head">
-            {!collapsed && (
-              <div className="quality-shell-sidebar-title font-semibold text-xs tracking-wider uppercase text-gray-500">
-                CX Team Lead Tools
-              </div>
-            )}
-            <button
-              type="button"
-              className="quality-shell-sidebar-toggle"
-              onClick={toggleSidebar}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-expanded={!collapsed}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="11 17 6 12 11 7" />
-                <polyline points="18 17 13 12 18 7" />
-              </svg>
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            {/* 1. Active Workspaces View */}
-            <button
-              type="button"
-              onClick={() => setActiveTool(null)}
-              className={`quality-shell-sidebar-link w-[calc(100%-24px)] text-left cursor-pointer ${
-                activeTool === null ? 'active' : ''
-              }`}
-            >
-              <span>
-                <GridIcon />
-              </span>
-              <span className="quality-shell-sidebar-label">Workspaces</span>
-            </button>
-
-            {!collapsed && (
-              <div className="pt-4 pb-1 px-4 text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-                Quick Tools
-              </div>
-            )}
-
-            {/* 2. Notes */}
-            <button
-              type="button"
-              onClick={() => setActiveTool('notes')}
-              className={`quality-shell-sidebar-link w-[calc(100%-24px)] text-left cursor-pointer ${
-                activeTool === 'notes' ? 'active' : ''
-              }`}
-            >
-              <span>
-                <StickyNoteIcon />
-              </span>
-              <span className="quality-shell-sidebar-label">Quick Notes</span>
-            </button>
-
-            {/* 3. Company Holidays & Market Settlement Calendar */}
-            <button
-              type="button"
-              onClick={() => setActiveTool('calendar')}
-              className={`quality-shell-sidebar-link w-[calc(100%-24px)] text-left cursor-pointer ${
-                activeTool === 'calendar' ? 'active' : ''
-              }`}
-            >
-              <span>
-                <CalendarIcon />
-              </span>
-              <span className="quality-shell-sidebar-label">Holiday Calendar</span>
-            </button>
-          </div>
-        </aside>
-
-        {/* Main Content Area: Centered and Clean */}
-        <main className="quality-shell-main" style={{ padding: '36px 48px' }}>
-          <div className="max-w-5xl mx-auto space-y-8">
-            {/* Header: Choose your workspace */}
-            <div className="flex items-center justify-between pb-3 border-b border-gray-200/80">
-              <div>
-                <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Choose your workspace</h1>
-              </div>
-
-              <div className="text-sm sm:text-[15px] text-gray-600 font-medium">
-                Welcome back, <span className="font-bold text-gray-900">{tlName}</span>
-              </div>
-            </div>
-
-            {/* Application Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {applications.map((app) => (
-                <div key={app.id} className="group flex flex-col">
-                  {/* The Card */}
-                  <div
-                    onClick={() => router.push(app.href)}
-                    className={`relative h-28 rounded-2xl border p-5 flex items-center justify-between shadow-2xs transition-all duration-200 cursor-pointer group-hover:shadow-md group-hover:-translate-y-0.5 ${app.bgClass}`}
-                  >
-                    {/* Star at top-left */}
-                    <div className="absolute top-3.5 left-3.5 text-gray-500/70 group-hover:text-gray-900 transition">
-                      <StarOutlineIcon />
-                    </div>
-
-                    {/* Card Title */}
-                    <div className="mt-2 pl-0.5">
-                      <span className="text-xl font-bold text-gray-900 tracking-tight block">
-                        {app.title}
-                      </span>
-                    </div>
-
-                    {/* Round Icon Badge on the right */}
-                    <div className={`w-12 h-12 rounded-full shadow-xs flex items-center justify-center transition-transform group-hover:scale-105 ${app.iconBgClass}`}>
-                      {app.icon}
-                    </div>
-                  </div>
-
-                  {/* Caption row below the card */}
-                  <div className="flex items-center justify-between px-1 mt-2 text-xs text-gray-500">
-                    <span className="truncate">{app.subtitle}</span>
-                    <button
-                      type="button"
-                      className="p-1 text-gray-400 hover:text-gray-700 rounded transition cursor-pointer"
-                      title="More options"
-                    >
-                      <MoreHorizontalIcon />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </main>
-      </div>
-
-      {/* ── CX TL UTILITY TOOLS (MODALS / DRAWERS) ───────────────────────────── */}
-
+    <>
       {/* Tool 1: TL Quick Notes */}
-      {activeTool === 'notes' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => setActiveTool(null)}>
+      {tool === 'notes' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => onClose()}>
           <div className="relative bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4 flex-shrink-0">
@@ -658,7 +394,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
                 <span className="text-gray-500"><StickyNoteIcon /></span>
                 <span>Quick Notes</span>
               </h3>
-              <button onClick={() => setActiveTool(null)} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer">✕</button>
+              <button onClick={() => onClose()} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer">✕</button>
             </div>
 
             {/* Scrollable Modal Content */}
@@ -769,6 +505,13 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
                                           <span>{note.timestamp}</span>
                                           <button
                                             type="button"
+                                            onClick={() => copyNote(note.id, note.text)}
+                                            className="ml-auto mr-3 text-gray-400 hover:text-gray-700 transition cursor-pointer"
+                                          >
+                                            {copiedId === note.id ? 'Copied!' : 'Copy'}
+                                          </button>
+                                          <button
+                                            type="button"
                                             onClick={() => handleCompleteNote(note.id)}
                                             className="text-gray-300 hover:text-red-500 opacity-0 group-hover/note:opacity-100 transition cursor-pointer"
                                           >
@@ -794,8 +537,8 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
       )}
 
       {/* Tool 2: Company Holidays & Market Settlement Calendar */}
-      {activeTool === 'calendar' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => setActiveTool(null)}>
+      {tool === 'calendar' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => onClose()}>
           <div className="relative bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4 flex-shrink-0">
               <div className="flex items-center gap-2">
@@ -806,7 +549,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <button onClick={() => setActiveTool(null)} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer">✕</button>
+                <button onClick={() => onClose()} className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg cursor-pointer">✕</button>
               </div>
             </div>
 
@@ -815,28 +558,28 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
                 <button
                   type="button"
                   onClick={() => setHolidayTab('all')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'all' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'all' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   All ({HOLIDAY_LIST.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setHolidayTab('company')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'company' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'company' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   Company
                 </button>
                 <button
                   type="button"
                   onClick={() => setHolidayTab('market')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'market' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'market' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   Market
                 </button>
                 <button
                   type="button"
                   onClick={() => setHolidayTab('long_weekend')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'long_weekend' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'long_weekend' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   Long Weekends ({HOLIDAY_LIST.filter(h => h.isLongWeekend).length})
                 </button>
@@ -887,6 +630,6 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_NAMES } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { calculateWeightedOverallIQS } from '@/lib/quality';
 import { ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
@@ -63,9 +64,6 @@ function avgOrNull(sum: number, count: number): number | null {
 
 // ── row type returned by the aggregation query ────────────────────────────
 
-// Agent names treated as bot/AI-handled
-const BOT_AGENT_NAMES = ['Robylon', 'Robylon AI', 'Myra'];
-
 interface AggRow {
   disposition:        string;
   sub_disposition:    string | null;
@@ -116,25 +114,19 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const config = await readConfig();
   let dispositions: string[];
 
-  if (role === 'admin' || role === 'tl' || role === 'agent') {
-    // Admin can pass explicit dispositions or see everything
-    const explicit = searchParams.getAll('disposition');
-    if (explicit.length) {
-      dispositions = explicit;
-    } else {
-      // All dispositions (bounded to last 60 days so we don't scan all history)
-      const rows = await query<{ d: string }>(
-        `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
-         WHERE closed_at >= NOW() - INTERVAL '60 days'
-           AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
-         LIMIT 100`
-      );
-      dispositions = rows.map(r => r.d);
-    }
+  // Org-wide analytics: every role allowed above may narrow to a disposition, or see everything.
+  const explicit = searchParams.getAll('disposition');
+  if (explicit.length) {
+    dispositions = explicit;
   } else {
-    const map = config.qaDispositionMap ?? [];
-    const entry = map.find(e => e.email.toLowerCase() === email.toLowerCase());
-    dispositions = entry?.dispositions ?? [];
+    // All dispositions (bounded to last 60 days so we don't scan all history)
+    const rows = await query<{ d: string }>(
+      `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
+       WHERE closed_at >= NOW() - INTERVAL '60 days'
+         AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
+       LIMIT 100`
+    );
+    dispositions = rows.map(r => r.d);
   }
 
   log.info(ROUTE, 'dispositions', { role, email, dispositionCount: dispositions.length, sample: dispositions.slice(0, 3) });

@@ -1,13 +1,14 @@
 'use client';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { scoreChange } from '@/lib/score-change';
+import { rowProps } from '@/components/quality/rowClick';
+import { QueueBar, agentItem, dateItem, listItem, multiItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import EvalPanel from '@/components/quality/EvalPanel';
 import type { TLChatRow } from '@/app/api/cx/tl/chats/route';
 import type { TLDisputeRow } from '@/app/api/cx/tl/disputes/route';
 import { getDisputeClassification, formatParamLabel, isJunkDisposition } from '@/lib/quality';
 import { DisputeThread } from '@/components/quality/DisputeThread';
-import { rowClick } from '@/components/quality/rowClick';
-import { DateRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { CsatPill, csatLabel } from '@/components/quality/csat';
 import UISelect from '@/components/quality/UISelect';
@@ -31,9 +32,6 @@ const chip: React.CSSProperties = {
   height: 28, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8,
   background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 12, fontFamily: 'inherit',
   display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer',
-};
-const chipActive: React.CSSProperties = {
-  ...chip, background: 'var(--qa-gray-700)', color: '#fff', borderColor: 'var(--qa-gray-700)',
 };
 
 // ─── IQS score badge ──────────────────────────────────────────────────────────
@@ -79,7 +77,7 @@ export function DisputeStatusPill({
   let label = '';
 
   if (status === 'pending' || status === 'ir_pending_tl') {
-    label = 'Pending TL review';
+    label = 'Disputed';
   } else if (status === 'tl_forwarded') {
     if (role === 'tl') {
       label = 'Dispute raised by TL';
@@ -128,7 +126,6 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const [pageSizeDrop, setPageSizeDrop] = useState(false);
 
   // Filters
   const [chatIdSearch, setChatIdSearch] = useState(targetChatId);
@@ -138,15 +135,6 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
   const [csat, setCsat] = useState<string[]>([]);
-  const [csatOpen, setCsatOpen] = useState(false);
-  const csatRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!csatOpen) return;
-    const onDown = (e: MouseEvent) => { if (!csatRef.current?.contains(e.target as Node)) setCsatOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCsatOpen(false); };
-    document.addEventListener('mousedown', onDown); document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [csatOpen]);
   const [disputeFilter, setDisputeFilter] = useState('');
 
   // Auto-expand target chat
@@ -194,10 +182,6 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
 
   const totalPages = Math.ceil(total / limit);
 
-  const inputStyle: React.CSSProperties = {
-    height: 28, padding: '0 8px', border: '1px solid var(--qa-border)', borderRadius: 6,
-    fontSize: 12, fontFamily: 'inherit', background: 'var(--qa-card)', color: 'var(--qa-text)', outline: 'none',
-  };
 
   const [sort, toggleSort] = useSort();
   const sorted1 = sortRows(chats, sort, { agent: c => c.agentName, iqs: c => c.iqsScore, call: c => c.callIqsScore, csat: c => c.csatScore });
@@ -205,129 +189,28 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
   return (
     <div>
       {/* Filters */}
-      <div className="qfilters">
-        <input
-          type="text"
-          value={chatIdSearch}
-          onChange={e => setChatIdSearch(e.target.value)}
-          placeholder="Search by Chat ID…"
-          style={{ ...inputStyle, width: 170 }}
-        />
-        {agents.length > 0 && (
-          <UISelect value={agent} onChange={e => setAgent(e.target.value)} style={{ ...inputStyle, paddingRight: 4 }}>
-            <option value="">All Agents</option>
-            {agents.map(a => <option key={a} value={a}>{a}</option>)}
-          </UISelect>
-        )}
-        <span className="qf-group">
-          <span className="qf-label">IQS</span>
-          <input type="number" value={iqsMin} onChange={e => setIqsMin(e.target.value)} placeholder="min" style={{ ...inputStyle, width: 70 }} />
-          <input type="number" value={iqsMax} onChange={e => setIqsMax(e.target.value)} placeholder="max" style={{ ...inputStyle, width: 70 }} />
-        </span>
-        {/* CSAT: multi-select dropdown (same pattern as the Chat Evaluation filter bar) */}
-        <div ref={csatRef} style={{ position: 'relative' }}>
-          <button type="button" style={csat.length ? chipActive : chip} onClick={() => setCsatOpen(o => !o)} aria-haspopup="listbox" aria-expanded={csatOpen}>
-            {csat.length ? `CSAT: ${['5', '3', '1'].filter(v => csat.includes(v)).map(v => csatLabel(v)).join(', ')}` : 'CSAT'}
-            <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {csatOpen && (
-            <div role="listbox" aria-multiselectable="true" style={{
-              position: 'absolute', top: '100%', left: 0, zIndex: 40, marginTop: 4, minWidth: 180, padding: '6px 0',
-              background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-            }}>
-              {['5', '3', '1'].map(v => {
-                const checked = csat.includes(v);
-                return (
-                  <label key={v} role="option" aria-selected={checked} style={{
-                    padding: '8px 14px', fontSize: 13, color: 'var(--qa-text)', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
-                  }}>
-                    <input type="checkbox" checked={checked} onChange={() => setCsat(prev => checked ? prev.filter(x => x !== v) : [...prev, v])} style={{ accentColor: 'var(--accent)' }} />
-                    {csatLabel(v)}
-                  </label>
-                );
-              })}
-              {csat.length > 0 && (
-                <button type="button" onClick={() => setCsat([])} style={{
-                  width: '100%', textAlign: 'left', padding: '8px 14px', marginTop: 4, border: 0, borderTop: '1px solid var(--qa-border-sub)',
-                  background: 'none', fontFamily: 'inherit', fontSize: 12, color: 'var(--qa-text-2)', cursor: 'pointer',
-                }}>Clear</button>
-              )}
-            </div>
-          )}
-        </div>
-        <DateRangeChip from={from} to={to} onChange={(f, t) => { setFrom(f); setTo(t); }} />
-        <UISelect value={disputeFilter} onChange={e => setDisputeFilter(e.target.value)} style={{ ...inputStyle, paddingRight: 4 }}>
-          <option value="">All Dispute Statuses</option>
-          <option value="forwarded_to_tl">Pending TL review</option>
-          <option value="reviewed">Reviewed Disputes</option>
-          <option value="none">No Dispute</option>
-        </UISelect>
-        <button
-          type="button" className="qf-chip"
-          disabled={!(chatIdSearch || agent || from || to || iqsMin || iqsMax || csat.length || disputeFilter)}
-          onClick={() => { setChatIdSearch(''); setAgent(''); setFrom(''); setTo(''); setIqsMin(''); setIqsMax(''); setCsat([]); setDisputeFilter(''); setPage(1); }}
-        >
-          Reset Filters
-        </button>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-            {loading ? 'Loading…' : `Showing ${chats.length} of ${total}`}
-          </span>
-          <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-            <button
-              title="Rows per page"
-              onClick={() => setPageSizeDrop(p => !p)}
-              style={{
-                width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
-                background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
-                <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
-              </svg>
-            </button>
-            {pageSizeDrop && (
-              <div style={{
-                position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50,
-                background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-                boxShadow: '0 4px 16px rgba(0,0,0,0.08)', minWidth: 130, overflow: 'hidden',
-              }} onClick={e => e.stopPropagation()}>
-                <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                  Rows per page
-                </div>
-                {[20, 50, 100].map(n => (
-                  <div
-                    key={n}
-                    style={{
-                      padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--qa-text)',
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      fontWeight: limit === n ? 600 : 400,
-                      background: limit === n ? 'var(--qa-gray-50)' : 'transparent',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = limit === n ? 'var(--qa-gray-50)' : 'transparent')}
-                    onClick={() => { setLimit(n); setPage(1); setPageSizeDrop(false); }}
-                  >
-                    {limit === n && <span style={{ fontSize: 10 }}>✓</span>} {n}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <QueueBar
+        count={loading ? 'Loading…' : `Showing ${chats.length} of ${total}`}
+        items={[
+          ...(agents.length > 0 ? [agentItem(agent, agents, setAgent)] : []),
+          rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+          multiItem('CSAT', csat, ['5', '3', '1'].map(v => ({ value: v, label: csatLabel(v) ?? v })), setCsat),
+          dateItem(from, to, (f, t) => { setFrom(f); setTo(t); }),
+          listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
+        ]}
+        onReset={() => { setChatIdSearch(''); setAgent(''); setFrom(''); setTo(''); setIqsMin(''); setIqsMax(''); setCsat([]); setDisputeFilter(''); setPage(1); }}
+        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
+        pageSize={limit} onPageSize={n => { setLimit(n); setPage(1); }}
+      />
 
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
           <col style={{ width: '16%' }} />
-          <col style={{ width: '41.4%' }} />
+          <col style={{ width: '36.4%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '11%' }} />
           <col style={{ width: '12.6%' }} />
-          <col style={{ width: '8%' }} />
+          <col style={{ width: '13%' }} />
         </colgroup>
         <thead>
           <tr>
@@ -359,23 +242,13 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
           ) : (
             sorted1.map(chat => (
               <React.Fragment key={chat.chatId}>
-                <tr data-row-click onClick={rowClick(() => setExpandedId(prev => prev === chat.chatId ? null : chat.chatId))}
+                <tr {...rowProps(() => setExpandedId(prev => prev === chat.chatId ? null : chat.chatId))}
                   style={{ background: expandedId === chat.chatId ? 'var(--accent-weak)' : undefined }}
                   onMouseEnter={e => { if (expandedId !== chat.chatId) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
                   onMouseLeave={e => { if (expandedId !== chat.chatId) e.currentTarget.style.background = ''; }}
                 >
                   <td style={tdMono}>
                     <ChatIdCell chatId={chat.chatId} />
-                    {chat.disputeStatus && (chat.disputeStatus === 'pending' || chat.disputeStatus === 'ir_pending_tl') && (
-                      <span style={{ display: 'block', fontSize: 10, color: '#b45309', fontWeight: 600, marginTop: 2 }}>
-                        Pending TL Review
-                      </span>
-                    )}
-                    {chat.disputeStatus && (chat.disputeStatus === 'reviewed' || chat.disputeStatus === 'tl_resolved') && (
-                      <span style={{ display: 'block', fontSize: 10, color: '#16a34a', fontWeight: 600, marginTop: 2 }}>
-                        Reviewed
-                      </span>
-                    )}
                   </td>
                   <td style={{ ...td, fontWeight: 500 }}>{chat.agentName}</td>
                   <td style={tdNum}>
@@ -394,22 +267,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
                   </td>
                   <td style={{ ...td, paddingLeft: 32 }}><CSATBadge score={chat.csatScore} /></td>
                   <td style={{ ...td, textAlign: 'right' }}>
-                    <button
-                      onClick={() => setExpandedId(prev => prev === chat.chatId ? null : chat.chatId)}
-                      style={{
-                        background: 'none', border: 0, padding: 0,
-                        fontFamily: 'inherit', fontSize: 12, fontWeight: 500,
-                        color: 'var(--qa-text)', cursor: 'pointer',
-                        display: 'inline-flex', alignItems: 'center', gap: 5,
-                      }}
-                    >
-                      View{' '}
-                      <span style={{
-                        fontSize: 11, color: 'var(--qa-text-2)',
-                        transform: expandedId === chat.chatId ? 'rotate(180deg)' : 'none',
-                        transition: 'transform 0.15s', display: 'inline-block',
-                      }}>▾</span>
-                    </button>
+                    {chat.disputeStatus ? <DisputeStatusPill status={chat.disputeStatus} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>—</span>}
                   </td>
                 </tr>
                 {expandedId === chat.chatId && (
@@ -424,8 +282,9 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
                     mobileNumber={chat.mobileNumber}
                     mode="view"
                     allowRaiseDispute={false}
+                    allowOverride={!['pending', 'ir_pending_tl', 'tl_forwarded'].includes(chat.disputeStatus ?? '')}
                     onDisputeRaised={() => fetchChats(page)}
-                    onDone={() => setExpandedId(null)}
+                    onDone={() => { setExpandedId(null); fetchChats(page); }}
                     onClose={() => setExpandedId(null)}
                     colSpan={6}
                     conversationType={chat.conversationType}
@@ -494,7 +353,6 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
   const [actionError, setActionError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(20);
-  const [pageSizeDrop, setPageSizeDrop] = useState(false);
 
   // Filters
   const [chatSearch, setChatSearch] = useState('');
@@ -568,14 +426,14 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
     return true;
   });
 
-  const colCount = 9;
+  const reviewed = status !== 'pending';
+  const colCount = reviewed ? 7 : 6;
+  // Old and new score of a dispute; both hidden for junk chats, which are not scored.
+  const scores = (d: TLDisputeRow) => isJunkDisposition(d.disposition) ? { old: null, updated: null }
+    : reviewed ? scoreChange(d.originalScore, d.iqsScore) : { old: d.iqsScore ?? d.originalScore ?? null, updated: null };
   const totalPages = Math.max(1, Math.ceil(filteredDisputes.length / limit));
   const pagedDisputes = filteredDisputes.slice((page - 1) * limit, page * limit);
 
-  const inputStyle: React.CSSProperties = {
-    height: 28, padding: '0 8px', border: '1px solid var(--qa-border)', borderRadius: 6,
-    fontSize: 12, fontFamily: 'inherit', background: 'var(--qa-card)', color: 'var(--qa-text)', outline: 'none',
-  };
 
   async function forwardToQA(flagId: string, disposition?: string) {
     setActioning(flagId);
@@ -632,7 +490,7 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
   }
 
   const [sort, toggleSort] = useSort();
-  const sorted1 = sortRows(pagedDisputes, sort, { agent: d => d.agentName, disp: d => d.disposition, iqs: d => d.iqsScore, call: d => d.callIqsScore, csat: d => d.csatScore, raised: d => d.raisedAt });
+  const sorted1 = sortRows(pagedDisputes, sort, { agent: d => d.agentName, iqs: d => scores(d).old, newIqs: d => scores(d).updated, call: d => d.callIqsScore, raised: d => d.raisedAt });
 
   return (
     <>
@@ -644,113 +502,34 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
       )}
 
       {/* Header / Filter & Rows per page bar */}
-      <div className="qfilters">
-        <input
-          type="text"
-          value={chatSearch}
-          onChange={e => { setChatSearch(e.target.value); setPage(1); }}
-          placeholder="Search by Chat ID…"
-          style={{ ...inputStyle, width: 170 }}
-        />
-        {agents.length > 0 && (
-          <UISelect value={agentFilter} onChange={e => { setAgentFilter(e.target.value); setPage(1); }} style={{ ...inputStyle, paddingRight: 4 }}>
-            <option value="">All Agents</option>
-            {agents.map(a => <option key={a} value={a}>{a}</option>)}
-          </UISelect>
-        )}
-
-        {status === 'resolved' && (
-          <UISelect value={outcomeFilter} onChange={e => { setOutcomeFilter(e.target.value); setPage(1); }} style={{ ...inputStyle, paddingRight: 4 }}>
-            <option value="">All Outcomes</option>
-            <option value="score_updated">Score Updated</option>
-            <option value="reviewed">Reviewed</option>
-            <option value="rejected">Rejected</option>
-            <option value="cancelled">Cancelled</option>
-          </UISelect>
-        )}
-
-        <DateRangeChip from={fromFilter} to={toFilter} onChange={(f, t) => { setFromFilter(f); setToFilter(t); setPage(1); }} />
-        <button type="button" className="qf-chip" disabled={!(chatSearch || agentFilter || outcomeFilter || fromFilter || toFilter)}
-          onClick={() => {
-            setChatSearch('');
-            setAgentFilter('');
-            setOutcomeFilter('');
-            setFromFilter('');
-            setToFilter('');
-            setPage(1);
-          }}
-        >
-          Reset Filters
-        </button>
-
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-            {loading ? 'Loading…' : `Showing ${filteredDisputes.length === 0 ? 0 : `${(page - 1) * limit + 1}–${Math.min(page * limit, filteredDisputes.length)}`} of ${filteredDisputes.length}`}
-          </span>
-          <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-            <button
-              title="Rows per page"
-              onClick={() => setPageSizeDrop(p => !p)}
-              style={{
-                width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
-                background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
-                <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
-              </svg>
-            </button>
-            {pageSizeDrop && (
-              <div style={{
-                position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50,
-                background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-                boxShadow: '0 4px 16px rgba(0,0,0,0.08)', minWidth: 130, overflow: 'hidden',
-              }} onClick={e => e.stopPropagation()}>
-                <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                  Rows per page
-                </div>
-                {[20, 50, 100].map(n => (
-                  <div
-                    key={n}
-                    style={{
-                      padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--qa-text)',
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      fontWeight: limit === n ? 600 : 400,
-                      background: limit === n ? 'var(--qa-gray-50)' : 'transparent',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = limit === n ? 'var(--qa-gray-50)' : 'transparent')}
-                    onClick={() => { setLimit(n); setPage(1); setPageSizeDrop(false); }}
-                  >
-                    {limit === n && <span style={{ fontSize: 10 }}>✓</span>} {n}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <QueueBar
+        count={loading ? 'Loading…' : `Showing ${filteredDisputes.length === 0 ? 0 : `${(page - 1) * limit + 1}–${Math.min(page * limit, filteredDisputes.length)}`} of ${filteredDisputes.length}`}
+        items={[
+          ...(agents.length > 0 ? [agentItem(agentFilter, agents, v => { setAgentFilter(v); setPage(1); })] : []),
+          ...(status === 'resolved' ? [listItem('Outcome', outcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], v => { setOutcomeFilter(v); setPage(1); })] : []),
+          dateItem(fromFilter, toFilter, (f, t) => { setFromFilter(f); setToFilter(t); setPage(1); }),
+        ]}
+        onReset={() => { setChatSearch(''); setAgentFilter(''); setOutcomeFilter(''); setFromFilter(''); setToFilter(''); setPage(1); }}
+        search={chatSearch} onSearch={v => { setChatSearch(v); setPage(1); }} placeholder="Search chat ID…"
+        pageSize={limit} onPageSize={n => { setLimit(n); setPage(1); }}
+      />
 
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
-          {(status === 'pending'
-            ? ['11%', '14%', undefined, '7%', '8%', '10%', '12%', '14%', '9%']
-            : ['11%', '13%', undefined, '7%', '8%', '9%', '12%', '17%', '9%']
-          ).map((w, i) => <col key={i} style={w ? { width: w } : undefined} />)}
+          {(reviewed
+            ? ['14%', '24%', '10%', '12%', '10%', '12%', '18%']
+            : ['16%', '30%', '10%', '10%', '14%', '20%']
+          ).map((w, i) => <col key={i} style={{ width: w }} />)}
         </colgroup>
         <thead>
           <tr>
             <th style={th}>Chat ID</th>
             <SortTh k="agent" sort={sort} onSort={toggleSort} style={th}>Agent</SortTh>
-            <SortTh k="disp" sort={sort} onSort={toggleSort} style={th}>Disposition</SortTh>
-            <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>IQS</SortTh>
+            <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>{reviewed ? 'Old IQS' : 'IQS'}</SortTh>
+            {reviewed && <SortTh k="newIqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>Updated IQS</SortTh>}
             <SortTh k="call" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>Call IQS</SortTh>
-            <SortTh k="csat" sort={sort} onSort={toggleSort} style={th}>CSAT</SortTh>
             <SortTh k="raised" sort={sort} onSort={toggleSort} style={th}>Raised</SortTh>
             <th style={th}>{status === 'pending' ? 'Status' : 'Outcome'}</th>
-            <th style={{ ...th, textAlign: 'right' }}>Action</th>
           </tr>
         </thead>
         <tbody>
@@ -775,33 +554,24 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
               const targetInfo = getDisputeClassification(d.challengedParams, d.conversationType);
               return (
                 <React.Fragment key={d.flagId}>
-                  <tr data-row-click onClick={rowClick(() => setExpandedId(prev => prev === d.chatId ? null : d.chatId))}
+                  <tr {...rowProps(() => setExpandedId(prev => prev === d.chatId ? null : d.chatId))}
                     style={{ background: expandedId === d.chatId ? 'var(--accent-weak)' : undefined }}
                     onMouseEnter={e => { if (expandedId !== d.chatId) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
                     onMouseLeave={e => { if (expandedId !== d.chatId) e.currentTarget.style.background = ''; }}
                   >
                     <td style={tdMono}><ChatIdCell chatId={d.chatId} /></td>
                     <td style={{ ...td, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.agentName}</td>
-                    <td style={td}>
-                      <span style={{ color: d.disposition ? 'var(--qa-text)' : 'var(--qa-text-3)' }}>{d.disposition || '-'}</span>
-                    </td>
                     <td style={tdNum}>
-                      {(!isJunkDisposition(d.disposition) && d.originalScore != null && d.iqsScore != null && d.originalScore !== d.iqsScore) ? (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <span style={{ textDecoration: 'line-through', opacity: 0.65 }}><IQSBadge score={d.originalScore} /></span>
-                          <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
-                          <IQSBadge score={d.iqsScore} />
-                        </span>
-                      ) : (!isJunkDisposition(d.disposition) && (d.originalScore ?? d.iqsScore) != null) ? (
-                        <IQSBadge score={d.originalScore ?? d.iqsScore} />
-                      ) : (
-                        <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>NIL</span>
-                      )}
+                      {scores(d).old != null ? <IQSBadge score={scores(d).old} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>NIL</span>}
                     </td>
+                    {reviewed && (
+                      <td style={tdNum}>
+                        {scores(d).updated != null ? <IQSBadge score={scores(d).updated} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>—</span>}
+                      </td>
+                    )}
                     <td style={tdNum}>
                       {(!isJunkDisposition(d.disposition) && d.callIqsScore != null) ? <IQSBadge score={d.callIqsScore} /> : <span style={{ color: 'var(--qa-text-3)', fontSize: 13, fontWeight: 500 }}>{isJunkDisposition(d.disposition) ? 'NIL' : '—'}</span>}
                     </td>
-                    <td style={td}><CSATBadge score={d.csatScore} /></td>
                     <td style={{ ...td, fontSize: 13, color: 'var(--qa-text-2)', whiteSpace: 'nowrap' }}>
                       {fmtDate(d.raisedAt)}
                       <br />
@@ -820,7 +590,6 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                         </div>
                       )}
                     </td>
-                    <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}><span style={{ fontSize: 12, fontWeight: 500, color: 'var(--qa-text-2)' }}>{expandedId === d.chatId ? 'Hide ▲' : 'Review ▼'}</span></td>
                   </tr>
 
                   {/* Dispute detail: agent note + challenged params + eval panel */}
@@ -925,7 +694,7 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                         closedAt={d.closedAt}
                         disposition={d.disposition}
                         parameters={d.parameters}
-                        mobileNumber={d.csatScore != null ? String(d.csatScore) : null}
+                        mobileNumber={d.mobileNumber}
                         mode={ownerTl && status === 'pending' && d.raisedByRole !== 'tl' ? 'resolve' : 'view'}
                         flagId={d.flagId}
                         dispute={{
@@ -1029,20 +798,7 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
         </div>
       )}
 
-      {/* Tab Bar */}
-      {mode !== 'evaluated-only' && (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 16
-        }}>
-          <div style={{
-            display: 'flex', gap: 4,
-            borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-          }}>
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
             {mode === 'all' && (
               <button style={tabStyle(tab === 'evaluated')} onClick={() => setTab('evaluated')}>
                 Evaluated Chats
@@ -1057,14 +813,12 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
               Reviewed Disputes
               {reviewedCount !== null && <CountBadge count={reviewedCount} active={tab === 'reviewed'} />}
             </button>
-          </div>
-        </div>
-      )}
+      </>)}>
 
       {/* Tab Contents */}
       {(mode === 'all' || mode === 'evaluated-only') && (
         <div style={{ display: tab === 'evaluated' ? 'block' : 'none' }}>
-          <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
+          <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
             <EvaluatedChatsSection onTotalChange={setEvaluatedCount} />
           </div>
         </div>
@@ -1073,18 +827,19 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
       {(mode === 'all' || mode === 'disputes-only') && (
         <>
           <div style={{ display: tab === 'disputes' ? 'block' : 'none' }}>
-            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
+            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
               <DisputesSection status="pending" onTotalChange={setDisputeCount} />
             </div>
           </div>
 
           <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
-            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
+            <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
               <DisputesSection status="resolved" onTotalChange={setReviewedCount} />
             </div>
           </div>
         </>
       )}
+    </QueueTabs>
     </div>
   );
 }

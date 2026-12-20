@@ -1,4 +1,5 @@
 'use client';
+import { QueueTabs } from '@/components/quality/FilterMenu';
 import AgentFilterSelect from './AgentFilterSelect';
 
 import { useState, useEffect } from 'react';
@@ -22,6 +23,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
 
   const isAdmin = role === 'admin';
   const [dispositions,   setDispositions]   = useState<string[]>([]);
+  const [allDispositions, setAllDispositions] = useState<string[]>([]); // reviewed lists cover every topic
   const [pendingCount,   setPendingCount]   = useState<number | null>(null);
   const [disputeCount,   setDisputeCount]   = useState<number | null>(null);
   const [unscoredCount,  setUnscoredCount]  = useState<number | null>(null);
@@ -41,6 +43,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
         const data = await res.json();
         const assigned: string[] = data.dispositions ?? [];
         setDispositions(assigned.length ? assigned : (data.availableDispositions ?? []));
+        setAllDispositions(data.availableDispositions ?? assigned);
       } finally {
         setLoadingDisp(false);
       }
@@ -71,25 +74,13 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
   return (
     <div>
       {/* Page header */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           Chat Evaluation
         </h1>
       </div>
 
-      {/* Tab bar & Toggle Row */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        flexWrap: 'wrap',
-        gap: 16
-      }}>
-        <div style={{
-          display: 'flex', gap: 4,
-          borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-        }}>
+      <QueueTabs tabs={<>
           <button style={tabStyle(tab === 'pending')} onClick={() => setTab('pending')}>
             Pending Review
             {pendingCount !== null && <CountBadge count={pendingCount} active={tab === 'pending'} />}
@@ -107,8 +98,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
               {unscoredCount !== null && unscoredCount > 0 && <CountBadge count={unscoredCount} active={tab === 'unscored'} />}
             </button>
           )}
-        </div>
-      </div>
+      </>}>
 
       {/* Tab content */}
       <div style={{ display: tab === 'pending' ? 'block' : 'none' }}>
@@ -135,7 +125,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
 
       <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
         <ReviewedChatsTable
-          dispositions={loadingDisp ? [] : dispositions}
+          dispositions={loadingDisp ? [] : allDispositions}
           agentFilter={agentFilter}
           leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }, { value: 'bot_only', label: 'Bot Only' }, { value: 'has_calls', label: 'Has Calls' }]} />}
           initialChatId={targetChatId}
@@ -151,6 +141,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
           />
         </div>
       )}
+    </QueueTabs>
     </div>
   );
 }

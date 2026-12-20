@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { PASCAL_TO_DB, ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { readConfig } from '@/lib/config';
+import { qaMayReopen, qaName, qaTopics } from '@/lib/qa-scope';
 import { query } from '@/lib/cx/db';
-import { BOT_AGENT_IDS_SQL, isBotAgent } from '@/lib/cx/bots';
+import { BOT_AGENT_IDS_SQL, isBotAgent, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { computeIqsFromRawParams, isJunkDisposition } from '@/lib/quality';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -20,6 +21,7 @@ export interface ChatToReviewRow {
   callTranscriptLabel: string;
   closedAt:      string;
   disposition:   string;
+  canReopen?:    boolean;
   subDisposition: string | null;
   csatScore:     number | null;
   mobileNumber:  string | null;
@@ -43,7 +45,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const { searchParams } = new URL(req.url);
   log.info(ROUTE, 'params', { raw: req.url.split('?')[1] ?? '' });
 
-  // Resolve dispositions — admin sees ALL dispositions (unscoped), QA sees assigned
+  // Reviewed vs pending mode
+  const reviewedMode = searchParams.get('reviewed') === 'true';
+
+  // Resolve dispositions — admin sees ALL dispositions (unscoped); QA sees assigned in the pending queue, all when reading reviewed chats
   let dispositions: string[] = [];
   const config = await readConfig();
   const map = config.qaDispositionMap ?? [];
@@ -52,10 +57,12 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const configUser = config.users.find((u: any) => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
   const userDisps = qaEntry?.dispositions ?? configUser?.assignedDispositions;
 
-  if (role === 'quality') {
+  const ownTopics = role === 'quality' ? !reviewedMode : Boolean(qaEntry?.dispositions.length);
+
+  if (role === 'quality' && ownTopics) {
     dispositions = userDisps ?? [];
-  } else if (role === 'admin') {
-    if (qaEntry && qaEntry.dispositions.length > 0) {
+  } else if (role === 'admin' || role === 'quality') {
+    if (qaEntry && ownTopics) {
       dispositions = qaEntry.dispositions;
     } else {
       const rows = await query<{ d: string }>(`
@@ -77,17 +84,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     dispositions = explicit.filter(d => dispositions.includes(d));
   }
 
-  const me = config.users.find(u => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
-  const myQAName = me?.agentName || email.split('@')[0] || '';
-
-  if (!['admin', 'quality'].includes(role) && !dispositions.length && !myQAName) {
-    log.warn(ROUTE, 'no dispositions or qa_name', { email, role });
-    return NextResponse.json({ chats: [], total: 0 });
-  }
-
-  // Reviewed vs pending mode
-  const reviewedMode = searchParams.get('reviewed') === 'true';
-
   // Optional narrowing by one or more dispositions within the QA's set
   const dispositionFilters = searchParams.getAll('disposition_filter').filter(d => dispositions.includes(d));
   const effectiveDispositions = dispositionFilters.length ? dispositionFilters : dispositions;
@@ -99,7 +95,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let baseWhere = '';
 
   if (reviewedMode) {
-    if (role === 'admin' && (!qaEntry || qaEntry.dispositions.length === 0)) {
+    if (!ownTopics) {
       if (dispositionFilters.length > 0) {
         const dispIdx = paramIdx++;
         sqlParams.push(safeDispositions);
@@ -110,22 +106,12 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     } else {
       const emailIdx = paramIdx++;
       sqlParams.push(email.toLowerCase());
-
-      if (dispositions.length > 0) {
-        const dispIdx = paramIdx++;
-        sqlParams.push(safeDispositions);
-        baseWhere = `i.status = 'reviewed' AND (
-          c.tags->>'disposition' = ANY($${dispIdx}::text[])
-          OR LOWER(COALESCE(i.reviewed_by, '')) = $${emailIdx}
-        )`;
-      } else {
-        const qaNameIdx = paramIdx++;
-        sqlParams.push(myQAName.toLowerCase());
-        baseWhere = `i.status = 'reviewed' AND (
-          LOWER(COALESCE(i.reviewed_by, '')) = $${emailIdx}
-          OR LOWER(COALESCE(a.qa_name, '')) = $${qaNameIdx}
-        )`;
-      }
+      const dispIdx = paramIdx++;
+      sqlParams.push(safeDispositions);
+      baseWhere = `i.status = 'reviewed' AND (
+        c.tags->>'disposition' = ANY($${dispIdx}::text[])
+        OR LOWER(COALESCE(i.reviewed_by, '')) = $${emailIdx}
+      )`;
     }
   } else {
     // admin and quality both see pending chats across assigned dispositions (plus NIL IQS chats with bad CSAT)
@@ -226,10 +212,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Agent / Interaction filter: bot_only | all | human_only | has_calls (default: human_only)
   const agentFilter = searchParams.get('agent_filter') || 'human_only';
   if (agentFilter === 'human_only') {
-    extraWhere += ` AND (a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`;
+    extraWhere += ` AND (a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL})) AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`;
     filters.agentFilter = 'human_only';
   } else if (agentFilter === 'bot_only') {
-    extraWhere += ` AND (a.name = 'Robylon AI' OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`;
+    extraWhere += ` AND (a.name IN (${BOT_AGENT_NAMES_SQL}) OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`;
     filters.agentFilter = 'bot_only';
   } else if (agentFilter === 'has_calls') {
     extraWhere += ` AND EXISTS (
@@ -330,6 +316,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     contact_id: number | null;
     started_at: string | null;
     conversation_type: string | null;
+    qa_name: string | null;
   }>(
     `SELECT c.id AS chat_id, c.agent_id, a.name AS agent_name,
             i.iqs_score, i.call_iqs_score, c.closed_at,
@@ -338,7 +325,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
             c.csat_score, i.parameters,
             ct.phone AS mobile_number,
             i.reviewed_by, i.reviewed_at, i.review_note, i.status,
-            c.contact_id, c.started_at, c.conversation_type
+            c.contact_id, c.started_at, c.conversation_type, a.qa_name
      FROM conversations c
      JOIN iqs_scores i ON i.chat_id = c.id
      LEFT JOIN agents a ON a.id = c.agent_id
@@ -417,6 +404,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
 
 
 
+  const qa = { email, name: qaName(config, email), topics: qaTopics(config, email) };
   const chats: ChatToReviewRow[] = rows.map(r => {
     let params = r.parameters ?? {};
     if (typeof params === 'string') { try { params = JSON.parse(params); } catch { params = {}; } }
@@ -493,6 +481,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       status:         r.status,
       conversationType: r.conversation_type as any,
       gates:          params.__gates || params.gates || null,
+      canReopen:      role !== 'quality' || qaMayReopen(qa, { disposition: r.disposition, reviewedBy: r.reviewed_by, agentQaName: r.qa_name }),
     };
   });
 

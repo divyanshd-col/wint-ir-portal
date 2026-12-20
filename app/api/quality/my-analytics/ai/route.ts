@@ -6,6 +6,7 @@ import { readConfig } from '@/lib/config';
 import { PARAM_ORDER, PARAM_NAMES, calculateWeightedOverallIQS } from '@/lib/quality';
 import { ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import Anthropic from '@anthropic-ai/sdk';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 // Map any stored key (v4 canonical, old no-underscore v4, or legacy v3) to its
 // canonical Pascal name. The old v3-only map left 6 of 10 v4 params out of the
@@ -250,6 +251,7 @@ Respond with ONLY valid JSON in this exact shape:
       system: systemPrompt,
       messages: [{ role: 'user', content: userMsg }],
     });
+    await recordLlmUsage(resp, { model: 'claude-haiku-4-5-20251001', feature: 'analytics' });
 
     const raw = (resp.content[0] as any)?.text || '';
     const jsonMatch = raw.match(/\{[\s\S]*\}/);

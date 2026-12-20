@@ -1,16 +1,17 @@
 'use client';
 
+import { scoreChange } from '@/lib/score-change';
+import { rowProps } from '@/components/quality/rowClick';
+import { QueueBar, listItem, periodItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
-import { PeriodRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
-import { useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { useServerPaging, Pager } from '@/components/quality/TablePaging';
 import ScoreRing from '@/components/quality/ScoreRing';
-import ParamScoreRow from '@/components/quality/ParamScoreRow';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import type { CSSProperties } from 'react';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
-import EmailMessageView, {
+import {
   InternalNotesBlock,
   type InternalNote,
 } from '@/components/quality/EmailContentRenderer';
@@ -22,11 +23,8 @@ import {
   CxEmailComplianceBanner,
   CxEmailParamsAccordion,
 } from '@/components/quality/CxEmailSharedBlocks';
-import { DisputeThread } from '@/components/quality/DisputeThread';
 import { IrDisputeActionCell, type IrDisputeActionState } from '@/components/ir/IrDisputeActionCell';
 import { IrDisputeComposeBox, IrDisputeHeaderBlock } from '@/components/ir/IrDisputeBlocks';
-import { rowClick } from '@/components/quality/rowClick';
-import UISelect from '@/components/quality/UISelect';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
 
@@ -135,8 +133,6 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
-  const [journeyOpen, setJourneyOpen] = useState(true);
-  const [selectedJourneyReplyId, setSelectedJourneyReplyId] = useState<string | null>(null);
   const [expandedParams, setExpandedParams] = useState<Record<string, boolean>>({});
   const toggleParam = (k: string, defaultExpanded = false) =>
     setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
@@ -384,18 +380,15 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   }, [activeTab, evaluatedItems, disputesRaisedItems, reviewedDisputesItems, search, disputeStatusFilter, reviewedOutcomeFilter, complianceFilter, iqsMin, iqsMax]);
 
   const [sort, toggleSort] = useSort();
-  const sortedItems = sortRows(currentTabItems, sort, { date: r => r.sent_at, agent: r => r.agent_name, intent: r => r.intent_l1, iqs: r => r.effective_score ?? r.quality_score });
+  const sortedItems = sortRows(currentTabItems, sort, { date: r => r.sent_at, agent: r => r.agent_name, intent: r => r.intent_l1, iqs: r => activeTab === 'reviewed' ? scoreChange(r.quality_score, r.effective_score ?? r.quality_score).old : r.effective_score ?? r.quality_score, newIqs: r => scoreChange(r.quality_score, r.effective_score ?? r.quality_score).updated });
+  // Evaluated: …, Disposition, IQS, Date, Action. Raised: …, IQS, Date, Status. Reviewed: …, Old IQS, Updated IQS, Date, Outcome.
+  const colCount = activeTab === 'disputes' ? 5 : 6;
   const paging = {
     ...serverPaging,
     pageItems: sortedItems,
     pages: serverPaging.pageCount(serverTotal),
     total: serverTotal,
   };
-  const hasFilters = activeTab === 'disputes'
-    ? Boolean(search || disputeStatusFilter)
-    : activeTab === 'reviewed'
-      ? Boolean(search || reviewedOutcomeFilter)
-      : Boolean(search || complianceFilter || iqsMin || iqsMax);
   const clearFilters = () => {
     setSearch('');
     setDisputeStatusFilter('');
@@ -414,47 +407,17 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
     cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
   });
 
-  const chipInputStyle: CSSProperties = {
-    height: 32,
-    padding: '0 10px',
-    border: '1px solid var(--qa-border, var(--qa-border))',
-    borderRadius: 8,
-    fontSize: 13,
-    fontFamily: SANS,
-    background: 'var(--qa-card, #FFFFFF)',
-    color: 'var(--qa-text, #111111)',
-    outline: 'none',
-  };
 
   return (
     <div style={{ fontFamily: SANS, WebkitFontSmoothing: 'antialiased' }}>
       {/* ── Page Header ── */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
           {mode === 'disputes-only' ? 'Email Disputes' : 'My Quality Emails'}
         </h1>
       </div>
 
-      {/* ── Tabs & Interaction Bar (Exact match with MyQualityChatsPage) ── */}
-      {mode !== 'evaluated-only' && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 20,
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          {/* Tab Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 4,
-              borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-            }}
-          >
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
             {mode === 'all' && (
               <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
                 Evaluated Emails
@@ -469,9 +432,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
               Reviewed Disputes
               <CountBadge count={reviewedDisputesItems.length} active={activeTab === 'reviewed'} />
             </button>
-          </div>
-        </div>
-      )}
+      </>)}>
 
 
 
@@ -485,105 +446,51 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
         }}
       >
         {/* Single-line Filter Bar */}
-        <div className="qfilters">
-          {/* Filter Inputs Group */}
-          <div style={{ display: 'contents' }}>
-            {/* Search */}
-            <input
-              type="text"
-              placeholder={activeTab === 'disputes' || activeTab === 'reviewed' ? 'Search by Ticket ID…' : 'Search Ticket, Subject, Email…'}
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ ...chipInputStyle, width: activeTab === 'disputes' || activeTab === 'reviewed' ? 175 : 230 }}
-            />
-
-            {activeTab === 'disputes' ? null : activeTab === 'reviewed' ? (
-              <UISelect
-                value={reviewedOutcomeFilter}
-                onChange={(e) => setReviewedOutcomeFilter(e.target.value)}
-                style={chipInputStyle}
-              >
-                <option value="">All Outcomes</option>
-                <option value="score_updated">Score Updated</option>
-                <option value="reviewed">Reviewed</option>
-                <option value="rejected">Rejected</option>
-                <option value="cancelled">Cancelled</option>
-              </UISelect>
-            ) : (
-              <>
-                {/* Compliance Filter */}
-                <UISelect
-                  value={complianceFilter}
-                  onChange={(e) => setComplianceFilter(e.target.value as any)}
-                  style={chipInputStyle}
-                >
-                  <option value="">All Compliance</option>
-                  <option value="compliant">Compliant</option>
-                  <option value="breach">Non-Compliant</option>
-                </UISelect>
-
-                <span className="qf-group">
-                  <span className="qf-label">IQS</span>
-                  <input
-                    type="number"
-                    value={iqsMin}
-                    onChange={(e) => setIqsMin(e.target.value)}
-                    placeholder="min"
-                    style={{ ...chipInputStyle, width: 70 }}
-                  />
-                  <input
-                    type="number"
-                    value={iqsMax}
-                    onChange={(e) => setIqsMax(e.target.value)}
-                    placeholder="max"
-                    style={{ ...chipInputStyle, width: 70 }}
-                  />
-                </span>
-              </>
-            )}
-
-            <PeriodRangeChip value={period} onChange={setPeriod} />
-
-            <button type="button" className="qf-chip" disabled={!(hasFilters || period.period !== 'all')}
-              onClick={() => { clearFilters(); setPeriod(DEFAULT_PERIOD); }}
-            >
-              Reset Filters
-            </button>
-          </div>
-
-          {/* Records Counter */}
-          <div style={{ marginLeft: 'auto' }}>
-            <ShowingCount shown={paging.pageItems.length} total={paging.total} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
-          </div>
-        </div>
+        <QueueBar
+          count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
+          items={[
+            ...(activeTab === 'disputes' ? [] : activeTab === 'reviewed' ? [
+              listItem('Outcome', reviewedOutcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], setReviewedOutcomeFilter),
+            ] : [
+              listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Non-compliant' }], v => setComplianceFilter(v as typeof complianceFilter)),
+              rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+            ]),
+            periodItem(period, setPeriod),
+          ]}
+          onReset={() => { clearFilters(); setPeriod(DEFAULT_PERIOD); }}
+          search={search} onSearch={setSearch}
+          placeholder={activeTab === 'disputes' || activeTab === 'reviewed' ? 'Search ticket ID…' : 'Search ticket, subject, email…'}
+          pageSize={paging.pageSize} onPageSize={paging.setPageSize}
+        />
 
         {/* Data Table */}
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
-              {(activeTab === 'evaluated' ? [12, 16, 29.4, 14, 14, 14.6] : [11, 15, 26, 8, 12, 14, 14]).map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
+              {(activeTab === 'evaluated' ? [12, 16, 29.4, 14, 14, 14.6] : activeTab === 'disputes' ? [18, 32, 12, 18, 20] : [16, 28, 12, 13, 15, 16]).map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
             </colgroup>
             <thead>
               <tr>
                 <th style={TH_BASE}>Ticket ID</th>
                 <SortTh k="agent" sort={sort} onSort={toggleSort} style={TH_BASE}>Agent</SortTh>
-                <SortTh k="intent" sort={sort} onSort={toggleSort} style={TH_BASE}>Disposition</SortTh>
-                <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>IQS</SortTh>
+                {activeTab === 'evaluated' && <SortTh k="intent" sort={sort} onSort={toggleSort} style={TH_BASE}>Disposition</SortTh>}
+                <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>{activeTab === 'reviewed' ? 'Old IQS' : 'IQS'}</SortTh>
+                {activeTab === 'reviewed' && <SortTh k="newIqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>Updated IQS</SortTh>}
                 <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
                 {activeTab !== 'evaluated' && <th style={TH_BASE}>{activeTab === 'reviewed' ? 'Outcome' : 'Status'}</th>}
-                <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
+                {activeTab === 'evaluated' && <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>}
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={activeTab === 'evaluated' ? 6 : 7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={colCount} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     Loading email quality evaluations…
                   </td>
                 </tr>
               ) : currentTabItems.length === 0 ? (
                 <tr>
-                  <td colSpan={activeTab === 'evaluated' ? 6 : 7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={colCount} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     No evaluations found in this view.
                   </td>
                 </tr>
@@ -598,7 +505,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
 
                   return (
                     <Fragment key={item.message_id}>
-                      <tr data-row-click onClick={rowClick(() => { setExpandedId(isOpen ? null : item.message_id); setDisputeSuccessMsg(null); })}
+                      <tr {...rowProps(() => { setExpandedId(isOpen ? null : item.message_id); setDisputeSuccessMsg(null); })}
                         style={{
                           background: isOpen ? 'var(--accent-weak)' : '#FFFFFF',
                           transition: 'background 0.1s',
@@ -608,25 +515,19 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                           <TicketLinkButton id={item.chat_id ?? item.ticket_id} label={item.chat_id ?? `${item.ticket_id.slice(0, 12)}…`} />
                         </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.agent_name || agentName}</td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          <span style={{ color: 'var(--qa-text, #111111)' }}>{intentLabel(item.intent_l1)}</span>
-                        </td>
+                        {activeTab === 'evaluated' && (
+                          <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span style={{ color: 'var(--qa-text, #111111)' }}>{intentLabel(item.intent_l1)}</span>
+                          </td>
+                        )}
                         <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                          {activeTab === 'reviewed' &&
-                            item.quality_score != null &&
-                            score != null &&
-                            Math.round(Number(item.quality_score)) !== Math.round(Number(score)) ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <span style={{ textDecoration: 'line-through', opacity: 0.65 }}>
-                                <IQSBadge score={item.quality_score} />
-                              </span>
-                              <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
-                              <IQSBadge score={score} />
-                            </div>
-                          ) : (
-                            <IQSBadge score={score} />
-                          )}
+                          <IQSBadge score={activeTab === 'reviewed' ? scoreChange(item.quality_score, score).old : score} />
                         </td>
+                        {activeTab === 'reviewed' && (
+                          <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
+                            {scoreChange(item.quality_score, score).updated != null ? <IQSBadge score={scoreChange(item.quality_score, score).updated} /> : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
+                          </td>
+                        )}
                         {(() => {
                           const dt = formatEmailDateTime(item.sent_at);
                           return (
@@ -663,8 +564,9 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                             )}
                           </td>
                         )}
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
-                          {activeTab === 'evaluated' ? (() => {
+                        {activeTab === 'evaluated' && (
+                          <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
+                            {(() => {
                             const actionState: IrDisputeActionState =
                               item.dispute_status === 'Raised' || item.dispute_status === 'Under_Review'
                                 ? 'pending'
@@ -683,8 +585,27 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                 }}
                               />
                             );
-                          })() : (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }} onClick={(e) => e.stopPropagation()}>
+                          })()}
+                          </td>
+                        )}
+                      </tr>
+
+                      {/* ── Expanded Detail Drawer (PCG-matched clean layout) ── */}
+                      {isOpen && (
+                        <tr style={{ background: 'var(--qa-gray-50)' }}>
+                          <td colSpan={colCount} style={{ padding: '0 16px 16px' }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: 12,
+                                background: '#FFFFFF',
+                                overflow: 'hidden',
+                                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', padding: activeTab === 'disputes' ? '10px 12px 0' : 0 }}>
                               {activeTab === 'disputes' && (item.dispute_status === 'Raised' || item.dispute_status === 'Under_Review') && (
                                 <button
                                   type="button"
@@ -707,56 +628,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                   {submittingDispute ? 'Cancelling…' : 'Cancel'}
                                 </button>
                               )}
-                              <button
-                                onClick={() => {
-                                  setExpandedId(isOpen ? null : item.message_id);
-                                  setDisputeSuccessMsg(null);
-                                }}
-                                style={{
-                                  background: 'none',
-                                  border: 0,
-                                  fontSize: 12,
-                                  color: 'var(--qa-text)',
-                                  fontWeight: 500,
-                                  cursor: 'pointer',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                  fontFamily: SANS,
-                                }}
-                              >
-                                {isOpen ? 'Close' : 'View'}
-                                <span
-                                  style={{
-                                    color: 'var(--qa-text-2)',
-                                    fontSize: 11,
-                                    transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                    transition: 'transform 0.15s',
-                                  }}
-                                >
-                                  ▾
-                                </span>
-                              </button>
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-
-                      {/* ── Expanded Detail Drawer (PCG-matched clean layout) ── */}
-                      {isOpen && (
-                        <tr style={{ background: 'var(--qa-gray-50)' }}>
-                          <td colSpan={activeTab === 'evaluated' ? 6 : 7} style={{ padding: '0 16px 16px' }}>
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: 12,
-                                background: '#FFFFFF',
-                                overflow: 'hidden',
-                                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                              }}
-                            >
+                              </div>
                               {/* ── 2-COLUMN SPLIT: EMAILS (LEFT) + SCORECARD (RIGHT) ── */}
                               <div style={{ display: 'flex', minHeight: 460 }}>
                                 {/* ── Left Pane: Customer Email, Internal Notes, Agent Reply & Dispute Box ── */}
@@ -793,7 +665,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
                                     {/* Active Reply / My Outbound Reply (neatly formatted matching PCG) */}
                                     {(() => {
                                       const activeJourney = item.latest_three_replies?.find(
-                                        (r) => r.id === (selectedJourneyReplyId || item.message_id)
+                                        (r) => r.id === item.message_id
                                       );
                                       const isViewingEvaluated = !activeJourney || activeJourney.id === item.message_id || activeJourney.isEvaluatedReply;
                                       const replyAuthor = activeJourney?.authorName || item.agent_name || agentName;
@@ -931,6 +803,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
         </div>
         <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
       </div>
+    </QueueTabs>
     </div>
   );
 }

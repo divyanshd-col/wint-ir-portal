@@ -24,7 +24,7 @@ export default function PendingReviewCard({ data, loading }: Props) {
         {loading ? (
           <div style={{ width: 80, height: 40, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
         ) : (
-          <span style={{ fontSize: 36, fontWeight: 700, color: 'var(--qa-text)', lineHeight: 1 }}>
+          <span className="tabular-nums" style={{ fontSize: 36, fontWeight: 700, color: 'var(--qa-text)', lineHeight: 1 }}>
             {total.toLocaleString()}
           </span>
         )}

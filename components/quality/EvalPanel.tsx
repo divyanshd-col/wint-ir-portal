@@ -4,7 +4,7 @@ import { useSession } from 'next-auth/react';
 import {
   PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, isJunkDisposition,
   BOT_PARAM_ORDER, BOT_PARAM_NAMES, BOT_WEIGHTS, ParamScore, normalizeScore,
-  V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel, tlMayRescore,
+  V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel,
 } from '@/lib/quality';
 import { CallTranscriptCard } from '@/components/CallTranscriptCard';
 import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
@@ -54,6 +54,8 @@ export interface EvalPanelProps {
   reviewerRole?: string | null;
   reviewNote?:   string | null;
   allowRaiseDispute?: boolean;
+  /** Offers a TL "Override scores" in view mode (pass it only when the chat has no open dispute). */
+  allowOverride?: boolean;
   onDisputeRaised?:   () => void;
   onDone:        () => void;
   onClose:       () => void;
@@ -163,7 +165,8 @@ export default function EvalPanel({
   chatId, agentName, closedAt, disposition,
   parameters, gates, mode, dispute, flagId,
   mobileNumber, reviewedBy, reviewedAt, reviewerRole, reviewNote,
-  allowRaiseDispute, onDisputeRaised,
+  allowRaiseDispute,
+  allowOverride = false, onDisputeRaised,
   onDone, onClose, colSpan, inset, conversationType,
 }: EvalPanelProps) {
 
@@ -228,7 +231,8 @@ export default function EvalPanel({
     return w != null ? `${Math.round(w * 100)}%` : '';
   }
 
-  const isReadOnly = mode === 'view';
+  const [overriding, setOverriding] = useState(false);
+  const isReadOnly = mode === 'view' && !overriding;
 
   const [transcript, setTranscript]  = useState<TMessage[] | null>(null);
   const [callRecordings, setCallRecordings] = useState<any[]>([]);
@@ -266,10 +270,10 @@ export default function EvalPanel({
   const { data: session, status: sessionStatus } = useSession();
   const userRole = (session?.user as any)?.role as string | undefined;
   const isQA = (userRole || reviewerRole || '').toLowerCase() === 'quality';
-  // A TL resolving a dispute re-scores only the disputed parameters and may override compliance breaches; the AI's reasons stay read-only (the API enforces the same).
+  // A TL (resolving a dispute, or overriding) may change any score and compliance breach; the AI's reasons stay read-only (the API enforces the same).
   // While the session loads, resolve mode is locked so there is no editable flash.
   const roleLoading = sessionStatus === 'loading' && mode === 'resolve';
-  const aiLocked = isReadOnly || roleLoading || (mode === 'resolve' && (userRole || reviewerRole || '').toLowerCase() === 'tl');
+  const aiLocked = isReadOnly || roleLoading || overriding || (mode === 'resolve' && (userRole || reviewerRole || '').toLowerCase() === 'tl');
   const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
   const [auditValid, setAuditValid] = useState(false);
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
@@ -896,6 +900,11 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   </>
                 )}
               </div>
+              {allowOverride && userRole === 'tl' && mode === 'view' && !overriding && (
+                <button type="button" onClick={() => setOverriding(true)} style={{ height: 28, padding: '0 10px', borderRadius: 6, fontFamily: 'inherit', fontSize: 12, fontWeight: 500, border: '1px solid var(--qa-border)', background: 'var(--qa-card)', color: 'var(--qa-text)', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  Override scores
+                </button>
+              )}
               {/* Raise dispute button for TL */}
               {allowRaiseDispute && mode === 'view' && (
                 disputeDone ? (
@@ -1400,7 +1409,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   c.param === pickKey || (activeTab === 'agent' && c.param === pascal) || c.param.toLowerCase() === pickKey.toLowerCase()
                 );
                 const paramReadOnly = aiLocked;
-                const scoreLocked = isReadOnly || roleLoading || (aiLocked && !tlMayRescore(dispute?.challengedParams, pascal, activeTab));
+                const scoreLocked = isReadOnly || roleLoading;
                 return (
                   <div key={pascal} style={{
                     padding: '14px 16px',

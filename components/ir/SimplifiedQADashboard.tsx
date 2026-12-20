@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import ViewHeader from '@/components/ir/ViewHeader';
 import ChatEvaluationPage from '@/components/quality/ChatEvaluationPage';
 import CallEvaluationPage from '@/components/quality/CallEvaluationPage';
@@ -9,30 +9,14 @@ import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
 import DateRangePicker from '@/components/quality/DateRangePicker';
 import AiAccuracyTable from '@/components/quality/AiAccuracyTable';
 import KeepAliveTab from '@/components/KeepAliveTab';
+import QAAnalyticsDashboard from '@/components/quality/QAAnalyticsDashboard';
+import DisputesTable from '@/components/quality/DisputesTable';
+import TLTeamAnalyticsDashboard from '@/components/tl/TLTeamAnalyticsDashboard';
+import MemberAnalyticsDashboard from '@/components/tl/MemberAnalyticsDashboard';
+import CxIrPerformanceDashboard from '@/components/cx/CxIrPerformanceDashboard';
+import AgentReportsClient from '@/components/ir/AgentReportsClient';
 
 // ── Icons (Clean Monochrome) ──────────────────────────────────────────────────
-
-const AnalyticsIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="18" y1="20" x2="18" y2="10" />
-    <line x1="12" y1="20" x2="12" y2="4" />
-    <line x1="6" y1="20" x2="6" y2="14" />
-  </svg>
-);
-
-const QualityShieldIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-);
-
-const AiAccuracyIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="10" />
-    <circle cx="12" cy="12" r="6" />
-    <circle cx="12" cy="12" r="2" />
-  </svg>
-);
 
 const ChatBubbleIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -121,32 +105,58 @@ interface QAAnalyticsPayload {
 
 interface Props {
   qaName?: string;
-  qaEmail?: string;
-  initialSection?: 'analytics' | 'quality' | 'ai-accuracy';
 }
 
-export default function SimplifiedQADashboard({
-  qaName = 'Sindhu',
-  qaEmail = '',
-  initialSection = 'analytics',
-}: Props) {
+const SECTIONS = ['performance', 'quality', 'disputes', 'ai-accuracy'] as const;
+type Section = (typeof SECTIONS)[number];
+const VIEWS = [['queue', 'My queue'], ['analytics', 'Quality Analytics'], ['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard'], ['ir_performance', 'IR Performance']] as const;
+type View = (typeof VIEWS)[number][0];
+type Channel = 'calls' | 'chats' | 'emails';
+const CHANNELS: [Channel, string][] = [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']];
+
+/** The QA view: the team lead's layout, across every team. Performance is org-wide; pending and dispute queues are the QA's own. */
+export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
   const searchParams = useSearchParams();
-  const querySection = searchParams.get('section') as ('analytics' | 'quality' | 'ai-accuracy') | null;
-  const queryChannel = searchParams.get('channel') as ('calls' | 'chats' | 'emails') | null;
+  const querySection = searchParams.get('section') as Section | null;
+  const querySub = searchParams.get('sub') as View | null;
+  const queryChannel = searchParams.get('channel') as Channel | null;
+  const channelFrom = (c: Channel | null, fallback: Channel) => (c && CHANNELS.some(([k]) => k === c) ? c : fallback);
 
-  // Active Section: 'analytics' | 'quality' | 'ai-accuracy'
-  const [section, setSection] = useState<'analytics' | 'quality' | 'ai-accuracy'>(
-    querySection && ['analytics', 'quality', 'ai-accuracy'].includes(querySection)
-      ? querySection
-      : initialSection
-  );
+  // The sidebar (components/tl/TLNav.tsx) changes ?section=. A popup over this page (MCP) changes the path instead,
+  // so what is shown only follows the address while we are on /quality.
+  const urlSection: Section = querySection && SECTIONS.includes(querySection) ? querySection : 'performance';
+  const [section, setSection] = useState<Section>(urlSection);
+  const onPage = usePathname() === '/quality';
+  if (onPage && section !== urlSection) setSection(urlSection);
 
-  // Section 2: Quality channel toggles: Calls, Chats, Emails
-  const [qualityChannel, setQualityChannel] = useState<'calls' | 'chats' | 'emails'>(
-    queryChannel && ['calls', 'chats', 'emails'].includes(queryChannel)
-      ? queryChannel
-      : 'calls'
-  );
+  const [view, setView] = useState<View>(querySub && VIEWS.some(([k]) => k === querySub) ? querySub : 'queue');
+  const [memberAgent, setMemberAgent] = useState<string | undefined>(undefined);
+  const [qualityChannel, setQualityChannel] = useState<Channel>(channelFrom(queryChannel, 'calls'));
+  const [disputeChannel, setDisputeChannel] = useState<Channel>(channelFrom(queryChannel, 'chats'));
+
+  // Keep the address in step with what is on screen, so refresh and Back return to it (see SimplifiedTLDashboard).
+  const query = searchParams.toString();
+  useEffect(() => {
+    if (!onPage) return;
+    const tab = section === 'performance' ? `&sub=${view}` : section === 'quality' ? `&channel=${qualityChannel}` : section === 'disputes' ? `&channel=${disputeChannel}` : '';
+    const t = setTimeout(() => {
+      const here = new URLSearchParams(window.location.search);
+      // The address has just moved on (a Review button, before the screen caught up): don't drag it back.
+      if (here.get('section') && here.get('section') !== section) return;
+      const agent = section === 'performance' && view === 'scorecard' ? here.get('agent') : null; // opened from IR Performance
+      window.history.replaceState(null, '', `/quality?section=${section}${tab}${agent ? `&agent=${encodeURIComponent(agent)}` : ''}`);
+    });
+    return () => clearTimeout(t);
+  }, [onPage, query, section, view, qualityChannel, disputeChannel]);
+
+  const review = (channel: Channel) => {
+    setQualityChannel(channel);
+    window.history.pushState(null, '', `/quality?section=quality&channel=${channel}`);
+  };
+  const openMember = (agentName: string) => {
+    setMemberAgent(agentName);
+    setView('member_analytics');
+  };
 
   // Section 3: AI Accuracy channel (calls, chats, emails) & filter (accurate, hallucinated)
   const [aiAccuracyChannel, setAiAccuracyChannel] = useState<'calls' | 'chats' | 'emails'>('calls');
@@ -211,135 +221,16 @@ export default function SimplifiedQADashboard({
   }, [period, customFrom, customTo]);
 
   useEffect(() => {
-    if (section === 'analytics') {
+    if (section === 'performance' && view === 'queue') {
       fetchAnalytics();
     }
-  }, [fetchAnalytics, section]);
-
-  // Sidebar collapse state
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('wint_sidebar');
-      if (saved) setCollapsed(saved === 'collapsed');
-    } catch {
-      // ignore
-    }
-  }, []);
-
-  const toggleSidebar = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('wint_sidebar', next ? 'collapsed' : 'expanded');
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  };
+  }, [fetchAnalytics, section, view]);
 
   return (
     <div className="quality-shell-container">
-      {/* Sidebar styling to match Harsh & Dhanush layouts */}
-      <style>{`
-        .qa-dashboard-sidebar {
-          width: 250px !important;
-        }
-        .qa-dashboard-sidebar.collapsed {
-          width: 56px !important;
-        }
-        body:has(.qa-dashboard-sidebar) .topbar {
-          padding-left: calc(16px + 250px) !important;
-        }
-        body:has(.qa-dashboard-sidebar.collapsed) .topbar {
-          padding-left: calc(16px + 56px) !important;
-        }
-      `}</style>
-
       <div className="quality-shell-body">
-        {/* Side Panel: CX QA Navigation */}
-        <aside className={`quality-shell-sidebar qa-dashboard-sidebar${collapsed ? ' collapsed' : ''}`}>
-          <div className="quality-shell-sidebar-head">
-            {!collapsed && (
-              <div className="quality-shell-sidebar-title font-semibold text-xs tracking-wider uppercase text-gray-500">
-                CX QA
-              </div>
-            )}
-            <button
-              type="button"
-              className="quality-shell-sidebar-toggle"
-              onClick={toggleSidebar}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              aria-expanded={!collapsed}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="11 17 6 12 11 7" />
-                <polyline points="18 17 13 12 18 7" />
-              </svg>
-            </button>
-          </div>
-
-          <div className="space-y-1">
-            {/* 1. Analytics */}
-            <button
-              type="button"
-              onClick={() => setSection('analytics')}
-              className={`quality-shell-sidebar-link text-left cursor-pointer ${
-                section === 'analytics' ? 'active' : ''
-              }`}
-              style={{
-                minHeight: 40,
-                padding: '8px 12px',
-              }}
-            >
-              <span className="flex-shrink-0">
-                <AnalyticsIcon />
-              </span>
-              <span className="quality-shell-sidebar-label text-[13px]">Analytics</span>
-            </button>
-
-            {/* 2. Quality */}
-            <button
-              type="button"
-              onClick={() => setSection('quality')}
-              className={`quality-shell-sidebar-link text-left cursor-pointer ${
-                section === 'quality' ? 'active' : ''
-              }`}
-              style={{
-                minHeight: 40,
-                padding: '8px 12px',
-              }}
-            >
-              <span className="flex-shrink-0">
-                <QualityShieldIcon />
-              </span>
-              <span className="quality-shell-sidebar-label text-[13px]">Quality</span>
-            </button>
-
-            {/* 3. AI Accuracy */}
-            <button
-              type="button"
-              onClick={() => setSection('ai-accuracy')}
-              className={`quality-shell-sidebar-link text-left cursor-pointer ${
-                section === 'ai-accuracy' ? 'active' : ''
-              }`}
-              style={{
-                minHeight: 40,
-                padding: '8px 12px',
-              }}
-            >
-              <span className="flex-shrink-0">
-                <AiAccuracyIcon />
-              </span>
-              <span className="quality-shell-sidebar-label text-[13px]">AI Accuracy</span>
-            </button>
-          </div>
-        </aside>
-
         {/* Main Content Area */}
-        <main className="quality-shell-main" style={{ padding: 0 }}>
+        <main className="quality-shell-main page-panel" style={{ padding: 0 }}>
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 1: ANALYTICS
               Strict scope:
@@ -347,13 +238,14 @@ export default function SimplifiedQADashboard({
               2. Disputes Pending Review (Chats, Calls, Emails)
               3. AI Accurate vs AI Hallucinated counts
              ══════════════════════════════════════════════════════════════════════ */}
-          {section === 'analytics' && (
+          {section === 'performance' && (
+            <ViewHeader title="Performance" groups={[{ label: 'View', value: view, onChange: setView as (v: string) => void, options: VIEWS.map(([k, l]) => [k, l] as [string, string]) }]} />
+          )}
+          {section === 'performance' && view === 'queue' && (
             <div className="flex flex-col min-h-full bg-white">
-              {/* Header */}
-              <ViewHeader title="QA Overview & Evaluation Pipeline" />
 
               {/* Main Analytics Content */}
-              <div className="p-8 max-w-6xl space-y-8">
+              <div className="p-6 space-y-8">
                 {analyticsError && (
                   <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 text-gray-700 text-xs">
                     {analyticsError}
@@ -387,10 +279,7 @@ export default function SimplifiedQADashboard({
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setQualityChannel('chats');
-                            setSection('quality');
-                          }}
+                          onClick={() => review('chats')}
                           className="text-[11px] font-semibold text-gray-700 hover:text-black flex items-center gap-1 cursor-pointer transition"
                         >
                           <span>Review</span>
@@ -414,10 +303,7 @@ export default function SimplifiedQADashboard({
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setQualityChannel('calls');
-                            setSection('quality');
-                          }}
+                          onClick={() => review('calls')}
                           className="text-[11px] font-semibold text-gray-700 hover:text-black flex items-center gap-1 cursor-pointer transition"
                         >
                           <span>Review</span>
@@ -441,10 +327,7 @@ export default function SimplifiedQADashboard({
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setQualityChannel('emails');
-                            setSection('quality');
-                          }}
+                          onClick={() => review('emails')}
                           className="text-[11px] font-semibold text-gray-700 hover:text-black flex items-center gap-1 cursor-pointer transition"
                         >
                           <span>Review</span>
@@ -706,6 +589,33 @@ export default function SimplifiedQADashboard({
             </div>
           )}
 
+          {/* Every team's numbers, not just this QA's topics. */}
+          <KeepAliveTab active={section === 'performance' && view !== 'queue'}>
+            <div className="p-6">
+              <KeepAliveTab active={view === 'analytics'}>
+                <QAAnalyticsDashboard />
+              </KeepAliveTab>
+              <KeepAliveTab active={view === 'team_analytics'}>
+                <TLTeamAnalyticsDashboard onSelectAgent={openMember} />
+              </KeepAliveTab>
+              <KeepAliveTab active={view === 'member_analytics'}>
+                <MemberAnalyticsDashboard initialAgent={memberAgent} />
+              </KeepAliveTab>
+              <KeepAliveTab active={view === 'scorecard'}>
+                <AgentReportsClient agentName={qaName} role="quality" />
+              </KeepAliveTab>
+              <KeepAliveTab active={view === 'ir_performance'}>
+                <CxIrPerformanceDashboard
+                  onSelectAgent={openMember}
+                  onOpenScorecard={(agentName) => {
+                    setView('scorecard');
+                    window.history.pushState(null, '', `/quality?section=performance&sub=scorecard&agent=${encodeURIComponent(agentName)}`);
+                  }}
+                />
+              </KeepAliveTab>
+            </div>
+          </KeepAliveTab>
+
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 2: QUALITY
               Three toggles: Calls, Chats, Emails
@@ -715,7 +625,7 @@ export default function SimplifiedQADashboard({
           <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Channel Toggle Header */}
-              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
+              <ViewHeader title="Quality" groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: CHANNELS }]} />
 
               {/* Render Respective Evaluation Panel */}
               <div className="p-6">
@@ -732,6 +642,23 @@ export default function SimplifiedQADashboard({
             </div>
           </KeepAliveTab>
 
+          <KeepAliveTab active={section === 'disputes'}>
+            <div className="flex flex-col min-h-full">
+              <ViewHeader title="Disputes" groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: CHANNELS }]} />
+              <div className="p-6">
+                <KeepAliveTab active={disputeChannel === 'chats'}>
+                  <DisputesTable type="chats" agentFilter="all" />
+                </KeepAliveTab>
+                <KeepAliveTab active={disputeChannel === 'calls'}>
+                  <DisputesTable type="calls" agentFilter="all" />
+                </KeepAliveTab>
+                <KeepAliveTab active={disputeChannel === 'emails'}>
+                  <EmailEvaluationPage embedded />
+                </KeepAliveTab>
+              </div>
+            </div>
+          </KeepAliveTab>
+
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 3: AI ACCURACY
               3 toggles: Calls, Chats, Emails
@@ -740,8 +667,8 @@ export default function SimplifiedQADashboard({
           {section === 'ai-accuracy' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Header: 3 Channel Toggles & 2 AI Filters */}
-              <ViewHeader groups={[
-                { label: 'Channel', value: aiAccuracyChannel, onChange: setAiAccuracyChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] },
+              <ViewHeader title="AI Accuracy" groups={[
+                { label: 'Channel', value: aiAccuracyChannel, onChange: setAiAccuracyChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] },
                 { label: 'Status', value: aiAccuracyFilter, onChange: setAiAccuracyFilter as (v: string) => void, options: [['accurate', 'AI Accurate'], ['hallucinated', 'AI Needs Correction']] },
               ]} />
 
