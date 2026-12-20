@@ -10,6 +10,7 @@ import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox from './AiEvaluationAuditBox';
 import { END_REASONS } from '@/components/CallTranscriptCard';
 import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
+import Skeleton from '@/components/shell/Skeleton';
 
 // Parameter weights for call IQS (v3.1 Spec)
 const CALL_IQS_WEIGHTS: Record<string, number> = {
@@ -1443,7 +1444,7 @@ export default function CallEvalPanel({
             )}
 
             {loading ? (
-              <p style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>Loading transcript…</p>
+              <p style={{ color: 'var(--qa-text-3)', fontSize: 13 }}><Skeleton label="Loading transcript" /></p>
             ) : segments.length === 0 ? (
               <p style={{ color: 'var(--qa-text-3)', fontSize: 13, fontStyle: 'italic' }}>No segments recorded</p>
             ) : (

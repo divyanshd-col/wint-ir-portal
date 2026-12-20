@@ -15,6 +15,7 @@ import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
 import { isJunkDisposition } from '@/lib/quality';
+import Skeleton from '@/components/shell/Skeleton';
 
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -468,7 +469,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                 {loadingEntries ? (
                   <tr>
                     <td colSpan={7} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      Loading evaluated calls…
+                      <Skeleton label="Loading evaluated calls" />
                     </td>
                   </tr>
                 ) : entries.length === 0 ? (
@@ -635,7 +636,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                 {loadingPending ? (
                   <tr>
                     <td colSpan={6} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      Loading raised disputes…
+                      <Skeleton label="Loading raised disputes" />
                     </td>
                   </tr>
                 ) : filteredPendingDisputes.length === 0 ? (
@@ -830,7 +831,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                 {loadingReviewed ? (
                   <tr>
                     <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      Loading reviewed disputes…
+                      <Skeleton label="Loading reviewed disputes" />
                     </td>
                   </tr>
                 ) : filteredReviewedDisputes.length === 0 ? (

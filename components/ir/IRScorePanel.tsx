@@ -17,6 +17,7 @@ import { COMPLIANCE_GATES_LIST, resolveChatGateData as resolveGateData, type Gat
 import { isActivityEvent } from '@/components/quality/transcript-events';
 import ScoreRing from '@/components/quality/ScoreRing';
 import { maskText, renderMasked } from '@/components/quality/mask';
+import Skeleton from '@/components/shell/Skeleton';
 
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -237,7 +238,7 @@ export default function IRScorePanel({
             {/* Transcript */}
             <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
               {txLoading ? (
-                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>Loading transcript…</div>
+                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}><Skeleton label="Loading transcript" /></div>
               ) : transcript.length === 0 ? (
                 <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>No transcript available</div>
               ) : (

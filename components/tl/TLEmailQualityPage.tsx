@@ -32,6 +32,7 @@ import EmailSplit from '@/components/quality/EmailSplit';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 
 interface AgentBreakdown {
@@ -348,7 +349,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
         </thead>
         <tbody>
           {loading ? (
-            <tr><td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>Loading disputes…</td></tr>
+            <tr><td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}><Skeleton label="Loading disputes" /></td></tr>
           ) : paging.pageItems.length === 0 ? (
             <tr><td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
               {pending ? 'No disputes waiting for review' : 'No reviewed disputes'}
@@ -722,7 +723,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                   {loading ? (
                     <tr>
                       <td colSpan={6} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-                        Loading team email replies…
+                        <Skeleton label="Loading team email replies" />
                       </td>
                     </tr>
                   ) : paging.pageItems.length === 0 ? (

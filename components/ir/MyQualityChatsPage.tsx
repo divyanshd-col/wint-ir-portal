@@ -95,6 +95,7 @@ function CountBadge({ count, active }: { count: number; active: boolean }) {
 
 import { DisputeStatusPill, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import * as T from '@/components/quality/tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -459,7 +460,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               {loadingEntries ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
-                    Loading evaluated chats…
+                    <Skeleton label="Loading evaluated chats" />
                   </td>
                 </tr>
               ) : entries.length === 0 ? (
@@ -643,7 +644,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               {loadingPending ? (
                 <tr>
                   <td colSpan={6} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
-                    Loading raised disputes…
+                    <Skeleton label="Loading raised disputes" />
                   </td>
                 </tr>
               ) : filteredPendingDisputes.length === 0 ? (
@@ -880,7 +881,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               {loadingReviewed ? (
                 <tr>
                   <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
-                    Loading reviewed disputes…
+                    <Skeleton label="Loading reviewed disputes" />
                   </td>
                 </tr>
               ) : filteredReviewedDisputes.length === 0 ? (

@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect } from 'react';
 import WoWChart, { formatWeek, type TrendMetric } from '@/components/cx/WoWChart';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface WeekData {
   weekStart:          string;
@@ -122,7 +123,7 @@ export default function WoWTrendChart({ dispositions }: Props) {
 
         {loading || weeks.length === 0 ? (
           <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--qa-text-3)', fontSize: 13 }}>
-            {loading ? 'Loading…' : 'No data for this period'}
+            {loading ? <Skeleton /> : 'No data for this period'}
           </div>
         ) : (
           <div style={{ marginTop: 12 }}>
