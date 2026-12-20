@@ -35,8 +35,8 @@ export default function IQSRingCard({ data, loading }: Props) {
         {loading ? (
           [1,2,3].map(i => (
             <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <div style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--qa-fill-light)' }} />
-              <div style={{ width: 32, height: 10, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
+              <div className="animate-pulse motion-reduce:animate-none" style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--qa-fill-light)' }} />
+              <div className="animate-pulse motion-reduce:animate-none" style={{ width: 32, height: 10, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
             </div>
           ))
         ) : (

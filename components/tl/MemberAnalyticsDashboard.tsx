@@ -93,7 +93,7 @@ function agentInitials(name: string) {
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 function Skeleton({ w = 80, h = 16 }: { w?: number; h?: number }) {
-  return <div style={{ width: w, height: h, background: 'var(--qa-fill-med)', borderRadius: 4, display: 'inline-block' }} />;
+  return <div className="animate-pulse motion-reduce:animate-none" style={{ width: w, height: h, background: 'var(--qa-fill-med)', borderRadius: 4, display: 'inline-block' }} />;
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {

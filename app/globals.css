@@ -122,6 +122,10 @@ table { font-variant-numeric: tabular-nums; }
 @keyframes enter-from-right { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .animate-in.slide-in-from-right { animation-name: enter-fade; } }
 
+/* Subtle motion: rows and stat cards fade in when data lands; controls ease between hover states. :where() lets any class override. */
+table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) > tbody > tr, .stat-card { animation: enter-fade .2s ease-out; }
+:where(button, a) { transition: background-color .15s, border-color .15s, color .15s; }
+
 /* ── Data tables: one header look ──
    Compact grey uppercase row with a hairline under it, and a roomy centred message when a table is empty.
    !important because most headers carry inline styles. HRMS (.tbl) has its own; e-mail HTML is left as sent.

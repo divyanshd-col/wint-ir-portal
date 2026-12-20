@@ -185,18 +185,23 @@ function formatSimpleCoachingPoint(
   return `${firstName} missed key resolution or clarity steps in this chat; review the conversation for coaching.`;
 }
 
-async function enrichDhanushLatestScorecard(report: any, agentId: number, agentName: string): Promise<any> {
-  if (!report || !report.generated) return report;
-  const weekStart = report.week_start;
-  const weekEnd = report.week_end;
-  const gen = report.generated;
-  const nums = gen.numbers || {};
+type LiveRows = { chats: any[]; calls: any[]; emails: any[] };
 
-  // 1. Live Chats for [weekStart, weekEnd] matching My Analytics / Member Analytics
-  let chatRows: any[] = [];
-  try {
-    chatRows = await query<any>(
-      `SELECT
+/** Each report's live chats, calls and emails for its week: three queries however many reports. */
+async function loadLiveRows(reports: { agentId: number; agentName: string; week_start: string; week_end: string }[]): Promise<LiveRows[]> {
+  const out: LiveRows[] = reports.map(() => ({ chats: [], calls: [], emails: [] }));
+  if (!reports.length) return out;
+  const params = [reports.map(r => r.agentId), reports.map(r => r.agentName), reports.map(r => r.week_start), reports.map(r => r.week_end)];
+  const load = async (channel: keyof LiveRows, sql: string) => {
+    try {
+      for (const row of await query<any>(sql, params)) out[Number(row.i) - 1][channel].push(row);
+    } catch (err: any) {
+      console.warn(`[ir-reports-api] ${channel} live enrichment warning:`, err?.message);
+    }
+  };
+  await Promise.all([
+    load('chats', `SELECT
+         w.i,
          c.id AS chat_id,
          c.csat_score,
          c.csat_label,
@@ -208,15 +213,73 @@ async function enrichDhanushLatestScorecard(report: any, agentId: number, agentN
          s.review_note
        FROM conversations c
        LEFT JOIN iqs_scores s ON s.chat_id = c.id
-       WHERE c.agent_id = $1
-         AND c.closed_at::date >= $2::date
-         AND c.closed_at::date <= $3::date
-       ORDER BY s.iqs_score ASC NULLS LAST, c.closed_at DESC`,
-      [agentId, weekStart, weekEnd]
-    );
-  } catch (err: any) {
-    console.warn('[ir-reports-api] chats live enrichment warning:', err?.message);
-  }
+       JOIN unnest($1::int[], $2::text[], $3::date[], $4::date[]) WITH ORDINALITY AS w(agent_id, agent_name, week_start, week_end, i)
+         ON c.agent_id = w.agent_id AND c.closed_at::date BETWEEN w.week_start AND w.week_end
+       ORDER BY s.iqs_score ASC NULLS LAST, c.closed_at DESC`),
+    load('calls', `SELECT
+         w.i,
+         cr.id AS call_id,
+         COALESCE(ce.chat_id, cr.chat_id) AS chat_id,
+         cr.duration_seconds,
+         cr.call_disposition,
+         cr.call_sub_disposition,
+         COALESCE(ce.iqs_percent, s.call_iqs_score) AS score,
+         COALESCE(ce.iqs_scores, s.call_parameters) AS call_params,
+         ce.call_gate_result,
+         ce.breach_mentions,
+         ce.verdict,
+         COALESCE(ce.reviewed_by, s.reviewed_by) AS reviewed_by,
+         COALESCE(ce.review_note, s.review_note) AS review_note
+       FROM call_recordings cr
+       LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+       LEFT JOIN conversations c ON c.id = cr.chat_id
+       LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+       JOIN unnest($1::int[], $2::text[], $3::date[], $4::date[]) WITH ORDINALITY AS w(agent_id, agent_name, week_start, week_end, i)
+         ON COALESCE(ce.agent_id, cr.agent_id, c.agent_id) = w.agent_id AND cr.called_at::date BETWEEN w.week_start AND w.week_end
+       ORDER BY COALESCE(ce.iqs_percent, s.call_iqs_score) ASC NULLS LAST, cr.called_at DESC`),
+    load('emails', `SELECT
+         w.i,
+         e.id,
+         e.ticket_id,
+         e.message_id,
+         COALESCE(e.qa_override_score, e.quality_score) AS score,
+         e.compliance_passed,
+         e.compliance_issues,
+         e.parameter_scores,
+         e.qa_notes,
+         e.reviewed_by,
+         c.subject_line,
+         c.intent_l1
+       FROM email_reply_evaluations e
+       LEFT JOIN email_conversations c ON c.id = e.ticket_id
+       JOIN unnest($1::int[], $2::text[], $3::date[], $4::date[]) WITH ORDINALITY AS w(agent_id, agent_name, week_start, week_end, i)
+         ON (e.agent_id = w.agent_id::text OR LOWER(TRIM(e.agent_name)) = LOWER(TRIM(w.agent_name))) AND e.sent_at::date BETWEEN w.week_start AND w.week_end
+       ORDER BY COALESCE(e.qa_override_score, e.quality_score) ASC NULLS LAST, e.sent_at DESC`),
+  ]);
+  return out;
+}
+
+/** Adds the live 3-channel template to the newest report of each agent (reports arrive newest first). */
+async function enrichLatestScorecards(reports: any[]): Promise<void> {
+  const seen = new Set<number>();
+  const latest: { idx: number; agentId: number; agentName: string; week_start: string; week_end: string }[] = [];
+  reports.forEach((r, idx) => {
+    if (!r.agent_id || seen.has(r.agent_id)) return;
+    seen.add(r.agent_id);
+    if (r.generated) latest.push({ idx, agentId: r.agent_id, agentName: r.agent_name || 'Agent', week_start: r.week_start, week_end: r.week_end });
+  });
+  const live = await loadLiveRows(latest);
+  latest.forEach((l, i) => { reports[l.idx] = enrichDhanushLatestScorecard(reports[l.idx], l.agentName, live[i]); });
+}
+
+function enrichDhanushLatestScorecard(report: any, agentName: string, live: LiveRows): any {
+  if (!report || !report.generated) return report;
+  const weekStart = report.week_start;
+  const weekEnd = report.week_end;
+  const gen = report.generated;
+  const nums = gen.numbers || {};
+
+  const chatRows = live.chats;
 
   const chatEvidenceFromGen = new Map<string, any>(
     (Array.isArray(gen.evidence) ? gen.evidence : []).map((e: any) => [String(e.chatId), e])
@@ -280,35 +343,7 @@ async function enrichDhanushLatestScorecard(report: any, agentId: number, agentN
   );
 
   // 2. Live Calls for [weekStart, weekEnd]
-  let callRows: any[] = [];
-  try {
-    callRows = await query<any>(
-      `SELECT
-         cr.id AS call_id,
-         COALESCE(ce.chat_id, cr.chat_id) AS chat_id,
-         cr.duration_seconds,
-         cr.call_disposition,
-         cr.call_sub_disposition,
-         COALESCE(ce.iqs_percent, s.call_iqs_score) AS score,
-         COALESCE(ce.iqs_scores, s.call_parameters) AS call_params,
-         ce.call_gate_result,
-         ce.breach_mentions,
-         ce.verdict,
-         COALESCE(ce.reviewed_by, s.reviewed_by) AS reviewed_by,
-         COALESCE(ce.review_note, s.review_note) AS review_note
-       FROM call_recordings cr
-       LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-       LEFT JOIN conversations c ON c.id = cr.chat_id
-       LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-       WHERE COALESCE(ce.agent_id, cr.agent_id, c.agent_id) = $1
-         AND cr.called_at::date >= $2::date
-         AND cr.called_at::date <= $3::date
-       ORDER BY COALESCE(ce.iqs_percent, s.call_iqs_score) ASC NULLS LAST, cr.called_at DESC`,
-      [agentId, weekStart, weekEnd]
-    );
-  } catch (err: any) {
-    console.warn('[ir-reports-api] calls enrichment warning:', err?.message);
-  }
+  const callRows = live.calls;
 
   const callsHandled = callRows.length;
   const scoredNonJunkCalls = callRows.filter((r) => {
@@ -349,32 +384,7 @@ async function enrichDhanushLatestScorecard(report: any, agentId: number, agentN
   });
 
   // 3. Live Emails for [weekStart, weekEnd] (using c.subject_line!)
-  let emailRows: any[] = [];
-  try {
-    emailRows = await query<any>(
-      `SELECT
-         e.id,
-         e.ticket_id,
-         e.message_id,
-         COALESCE(e.qa_override_score, e.quality_score) AS score,
-         e.compliance_passed,
-         e.compliance_issues,
-         e.parameter_scores,
-         e.qa_notes,
-         e.reviewed_by,
-         c.subject_line,
-         c.intent_l1
-       FROM email_reply_evaluations e
-       LEFT JOIN email_conversations c ON c.id = e.ticket_id
-       WHERE (e.agent_id = $1 OR LOWER(TRIM(e.agent_name)) = LOWER(TRIM($2)))
-         AND e.sent_at::date >= $3::date
-         AND e.sent_at::date <= $4::date
-       ORDER BY COALESCE(e.qa_override_score, e.quality_score) ASC NULLS LAST, e.sent_at DESC`,
-      [agentId, agentName, weekStart, weekEnd]
-    );
-  } catch (err: any) {
-    console.warn('[ir-reports-api] emails enrichment warning:', err?.message);
-  }
+  const emailRows = live.emails;
 
   const emailsHandled = emailRows.length;
   const scoredNonJunkEmails = emailRows.filter((r) => {
@@ -514,8 +524,9 @@ export async function GET(req: NextRequest) {
         [agentId]
       );
       const reports = await enrichReportsWithLiveScores(rawReports);
-      if (reports.length > 0) {
-        reports[0] = await enrichDhanushLatestScorecard(reports[0], agentId, agentName);
+      if (reports[0]?.generated) {
+        const [live] = await loadLiveRows([{ agentId, agentName, week_start: reports[0].week_start, week_end: reports[0].week_end }]);
+        reports[0] = enrichDhanushLatestScorecard(reports[0], agentName, live);
       }
       return NextResponse.json({ reports, latestSystemWeek });
     }
@@ -568,15 +579,7 @@ export async function GET(req: NextRequest) {
       );
       const enrichedReports = await enrichReportsWithLiveScores(reports);
       // Enrich the latest scorecard per team member with the unified 3-channel template
-      const seenAgents = new Set<number>();
-      await Promise.all(
-        enrichedReports.map(async (rep, idx) => {
-          if (rep.agent_id && !seenAgents.has(rep.agent_id)) {
-            seenAgents.add(rep.agent_id);
-            enrichedReports[idx] = await enrichDhanushLatestScorecard(rep, rep.agent_id, rep.agent_name || 'Agent');
-          }
-        })
-      );
+      await enrichLatestScorecards(enrichedReports);
       return NextResponse.json({ reports: enrichedReports, latestSystemWeek });
     }
 
@@ -591,15 +594,7 @@ export async function GET(req: NextRequest) {
       );
       const enrichedReports = await enrichReportsWithLiveScores(reports);
       // Enrich the latest scorecard per team member with the unified 3-channel template
-      const seenAgents = new Set<number>();
-      await Promise.all(
-        enrichedReports.map(async (rep, idx) => {
-          if (rep.agent_id && !seenAgents.has(rep.agent_id)) {
-            seenAgents.add(rep.agent_id);
-            enrichedReports[idx] = await enrichDhanushLatestScorecard(rep, rep.agent_id, rep.agent_name || 'Agent');
-          }
-        })
-      );
+      await enrichLatestScorecards(enrichedReports);
       return NextResponse.json({ reports: enrichedReports, latestSystemWeek });
     }
 

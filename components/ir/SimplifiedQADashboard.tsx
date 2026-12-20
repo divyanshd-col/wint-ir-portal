@@ -15,6 +15,7 @@ import MemberAnalyticsDashboard from '@/components/tl/MemberAnalyticsDashboard';
 import CxIrPerformanceDashboard from '@/components/cx/CxIrPerformanceDashboard';
 import AgentReportsClient from '@/components/ir/AgentReportsClient';
 import PeriodFilter from '@/components/quality/PeriodFilter';
+import Skeleton from '@/components/shell/Skeleton';
 
 // ── Icons (Clean Monochrome) ──────────────────────────────────────────────────
 
@@ -490,7 +491,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                         {loadingAnalytics ? (
                           <tr>
                             <td colSpan={6} className="py-6 text-center text-gray-400">
-                              Loading Robylon bot performance…
+                              <Skeleton label="Loading Robylon bot performance" />
                             </td>
                           </tr>
                         ) : !analyticsData?.botPoorDispositions?.length ? (

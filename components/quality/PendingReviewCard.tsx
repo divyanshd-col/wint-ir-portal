@@ -18,7 +18,7 @@ export default function PendingReviewCard({ data, loading }: Props) {
 
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', width: '100%' }}>
         {loading ? (
-          <div style={{ width: 80, height: 40, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
+          <div className="animate-pulse motion-reduce:animate-none" style={{ width: 80, height: 40, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
         ) : (
           <span className="stat-value stat-value-md">
             {total.toLocaleString()}
