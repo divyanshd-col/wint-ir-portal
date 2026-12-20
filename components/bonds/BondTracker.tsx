@@ -269,7 +269,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
 
         {data && !!bonds.length && (
           <section className={C.card}>
-            <div className="flex items-center gap-5 px-4 border-b border-[var(--color-border-tertiary)]" role="tablist">
+            <div className="flex flex-wrap items-center gap-x-5 px-4 border-b border-[var(--color-border-tertiary)]" role="tablist">
               {TABS.map(([k, l, tip]) => (
                 <button key={k} role="tab" aria-selected={tab === k} title={tip} onClick={() => setView((v) => ({ ...v, tab: k }))}
                   className={`relative h-11 text-[13px] whitespace-nowrap transition-colors focus:outline-none focus-visible:underline ${tab === k
