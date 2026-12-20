@@ -14,3 +14,12 @@ test('every dark-mode variable a screen uses is defined', () => {
   const used = new Set([...code.matchAll(/var\((--dk-(?:fg|bg|bd)-[0-9a-f]+)/g)].map(m => m[1]));
   assert.deepEqual([...used].filter(v => !css.includes(`${v}:`)), []);
 });
+
+test('design rules (AGENTS.md): no violet/indigo/purple/fuchsia/pink classes, no text class under 11px', () => {
+  const banned = /\b(?:bg|text|border|ring|from|to|via|fill|stroke|outline|divide)-(?:violet|indigo|purple|fuchsia|pink)-\d+|text-\[(?:\d|10)(?:\.\d+)?px\]/g;
+  const bad = ['components', 'app', 'lib'].flatMap(dir =>
+    readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter(f => /\.tsx?$/.test(f) && !/(^|\/)(hrms|roster|leave)\//.test(f)) // HRMS keeps its own kit
+      .flatMap(f => (readFileSync(`${dir}/${f}`, 'utf8').match(banned) ?? []).map(m => `${dir}/${f}: ${m}`)));
+  assert.deepEqual(bad, []);
+});

@@ -1070,7 +1070,7 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
                                     value={editedDrafts[msg.id] ?? msg.draft ?? ''}
                                     onChange={e => setEditedDrafts(prev => ({ ...prev, [msg.id]: e.target.value }))}
                                     rows={Math.max(4, ((editedDrafts[msg.id] ?? msg.draft ?? '').match(/\n/g) || []).length + 2)}
-                                    className="w-full text-[13.5px] leading-[1.7] text-blue-900 whitespace-pre-wrap bg-transparent resize-none focus:outline-none focus:ring-1 focus:ring-blue-200 rounded-lg p-0"
+                                    className="w-full text-[13.5px] leading-[1.7] text-blue-900 whitespace-pre-wrap bg-transparent border-0 resize-none focus:outline-none focus:ring-1 focus:ring-blue-200 rounded-lg p-0"
                                   /></div>
                               )}
                             </div>
