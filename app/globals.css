@@ -122,9 +122,24 @@ table { font-variant-numeric: tabular-nums; }
 @keyframes enter-from-right { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .animate-in.slide-in-from-right { animation-name: enter-fade; } }
 
-/* Subtle motion: rows and stat cards fade in when data lands; controls ease between hover states. :where() lets any class override. */
-table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) > tbody > tr, .stat-card { animation: enter-fade .2s ease-out; }
-:where(button, a) { transition: background-color .15s, border-color .15s, color .15s; }
+/* Motion: fade, translate and scale only, and only for people who have not asked for less of it.
+   `translate` and `scale`, not `transform`, so centring transforms are left alone. :where() lets any class override.
+   Dialogs need nothing extra if they use the bg-black/45 backdrop; .motion-pop / -scrim / -toast are for the rest. */
+:where(button, a) { transition: background-color .15s, border-color .15s, color .15s, scale .1s; }
+@media (prefers-reduced-motion: no-preference) {
+  /* rows and stat cards, when data lands */
+  table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) > tbody > tr, .stat-card { animation: enter-fade .2s ease-out; }
+  /* menus and popovers */
+  .fm-menu, .fm-sub, .ui-select-menu, .topbar-menu, .ws-menu, .tl-panel-notif, .motion-pop { animation: enter-pop .15s cubic-bezier(.16, 1, .3, 1); }
+  /* dialogs: the backdrop fades and its panel rises; side drawers slide in */
+  .fixed.inset-0.bg-black\/45, .eval-backdrop, .motion-scrim { animation: enter-fade .2s ease-out; }
+  :where(.fixed.inset-0.bg-black\/45, .motion-scrim) > *, .route-modal-panel, .motion-toast { animation: enter-rise .2s cubic-bezier(.16, 1, .3, 1) backwards; }
+  :where(.fixed.inset-0.bg-black\/45.justify-end) > * { animation-name: enter-from-right; }
+  /* press; full-width rows and menu items stay put */
+  :where(button:not(:disabled, .w-full, .fm-row, [role="menuitem"], .hrms button)):active { scale: .98; }
+}
+@keyframes enter-pop { from { opacity: 0; translate: 0 4px; } }
+@keyframes enter-rise { from { opacity: 0; translate: 0 8px; } }
 
 /* ── Data tables: one header look ──
    Compact grey uppercase row with a hairline under it, and a roomy centred message when a table is empty.

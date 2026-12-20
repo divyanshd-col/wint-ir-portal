@@ -118,7 +118,7 @@ function AgentDrawer({ agent, onClose }: { agent: AgentData | null; onClose: () 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="fixed inset-0 bg-black/45" onClick={onClose} />
-      <div className="relative bg-white w-full max-w-sm h-full flex flex-col shadow-2xl" style={{ zIndex: 51 }}>
+      <div className="animate-in slide-in-from-right relative bg-white w-full max-w-sm h-full flex flex-col shadow-2xl" style={{ zIndex: 51 }}>
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-gray-900">{agent.name}</h3>

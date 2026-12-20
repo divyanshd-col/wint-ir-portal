@@ -60,7 +60,7 @@ export function RowsPerPage({ pageSize, onPageSize }: { pageSize: number; onPage
         </svg>
       </button>
       {open && (
-        <div style={{
+        <div className="motion-pop" style={{
           position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50, minWidth: 120,
           background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
           boxShadow: '0 4px 16px rgba(0,0,0,0.08)', overflow: 'hidden',
