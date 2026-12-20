@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import ViewHeader from '@/components/ir/ViewHeader';
+import ViewHeader, { useChatsOnSidebarClick } from '@/components/ir/ViewHeader';
 import ChatEvaluationPage from '@/components/quality/ChatEvaluationPage';
 import CallEvaluationPage from '@/components/quality/CallEvaluationPage';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
@@ -132,11 +132,12 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
 
   const [view, setView] = useState<View>(querySub && VIEWS.some(([k]) => k === querySub) ? querySub : 'queue');
   const [memberAgent, setMemberAgent] = useState<string | undefined>(undefined);
-  const [qualityChannel, setQualityChannel] = useState<Channel>(channelFrom(queryChannel, 'calls'));
-  const [disputeChannel, setDisputeChannel] = useState<Channel>(channelFrom(queryChannel, 'chats'));
+  const [qualityChannel, setQualityChannel] = useState<Channel>(channelFrom(urlSection === 'quality' ? queryChannel : null, 'chats'));
+  const [disputeChannel, setDisputeChannel] = useState<Channel>(channelFrom(urlSection === 'disputes' ? queryChannel : null, 'chats'));
 
   // Keep the address in step with what is on screen, so refresh and Back return to it (see SimplifiedTLDashboard).
   const query = searchParams.toString();
+  useChatsOnSidebarClick(onPage, query, () => { setQualityChannel('chats'); setDisputeChannel('chats'); });
   useEffect(() => {
     if (!onPage) return;
     const tab = section === 'performance' ? `&sub=${view}` : section === 'quality' ? `&channel=${qualityChannel}` : section === 'disputes' ? `&channel=${disputeChannel}` : '';

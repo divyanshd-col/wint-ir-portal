@@ -23,6 +23,7 @@ import {
   Legend,
   CartesianGrid,
 } from 'recharts';
+import Skeleton from '@/components/shell/Skeleton';
 
 const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--chart-${i})`); // tokens in globals.css / dark-theme.css
 
@@ -184,7 +185,7 @@ export default function TokenUsageClient() {
           {needsDates ? (
             <p className="text-sm text-gray-500">Pick a start date and an end date to see usage.</p>
           ) : !data && loading ? (
-            <p className="text-sm text-gray-500">Loading token usage…</p>
+            <p className="text-sm text-gray-500"><Skeleton label="Loading token usage" /></p>
           ) : null}
 
           {data && (<>
@@ -321,7 +322,7 @@ export default function TokenUsageClient() {
                   {(!data?.byModel || data.byModel.length === 0) ? (
                     <tr>
                       <td colSpan={8} className="px-6 py-8 text-center text-gray-400 text-xs">
-                        {loading ? 'Loading model metrics…' : 'No token usage recorded for this timeframe.'}
+                        {loading ? <Skeleton label="Loading model metrics" /> : 'No token usage recorded for this timeframe.'}
                       </td>
                     </tr>
                   ) : (
@@ -362,7 +363,7 @@ export default function TokenUsageClient() {
                           <div className="flex items-center gap-2">
                             <div className="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
                               <div
-                                className="bg-accent h-full rounded-full transition-all"
+                                className="motion-bar bg-accent h-full rounded-full transition-all"
                                 style={{ width: `${Math.min(100, m.sharePercent)}%` }}
                               />
                             </div>
@@ -407,6 +408,8 @@ export default function TokenUsageClient() {
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
+                        animationBegin={0}
+                        animationDuration={400}
                         data={pieData}
                         cx="50%"
                         cy="50%"
@@ -458,7 +461,7 @@ export default function TokenUsageClient() {
                         formatter={(val: any) => [formatTokenCount(Number(val)) + ' tokens', 'Total Tokens']}
                         labelStyle={{ color: 'var(--qa-text)', fontWeight: 600 }}
                       />
-                      <Bar dataKey="tokens" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                      <Bar animationDuration={400} dataKey="tokens" fill="var(--accent)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -503,6 +506,7 @@ export default function TokenUsageClient() {
                       labelStyle={{ color: 'var(--qa-text)', fontWeight: 600 }}
                     />
                     <Area
+                      animationDuration={400}
                       type="monotone"
                       dataKey="totalTokens"
                       stroke="var(--accent)"

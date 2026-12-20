@@ -7,18 +7,17 @@ import {
   BOT_PARAM_ORDER, BOT_PARAM_NAMES, BOT_WEIGHTS, ParamScore, normalizeScore,
   V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel,
 } from '@/lib/quality';
-import { CallTranscriptCard } from '@/components/CallTranscriptCard';
 import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
-import { maskText, renderMasked } from './mask';
-import { isActivityEvent } from './transcript-events';
+import TranscriptStream, { SystemNotesToggle } from './TranscriptBubbles';
 import { PASCAL_TO_DB, resolveParamCell } from '@/lib/param-keys';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
-import { renderWithAttachments } from './attachments';
 import { CsatPill } from './csat';
 import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox, { type AiAuditSelection } from './AiEvaluationAuditBox';
 import Skeleton from '@/components/shell/Skeleton';
+import OverrideSwitch from './OverrideSwitch';
+import { holdPage } from '@/components/quality/holdPage';
 
 // ── Key maps ──────────────────────────────────────────────────────────────────
 
@@ -56,7 +55,7 @@ export interface EvalPanelProps {
   reviewerRole?: string | null;
   reviewNote?:   string | null;
   allowRaiseDispute?: boolean;
-  /** Offers a TL "Override scores" in view mode (pass it only when the chat has no open dispute). */
+  /** Offers a TL the override switch in view mode (pass it only when the chat has no open dispute). */
   allowOverride?: boolean;
   onDisputeRaised?:   () => void;
   onDone:        () => void;
@@ -95,40 +94,6 @@ interface HistoryEntry {
   csat: string;
   disposition: string;
   subDisposition: string;
-}
-
-function renderContentWithLinks(text: string, isOutgoing?: boolean) {
-  if (!text) return '';
-  return renderWithAttachments(text, part => linkifyText(part, isOutgoing));
-}
-
-function linkifyText(text: string, isOutgoing?: boolean) {
-  if (!text) return '';
-  const urlRegex = /(https?:\/\/[^\s\]\)\>]+)/gi;
-  const parts = text.split(urlRegex);
-  if (parts.length === 1) return text;
-
-  const linkClass = isOutgoing
-    ? "underline text-white font-medium hover:opacity-90 break-all"
-    : "underline text-blue-600 font-medium hover:text-blue-800 break-all";
-
-  return parts.map((part, index) => {
-    if (urlRegex.test(part)) {
-      return (
-        <a
-          key={index}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ color: isOutgoing ? '#fff' : 'var(--color-text-info)', textDecoration: 'underline' }}
-          className={linkClass}
-        >
-          Link
-        </a>
-      );
-    }
-    return part;
-  });
 }
 
 // ── Main Component ────────────────────────────────────────────────────────────
@@ -207,6 +172,7 @@ export default function EvalPanel({
   const isReadOnly = mode === 'view' && !overriding;
 
   const [transcript, setTranscript]  = useState<TMessage[] | null>(null);
+  const [showSystem, setShowSystem]  = useState(false);
   const [callRecordings, setCallRecordings] = useState<any[]>([]);
   const [txLoading,  setTxLoading]   = useState(true);
   const [submitting, setSubmitting]  = useState(false);
@@ -760,32 +726,6 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
     return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   }
 
-  function formatTranscriptDate(ts?: string | number | null): string {
-    if (!ts) return '';
-    const d = new Date(ts);
-    if (isNaN(d.getTime())) return String(ts);
-    return d.toLocaleString('en-IN', {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-  }
-
-  // ── Transcript helpers ────────────────────────────────────────────────────
-  const BOT_NAMES  = new Set(['bot', 'myra', 'wint bot', 'wintbot', 'robylon', 'robylon ai']);
-  const USER_NAMES = new Set(['user', 'customer', 'visitor']);
-  function senderType(s: string): 'user' | 'bot' | 'agent' | 'system' | 'internal_note' {
-    const sl = (s || '').toLowerCase();
-    if (sl === 'private note' || sl === 'internal note') return 'internal_note';
-    if (sl === 'system' || sl === 'activity') return 'system';
-    if (USER_NAMES.has(sl))  return 'user';
-    if (BOT_NAMES.has(sl))   return 'bot';
-    return 'agent';
-  }
-
   // ── Styles ────────────────────────────────────────────────────────────────
   const td: React.CSSProperties = {
     padding: 0, borderBottom: '1px solid var(--qa-border)',
@@ -799,7 +739,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
   };
 
   return (
-    <tr className="eval-panel-row">
+    <tr className="eval-panel-row" ref={holdPage}>
       <td colSpan={colSpan} className="eval-panel-cell" style={{ ...td, maxWidth: 0, overflow: 'hidden' }}>
         {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
         <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
@@ -808,9 +748,9 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
           <div className="eval-pane">
             {/* Right header */}
             <div style={{
-              padding: '0 12px', borderBottom: '1px solid var(--qa-border)',
-              display: 'flex', alignItems: 'center', gap: 6, height: 52, flexShrink: 0,
-              minWidth: 0, overflow: 'hidden',
+              padding: '8px 12px', borderBottom: '1px solid var(--qa-border)',
+              display: 'flex', alignItems: 'center', gap: 6, minHeight: 52, flexShrink: 0,
+              minWidth: 0, flexWrap: 'wrap',
             }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)', marginRight: 4, flexShrink: 0 }}>Transcript</span>
               {/* History toggle */}
@@ -834,6 +774,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                 </svg>
                 History
               </button>
+              <SystemNotesToggle messages={transcript ?? []} on={showSystem} onToggle={() => setShowSystem(v => !v)} />
               <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
               {/* Reset button (only for editing modes) */}
               {!isReadOnly && (
@@ -872,11 +813,6 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   </>
                 )}
               </div>
-              {allowOverride && userRole === 'tl' && mode === 'view' && !overriding && (
-                <button type="button" onClick={() => setOverriding(true)} style={{ height: 28, padding: '0 10px', borderRadius: 6, fontFamily: 'inherit', fontSize: 12, fontWeight: 500, border: '1px solid var(--qa-border)', background: 'var(--qa-card)', color: 'var(--qa-text)', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                  Override scores
-                </button>
-              )}
               {/* Raise dispute button for TL */}
               {allowRaiseDispute && mode === 'view' && (
                 disputeDone ? (
@@ -965,121 +901,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   No transcript available
                 </div>
               ) : (
-                (() => {
-                  // Merge messages and calls chronologically
-                  const items = [
-                    ...(transcript || []).map(m => ({
-                      type: 'message' as const,
-                      timestamp: m.timestamp,
-                      time: m.timestamp ? new Date(m.timestamp).getTime() : 0,
-                      data: m,
-                    })),
-                    ...(callRecordings || []).map(c => ({
-                      type: 'call' as const,
-                      timestamp: c.calledAt,
-                      time: c.calledAt ? new Date(c.calledAt).getTime() : 0,
-                      data: c,
-                    })),
-                  ];
-
-                  // Sort by time ascending
-                  items.sort((a, b) => a.time - b.time);
-
-                  return items.map((item, idx) => {
-                    if (item.type === 'call') {
-                      const rec = item.data;
-                      return (
-                        <div key={`call-${rec.id}`} className="my-4 shrink-0 text-left" style={{ width: '100%' }}>
-                          <CallTranscriptCard
-                            rec={{
-                              id: rec.id,
-                              label: `Call #${rec.id} (${rec.language || 'English'})`,
-                              calledAt: rec.calledAt,
-                              durationSeconds: rec.durationSeconds,
-                              recordingUrl: rec.recordingUrl,
-                              segments: rec.segments || [],
-                              interruptionCount: rec.interruptionCount || 0,
-                              deadAirCount: rec.deadAirCount || 0,
-                              endReason: rec.endReason,
-                            }}
-                            index={idx}
-                          />
-                        </div>
-                      );
-                    }
-
-                    const msg = item.data;
-                    const type = isActivityEvent(msg.sender_type ?? msg.sender, msg.content) ? 'system' : senderType(msg.sender_type ?? msg.sender);
-                    
-                    // Determine gap based on previous item
-                    let gap = 16;
-                    if (idx > 0) {
-                      const prevItem = items[idx - 1];
-                      if (prevItem.type === 'message') {
-                        const prevType = isActivityEvent(prevItem.data.sender_type ?? prevItem.data.sender, prevItem.data.content) ? 'system' : senderType(prevItem.data.sender_type ?? prevItem.data.sender);
-                        gap = prevType === type ? 8 : 16;
-                      }
-                    }
-
-                    if (type === 'system') {
-                      const systemTime = msg.timestamp
-                        ? '  •  ' + formatTranscriptDate(msg.timestamp)
-                        : '';
-                      return (
-                        <div key={idx} style={{ marginTop: gap + 'px', textAlign: 'center' }}>
-                          <div style={{
-                            background: 'var(--qa-gray-50)', border: '1px solid var(--qa-border-sub)',
-                            borderRadius: 8, fontSize: 12, fontStyle: 'italic',
-                            color: 'var(--qa-text-2)', padding: '8px 14px', display: 'inline-block',
-                            maxWidth: '90%', lineHeight: 1.5,
-                            wordBreak: 'break-word', overflowWrap: 'anywhere',
-                          }}>
-                            {msg.content}{systemTime}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (type === 'internal_note') {
-                      const noteTime = msg.timestamp ? ' · ' + formatTranscriptDate(msg.timestamp) : '';
-                      const noteText = String(msg.content ?? '');
-                      return (
-                        <details key={idx} className="eval-note">
-                          <summary>
-                            <span style={{ flexShrink: 0 }}>Robylon AI note{noteTime}</span>
-                            <span className="preview">{maskText(noteText)}</span>
-                          </summary>
-                          <pre>{renderMasked(noteText)}</pre>
-                        </details>
-                      );
-                    }
-
-                    const isRight = type === 'agent' || type === 'bot';
-                    const label   = (msg.sender_name ?? msg.sender) + (msg.timestamp
-                      ? ' · ' + formatTranscriptDate(msg.timestamp)
-                      : '');
-                    return (
-                      <div key={idx} style={{
-                        marginTop: gap + 'px',
-                        display: 'flex', flexDirection: 'column',
-                        maxWidth: '76%', minWidth: 0,
-                        alignSelf: isRight ? 'flex-end' : 'flex-start',
-                        alignItems: isRight ? 'flex-end' : 'flex-start',
-                        wordBreak: 'break-word', overflowWrap: 'anywhere',
-                      }}>
-                        <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginBottom: 4 }}>{label}</span>
-                        <div style={{
-                          padding: '10px 16px', borderRadius: 18, fontSize: 13, lineHeight: 1.5,
-                          wordBreak: 'break-word', overflowWrap: 'anywhere',
-                          ...(isRight ? { background: 'var(--tx-agent-bg)', color: 'var(--tx-agent-fg)' }
-                            : { background: 'var(--tx-cust-bg)', color: 'var(--tx-cust-fg)' }),
-                        }}>
-                          {renderContentWithLinks(msg.content, type === 'agent')}
-                        </div>
-                      </div>
-                    );
-                  });
-                })()
+                <TranscriptStream messages={transcript ?? []} calls={callRecordings} showSystem={showSystem} />
               )}
             </div>
           </div>
@@ -1330,47 +1152,52 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
                   overflow: 'hidden',
                 }}
               >
-                <button
-                  type="button"
-                  onClick={() => setIsParametersOpen((prev) => !prev)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#4b5563"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{
-                        transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.2s ease',
-                      }}
-                    >
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
-                      Parameters
-                    </h4>
-                  </div>
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
-                    {shownIqs != null ? `IQS ${shownIqs}%` : `${activeParamOrder.length} Parameters`}
-                  </span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsParametersOpen((prev) => !prev)}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      padding: '10px 14px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="#4b5563"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        style={{
+                          transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.2s ease',
+                        }}
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                      <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                        Parameters
+                      </h4>
+                    </div>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
+                      {shownIqs != null ? `IQS ${shownIqs}%` : `${activeParamOrder.length} Parameters`}
+                    </span>
+                  </button>
+                  {allowOverride && userRole === 'tl' && mode === 'view' && (
+                    <OverrideSwitch style={{ paddingRight: 14 }} on={overriding} disabled={submitting} onChange={on => { setOverriding(on); if (on) setIsParametersOpen(true); else reset(); }} />
+                  )}
+                </div>
 
                 {isParametersOpen && (
                   <div style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)' }}>

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import PcgPeriodFilter, { type PcgPeriod } from './PcgPeriodFilter';
 import CallEvalPanel from '@/components/quality/CallEvalPanel';
 import { formatPcgCallIqsScoresForPanel } from '@/lib/pcg/call-params';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface CallParameter {
   id: string;
@@ -630,7 +631,7 @@ export default function PcgTlCallsView({
 
         {/* Table Body */}
         {loading ? (
-          <div className="p-12 text-center text-zinc-400 text-xs">Loading PCG calls data...</div>
+          <div className="p-12 text-center text-zinc-400 text-xs"><Skeleton label="Loading PCG calls data" /></div>
         ) : calls.length === 0 ? (
           <div className="p-12 text-center text-zinc-400 text-xs">No calls match the selected filters.</div>
         ) : (

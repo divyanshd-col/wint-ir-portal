@@ -15,6 +15,7 @@ import { CommonSummary, TenureOptions } from './CommonWithWint';
 import { GapSummary } from './WintVsMarket';
 import { bondColumns, commonColumns, gapColumns, missingColumns, sameIsinColumns, type SameIsinRow } from './columns';
 import { C, Muted, Popover, fmtIst, months, pct } from './ui';
+import Skeleton from '@/components/shell/Skeleton';
 
 const TABS = [['common', 'Common with Wint'], ['gaps', 'ISIN gaps'], ['missing', 'Not on Wint'], ['all', 'All bonds'], ['same', 'Same ISIN'], ['changes', 'Changes']] as const;
 type Tab = (typeof TABS)[number][0];
@@ -75,7 +76,7 @@ function Panel({ bond, all, onClose }: { bond: BondView; all: BondView[]; onClos
         <TenureOptions bond={bond} all={all} />
         <h3 className="mt-5 text-xs font-semibold">History</h3>
         {err && <p className="mt-2 text-xs text-[var(--color-text-danger)]">{err}</p>}
-        {!points && !err && <p className={`mt-2 text-xs ${C.muted}`}>Loading…</p>}
+        {!points && !err && <p className={`mt-2 text-xs ${C.muted}`}><Skeleton label="Loading history" /></p>}
         {points && (
           <table className="mt-2 w-full text-xs">
             <thead className={C.muted}><tr className="text-left [&>th]:py-1 [&>th]:font-medium"><th>Run</th><th>Platform</th><th className="text-right">YTM</th><th className="text-right">Sold</th><th className="text-right">Tenure</th></tr></thead>

@@ -394,6 +394,7 @@ function ParamRow({ p }: { p: ParamData }) {
         }}
       >
         <span
+          className="motion-bar"
           style={{
             display: 'block',
             height: '100%',

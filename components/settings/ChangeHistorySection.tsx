@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface Row { id: number; key: string; label: string; action: 'save' | 'restore'; changedBy: string; changedAt: string; oldChars: number | null; newChars: number | null }
 type Value = string | Record<string, unknown> | null;
@@ -95,7 +96,7 @@ export default function ChangeHistorySection({ workspace, active }: { workspace:
         </div>
 
         {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-        {rows === null && !error && <p className="text-xs text-gray-400">Loading…</p>}
+        {rows === null && !error && <p className="text-xs text-gray-400"><Skeleton label="Loading history" /></p>}
         {rows?.length === 0 && <p className="text-sm text-gray-400 py-6 text-center">No changes recorded yet.</p>}
 
         {rows && rows.length > 0 && (
@@ -114,7 +115,7 @@ export default function ChangeHistorySection({ workspace, active }: { workspace:
                   </button>
                   {isOpen && (
                     <div className="px-4 pb-4">
-                      {d ? <div className="grid md:grid-cols-2 gap-4">{side(r, 'old', d.oldValue)}{side(r, 'new', d.newValue)}</div> : <p className="text-xs text-gray-400">Loading…</p>}
+                      {d ? <div className="grid md:grid-cols-2 gap-4">{side(r, 'old', d.oldValue)}{side(r, 'new', d.newValue)}</div> : <p className="text-xs text-gray-400"><Skeleton label="Loading history" /></p>}
                     </div>
                   )}
                 </div>

@@ -203,7 +203,7 @@ export default function TLDashboard() {
                   </div>
                   <div className="h-2 bg-stone-100 rounded-full overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all ${(p.fail_rate ?? 0) >= 30 ? 'bg-red-400' : (p.fail_rate ?? 0) >= 15 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                      className={`motion-bar h-full rounded-full transition-all ${(p.fail_rate ?? 0) >= 30 ? 'bg-red-400' : (p.fail_rate ?? 0) >= 15 ? 'bg-amber-400' : 'bg-emerald-400'}`}
                       style={{ width: `${Math.min(p.fail_rate ?? 0, 100)}%` }}
                     />
                   </div>

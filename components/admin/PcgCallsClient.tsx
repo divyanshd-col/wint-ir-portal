@@ -25,6 +25,7 @@ import PcgRmHomeView from './PcgRmHomeView';
 import PcgNav from './PcgNav';
 import PcgEmailQualityView from './PcgEmailQualityView';
 import KeepAliveTab from '@/components/KeepAliveTab';
+import Skeleton from '@/components/shell/Skeleton';
 
 // Type definitions
 interface CallParameter {
@@ -3175,7 +3176,7 @@ export default function PcgCallsClient() {
                       </div>
 
                       {loading ? (
-                        <div className="p-12 text-center text-zinc-400 text-xs">Loading PCG calls data...</div>
+                        <div className="p-12 text-center text-zinc-400 text-xs"><Skeleton label="Loading PCG calls data" /></div>
                       ) : displayedEvaluatedCalls.length === 0 ? (
                         <div className="p-12 text-center text-zinc-400 text-xs">No calls match the selected filters.</div>
                       ) : (

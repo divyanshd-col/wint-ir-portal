@@ -6,6 +6,7 @@ import { activeLead } from '@/lib/identity';
 
 import SkillsManager from './SkillsManager';
 import KeepAliveTab from '../KeepAliveTab';
+import Skeleton from '@/components/shell/Skeleton';
 
 export interface User {
   userId?: number;
@@ -461,7 +462,7 @@ export default function UsersManager({
                         {menuFor === u.email && (
                           <>
                             <div className="fixed inset-0 z-40" onClick={() => setMenuFor(null)} />
-                            <div className="absolute right-4 top-11 z-50 w-44 bg-white rounded-xl border border-gray-200 shadow-lg py-1 text-left">
+                            <div className="motion-pop absolute right-4 top-11 z-50 w-44 bg-white rounded-xl border border-gray-200 shadow-lg py-1 text-left">
                               <button onClick={() => openEdit(u)}
                                 className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition">Edit</button>
                               {status === 'invited' && (
@@ -490,7 +491,7 @@ export default function UsersManager({
             </table>
             {filteredUsers.length === 0 && (
               <p className="text-sm text-gray-400 text-center py-10">
-                {loadingUsers ? 'Loading…' : 'No users match your filters.'}
+                {loadingUsers ? <Skeleton label="Loading users" /> : 'No users match your filters.'}
               </p>
             )}
           </div>
@@ -573,7 +574,7 @@ export default function UsersManager({
             </table>
             {teamMembers.length === 0 && (
               <p className="text-sm text-gray-400 text-center py-10">
-                {loadingUsers ? 'Loading…' : 'No members with a Name set. Add a Name to a user to map them to a team.'}
+                {loadingUsers ? <Skeleton label="Loading users" /> : 'No members with a Name set. Add a Name to a user to map them to a team.'}
               </p>
             )}
           </div>
@@ -617,7 +618,7 @@ export default function UsersManager({
             </div>
 
             {loadingConfig ? (
-              <div className="p-8 text-center text-sm text-gray-400">Loading…</div>
+              <div className="p-8 text-center text-sm text-gray-400"><Skeleton /></div>
             ) : qaMap.length === 0 ? (
               <div className="p-8 text-center text-sm text-gray-400">No QA assignments yet. Enter an email above to get started.</div>
             ) : (
