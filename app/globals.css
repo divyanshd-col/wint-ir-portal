@@ -125,10 +125,10 @@ table { font-variant-numeric: tabular-nums; }
 /* Motion: fade, translate and scale only, and only for people who have not asked for less of it.
    `translate` and `scale`, not `transform`, so centring transforms are left alone. :where() lets any class override.
    Dialogs need nothing extra if they use the bg-black/45 backdrop; .motion-pop / -scrim / -toast are for the rest. */
-:where(button, a) { transition: background-color .15s, border-color .15s, color .15s, scale .1s; }
+:where(button:not(.hrms *), a:not(.hrms *)) { transition: background-color .15s, border-color .15s, color .15s, scale .1s; }
 @media (prefers-reduced-motion: no-preference) {
   /* rows, when data lands */
-  table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) > tbody > tr { animation: enter-fade .2s ease-out; }
+  table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table, .hrms table)) > tbody > tr { animation: enter-fade .2s ease-out; }
   /* rows of cards land one after another; the delays must follow the shorthand */
   .stat-card, .motion-stagger > * { animation: enter-fade .2s ease-out backwards; }
   :where(.stat-card, .motion-stagger > *):nth-child(2) { animation-delay: 40ms; }
@@ -464,11 +464,15 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .tx-data { display: flex; flex-direction: column; align-items: inherit; max-width: 76%; margin-bottom: 4px; font-size: 11px; color: var(--qa-text-3); }
 .tx-data summary { cursor: pointer; }
 .tx-data pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; border: 1px solid var(--qa-border); border-radius: 8px; font-family: ui-monospace, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }
-/* Thin, faint scrollbars everywhere (a class that hides its own bar still wins). */
-::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
-@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; } }
+/* Thin, faint scrollbars everywhere except HRMS, which keeps its own kit (a class that hides its own bar still wins). */
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar { width: 6px; height: 6px; }
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar-track,
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar-corner { background: transparent; }
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+@supports not selector(::-webkit-scrollbar) {
+  :where(html:not(:has(.hrms)), body :not(.hrms, .hrms *)) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  .hrms { scrollbar-color: auto; }
+}
 /* Call player and script transcript (components/quality/CallPlayback.tsx). */
 .cp { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
 .eval-wrap.has-player { grid-template-rows: auto minmax(0, 1fr); }
