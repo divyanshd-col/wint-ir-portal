@@ -6,6 +6,7 @@ import { activeLead } from '@/lib/identity';
 
 import SkillsManager from './SkillsManager';
 import KeepAliveTab from '../KeepAliveTab';
+import Skeleton from '@/components/shell/Skeleton';
 
 export interface User {
   userId?: number;
@@ -490,7 +491,7 @@ export default function UsersManager({
             </table>
             {filteredUsers.length === 0 && (
               <p className="text-sm text-gray-400 text-center py-10">
-                {loadingUsers ? 'Loading…' : 'No users match your filters.'}
+                {loadingUsers ? <Skeleton label="Loading users" /> : 'No users match your filters.'}
               </p>
             )}
           </div>
@@ -573,7 +574,7 @@ export default function UsersManager({
             </table>
             {teamMembers.length === 0 && (
               <p className="text-sm text-gray-400 text-center py-10">
-                {loadingUsers ? 'Loading…' : 'No members with a Name set. Add a Name to a user to map them to a team.'}
+                {loadingUsers ? <Skeleton label="Loading users" /> : 'No members with a Name set. Add a Name to a user to map them to a team.'}
               </p>
             )}
           </div>
@@ -617,7 +618,7 @@ export default function UsersManager({
             </div>
 
             {loadingConfig ? (
-              <div className="p-8 text-center text-sm text-gray-400">Loading…</div>
+              <div className="p-8 text-center text-sm text-gray-400"><Skeleton /></div>
             ) : qaMap.length === 0 ? (
               <div className="p-8 text-center text-sm text-gray-400">No QA assignments yet. Enter an email above to get started.</div>
             ) : (

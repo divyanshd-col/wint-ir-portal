@@ -38,6 +38,7 @@ import {
 export { COMPLIANCE_GATES_LIST, findEmailBreachesForGate, resolveGateData, type GateParamState };
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import AutoTextarea from './AutoTextarea';
+import { holdPage } from '@/components/quality/holdPage';
 
 type Tab = 'pending' | 'reviewed' | 'disputes' | 'unscored';
 
@@ -933,7 +934,7 @@ export default function EmailEvaluationPage({
 
                       {/* ── Expanded inline review: conversation left, scoring right (same layout as chat and call evaluation) ── */}
                       {isExpanded && (
-                        <tr className="eval-panel-row">
+                        <tr className="eval-panel-row" ref={holdPage}>
                           <td colSpan={cols.length} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
                             <div className="eval-wrap" style={{ width: '100%', maxWidth: '100%', margin: '16px auto', boxSizing: 'border-box', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)' }}>
                               {/* Conversation */}

@@ -4,6 +4,7 @@ import React from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import ViewHeader from '../ir/ViewHeader';
 import RoleShell, { type NavItem } from '../RoleShell';
+import { BADGE_PATH } from '@/lib/nav';
 
 interface Props {
   role:     string;
@@ -33,9 +34,10 @@ const UserIcon = () => (
     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
   </svg>
 );
-const StarIcon = () => (
+const BadgeCheckIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+    <path d={BADGE_PATH} />
+    <path d="m9 12 2 2 4-4" />
   </svg>
 );
 
@@ -65,7 +67,7 @@ const TrophyIcon = () => (
 export const NAV_ALL: NavItem[] = [
   { label: 'Analytics',           href: '/quality',                  icon: BarChartIcon,   roles: ['admin'] },
   { label: 'IR Performance',      href: '/tl/ir-performance',        icon: TrophyIcon,     roles: ['admin'] },
-  { label: 'Quality',             href: '/quality/chat-evaluation',  icon: StarIcon,       roles: ['admin'] },
+  { label: 'Quality',             href: '/quality/chat-evaluation',  icon: BadgeCheckIcon,       roles: ['admin'] },
   { label: 'Team Analytics',      href: '/tl',                       icon: TrendingUpIcon, roles: ['admin'] },
   { label: 'Member Analytics',    href: '/tl/member-analytics',      icon: UserIcon,       roles: ['admin'] },
   { label: 'IR Reports',          href: '/tl/reports',               icon: DocumentIcon,   roles: ['admin'] },

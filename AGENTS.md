@@ -42,8 +42,14 @@ before writing anything new. Detail: `docs/UI_COMPONENT_GUIDE.md`.
 **Evaluation views (chat, call, email)**
 - `.eval-wrap` with two `.eval-pane`s: conversation on the **left**, score and parameters on the
   **right**, for every role.
-- Bubbles: investor on the left (`--tx-cust-bg` / `--tx-cust-fg`), our side on the right
-  (`--tx-agent-bg` / `--tx-agent-fg`), speaker and time above.
+- Chat transcripts use `TranscriptStream` (`components/quality/TranscriptBubbles.tsx`): investor on
+  the left (`--tx-cust-bg` / `--tx-cust-fg`), our side on the right. The agent's bubble is solid
+  (`--tx-agent-bg` / `--tx-agent-fg`), the bot's is outlined. Speaker and time sit above the first
+  message of a run. Machine notes are folded or hidden by `buildStream` in `transcript-events.ts`.
+- Call transcripts are not bubbles: `CallPlayback` writes them as a script (time, speaker, text), with the player
+  across both panes and our side's name in the agent colour.
+- A table row that opens an evaluation takes `ref={holdPage}` (`components/quality/holdPage.ts`): while it is
+  open the page stays still and only the panes scroll.
 - Private notes are collapsed (`.eval-note`) and go through `maskText` / `renderMasked`
   (`components/quality/mask.tsx`). Never show a raw key or token.
 

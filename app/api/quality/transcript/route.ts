@@ -15,10 +15,13 @@ import { transcriptFromJsonb, parseRobyTimestamp } from '@/lib/scoring/transcrip
 
 const ROUTE = 'quality/transcript';
 
-// Collapse internal newlines and extra spaces — WhatsApp line breaks within a bubble
-// become a single space so the portal display matches Robylon's rendered view.
-function normalizeContent(raw: string): string {
-  return (raw || '').replace(/\r\n|\r|\n/g, ' ').replace(/\s{2,}/g, ' ').trim();
+// Text for scoring is one line per message. The portal keeps the line breaks: without them lists and paragraphs
+// read as one block.
+function normalizeContent(raw: string, keepBreaks: boolean): string {
+  const text = (raw || '').replace(/\r\n?/g, '\n');
+  return keepBreaks
+    ? text.replace(/[^\S\n]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim()
+    : text.replace(/\n/g, ' ').replace(/\s{2,}/g, ' ').trim();
 }
 
 // Filter out Robylon internal system annotations (e.g. "918758589296 {ticket_raised}")
@@ -29,7 +32,7 @@ function isInternalAnnotation(senderName: string, content: string): boolean {
   return ROBYLON_INTERNAL_ANNOTATION.test(content.trim());
 }
 
-function dbMessagesToTimedMessages(messages: any[]): { sender: string; content: string; timestamp?: string }[] {
+function dbMessagesToTimedMessages(messages: any[], keepBreaks = false): { sender: string; content: string; timestamp?: string }[] {
   return messages.map((m: any) => {
     const isInternalNote =
       m.is_private === true ||
@@ -44,7 +47,7 @@ function dbMessagesToTimedMessages(messages: any[]): { sender: string; content: 
             : m.sender_type === 'bot'      ? 'bot'
             : m.sender_type === 'activity' ? 'activity'
             : (m.sender_name || 'Agent'),
-      content: normalizeContent(m.content || m.text || ''),
+      content: normalizeContent(m.content || m.text || '', keepBreaks),
       senderName: m.sender_name || m.sender || '',
       timestamp: m.timestamp,
     };
@@ -326,7 +329,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ok: true, found: false });
     }
 
-    const timedMessages = dbMessagesToTimedMessages(messages);
+    const timedMessages = dbMessagesToTimedMessages(messages, true);
     log.info(ROUTE, 'hit', { chatId, source: 'db', messageCount: timedMessages.length, callCount: callRecordings.length, durationMs: Date.now() - t0 });
     return NextResponse.json({ ok: true, found: true, timedMessages, callRecordings });
   } catch (err: any) {
