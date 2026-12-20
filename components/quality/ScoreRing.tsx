@@ -18,10 +18,10 @@ export default function ScoreRing({ score, size = 64, color = 'var(--qa-gray-700
           cx={32} cy={32} r={r}
           stroke={color} strokeWidth={5} fill="none" strokeLinecap="round"
           strokeDasharray={circ} strokeDashoffset={circ - (Math.max(0, Math.min(100, val)) / 100) * circ}
-          transform="rotate(-90 32 32)" style={{ transition: 'stroke-dashoffset 0.3s' }}
+          transform="rotate(-90 32 32)" className="motion-ring" style={{ transition: 'stroke-dashoffset 0.3s', '--ring-from': circ } as React.CSSProperties}
         />
       )}
-      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={suffix ? 16 : 18} fontWeight={700} fill="var(--qa-text)">
+      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={suffix ? 16 : 18} fontWeight={500} fill="var(--card-ink)" style={{ fontFamily: 'var(--font-newsreader), Georgia, serif' }}>
         {has ? `${val}${suffix}` : '—'}
       </text>
     </svg>

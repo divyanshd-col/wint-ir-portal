@@ -118,7 +118,7 @@ function AgentDrawer({ agent, onClose }: { agent: AgentData | null; onClose: () 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
       <div className="fixed inset-0 bg-black/45" onClick={onClose} />
-      <div className="relative bg-white w-full max-w-sm h-full flex flex-col shadow-2xl" style={{ zIndex: 51 }}>
+      <div className="animate-in slide-in-from-right relative bg-white w-full max-w-sm h-full flex flex-col shadow-2xl" style={{ zIndex: 51 }}>
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-gray-900">{agent.name}</h3>
@@ -193,7 +193,7 @@ function CsatStrip({ good, cbb, bad, total }: { good: number; cbb: number; bad: 
   const badPct  = Math.round((bad  / total) * 100);
   return (
     <div>
-      <div className="flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
+      <div className="motion-bar flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
         <div className="bg-emerald-400 transition-all" style={{ width: `${goodPct}%` }} />
         <div className="bg-orange-300 transition-all"  style={{ width: `${cbbPct}%`  }} />
         <div className="bg-gray-200 transition-all"   style={{ width: `${badPct}%`  }} />
@@ -229,7 +229,7 @@ function IqsHealth({ excellent, warn, risk }: { excellent: number; warn: number;
   const riskPct = Math.round((risk      / total) * 100);
   return (
     <div>
-      <div className="flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
+      <div className="motion-bar flex rounded-full overflow-hidden h-2.5 gap-px mb-3">
         <div className="bg-emerald-400 transition-all" style={{ width: `${excPct}%` }} />
         <div className="bg-orange-300 transition-all"  style={{ width: `${warnPct}%` }} />
         <div className="bg-gray-200 transition-all"   style={{ width: `${riskPct}%` }} />
@@ -505,7 +505,7 @@ export default function AdminDashboard() {
       {mainTab === 'teams' && (
         <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100">
-            <h2 className="text-gray-900 font-medium">Team Structure</h2>
+            <h2 className="card-title">Team Structure</h2>
             <p className="text-gray-400 text-xs mt-0.5">Teams, TLs, assigned agents and QA reviewers</p>
           </div>
           <TeamsView />

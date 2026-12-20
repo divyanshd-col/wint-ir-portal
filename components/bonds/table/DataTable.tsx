@@ -86,7 +86,7 @@ export function DataTable<T, Child = unknown, Grand = unknown>({ columns, rows, 
             <Fragment key={rowKey(r)}>
               <tr onClick={() => (expandable ? expandable.toggle(r) : onRowClick?.(r))}
                 className={`border-t border-[var(--color-border-tertiary)] first:border-t-0 align-top transition-colors hover:bg-[var(--color-background-secondary)] ${expandable || onRowClick ? 'cursor-pointer' : ''}`}>
-                {expandable && <td className={`py-2.5 pl-3 text-[10px] ${C.muted}`}>{open ? '▼' : '▶'}</td>}
+                {expandable && <td className={`py-2.5 pl-3 text-[11px] ${C.muted}`}>{open ? '▼' : '▶'}</td>}
                 {columns.map((c) => <td key={c.id} className={`py-2.5 px-3 ${cellAlign(c)}`}>{c.render(r)}</td>)}
               </tr>
               {open && expandable!.children(r).map((ch) => {
@@ -99,7 +99,7 @@ export function DataTable<T, Child = unknown, Grand = unknown>({ columns, rows, 
                       {columns.map((c, i) => (
                         <td key={c.id} className={`py-2 px-3 ${cellAlign(c)}`}>
                           {i === 0 && grand
-                            ? <div className="flex gap-1.5"><span className={`pt-px text-[9px] ${C.muted}`}>{chOpen ? '▼' : '▶'}</span><div>{c.renderChild ? c.renderChild(ch, r) : null}</div></div>
+                            ? <div className="flex gap-1.5"><span className={`text-[11px] ${C.muted}`}>{chOpen ? '▼' : '▶'}</span><div>{c.renderChild ? c.renderChild(ch, r) : null}</div></div>
                             : c.renderChild ? c.renderChild(ch, r) : null}
                         </td>
                       ))}

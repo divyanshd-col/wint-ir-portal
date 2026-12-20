@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import CallEvalTable from './CallEvalTable';
 import ReviewedCallsTable from './ReviewedCallsTable';
 import DisputesTable from './DisputesTable';
+import Skeleton from '@/components/shell/Skeleton';
 
 type Tab = 'pending' | 'disputes' | 'reviewed';
 
@@ -130,7 +131,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
 
 export default function CallEvaluationPage({ hideDisputes = false }: Props = {}) {
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-slate-500">Loading call evaluation…</div>}>
+    <Suspense fallback={<div className="p-6 text-sm text-slate-500"><Skeleton label="Loading call evaluation" /></div>}>
       <CallEvaluationContent hideDisputes={hideDisputes} />
     </Suspense>
   );

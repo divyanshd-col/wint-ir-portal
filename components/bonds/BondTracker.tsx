@@ -16,6 +16,7 @@ import { GapSummary } from './WintVsMarket';
 import { bondColumns, commonColumns, gapColumns, missingColumns, sameIsinColumns, type SameIsinRow } from './columns';
 import { C, Muted, Popover, fmtIst, months, pct } from './ui';
 import { soldText } from '@/lib/bonds/format';
+import Skeleton from '@/components/shell/Skeleton';
 
 const TABS = [
   ['common', 'Shared issuers', 'Issuers Wint sells that others also sell'],
@@ -62,7 +63,7 @@ function SourceLine({ data, bonds }: { data: TrackerData; bonds: BondView[] }) {
   );
 }
 
-function Skeleton() {
+function TableSkeleton() {
   return (
     <div className={`${C.card} p-4 space-y-3`} aria-busy="true" aria-label="Loading">
       {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-4 rounded bg-[var(--color-background-tertiary)] animate-pulse" style={{ width: `${92 - (i % 3) * 14}%` }} />)}
@@ -95,7 +96,7 @@ function Panel({ bond, all, onClose }: { bond: BondView; all: BondView[]; onClos
         <TenureOptions bond={bond} all={all} />
         <h3 className={`mt-8 text-xs font-medium ${C.sub}`}>History</h3>
         {err && <p className={`mt-2 text-xs ${C.sub}`}>Couldn&apos;t load history: {err}</p>}
-        {!points && !err && <p className={`mt-2 text-xs ${C.muted}`}>Loading…</p>}
+        {!points && !err && <p className={`mt-2 text-xs ${C.muted}`}><Skeleton label="Loading history" /></p>}
         {points && (
           <table className="mt-2 w-full text-xs">
             <thead className={C.muted}><tr className="text-left text-[11px] [&>th]:py-1.5 [&>th]:font-medium [&>th]:px-1.5"><th>Run</th><th>Platform</th><th className="text-right">YTM</th><th className="text-right">Sold</th><th className="text-right">Tenure</th></tr></thead>
@@ -263,7 +264,7 @@ export default function BondTracker({ canRun }: { canRun: boolean }) {
 
         {notice && <p className={`text-xs ${C.sub}`}>{notice}</p>}
         {error && <p className={`text-xs ${C.sub}`}>⚠ {error}</p>}
-        {!data && loading && <Skeleton />}
+        {!data && loading && <TableSkeleton />}
         {data && !bonds.length && !loading && <p className={`py-10 text-center text-xs ${C.sub}`}>No data yet{canRun ? '. Press Run now.' : '.'}</p>}
 
         {data && !!bonds.length && (

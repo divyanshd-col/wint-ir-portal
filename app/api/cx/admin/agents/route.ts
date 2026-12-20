@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { query } from '@/lib/cx/db';
-import { getCxBenchmark } from '@/lib/cx/benchmark';
+import { getCxBenchmarks, getAgentWeeks } from '@/lib/cx/benchmark';
 import { getCompositeRankings } from '@/lib/cx/composite';
 import { prevWeek } from '@/lib/cx/week';
 
@@ -40,35 +40,19 @@ export async function GET(req: NextRequest) {
   const agents = await query<{ agent_id: string; name: string; team_name: string; tl_name: string; qa_name: string }>(agentQuery, params);
   if (!agents.length) return NextResponse.json([]);
 
-  const agentIds = agents.map(a => a.agent_id);
   const prevW = prevWeek(weekStart);
-  const [cx, allComposites] = await Promise.all([
-    getCxBenchmark(weekStart),
+  const [benchmarks, allComposites, stats] = await Promise.all([
+    getCxBenchmarks([weekStart]),
     getCompositeRankings(weekStart),
-    getCxBenchmark(prevW), // pre-warm
+    getAgentWeeks(agents.map(a => a.agent_id), [weekStart, prevW]),
   ]);
+  const cx = benchmarks[weekStart];
   const compositeMap = Object.fromEntries(allComposites.map(r => [r.agentId, r]));
 
-  const rows = await Promise.all(agents.map(async agent => {
+  const rows = agents.map(agent => {
     const aid = agent.agent_id;
-
-    const getQa = async (w: string) => {
-      const r = await query<{ score: string }>(`SELECT score FROM (SELECT DISTINCT ON (agent_id, week_start) score FROM cx_qa_audits WHERE agent_id = $1 AND week_start = $2 ORDER BY agent_id, week_start, audited_at DESC) s`, [aid, w]);
-      return r[0]?.score != null ? parseFloat(r[0].score) : null;
-    };
-    const getCsat = async (w: string) => {
-      const r = await query<{ v: string }>(`SELECT AVG(rating) AS v FROM cx_csat_responses WHERE agent_id = $1 AND week_start = $2`, [aid, w]);
-      return r[0]?.v != null ? parseFloat(r[0].v) : null;
-    };
-    const getVol = async (w: string) => {
-      const r = await query<{ v: string }>(`SELECT COUNT(ticket_id)::text AS v FROM cx_tickets WHERE agent_id = $1 AND week_start = $2`, [aid, w]);
-      return r[0]?.v ? parseInt(r[0].v) : 0;
-    };
-
-    const [qa, csat, vol, qaP, csatP, volP] = await Promise.all([
-      getQa(weekStart), getCsat(weekStart), getVol(weekStart),
-      getQa(prevW),     getCsat(prevW),     getVol(prevW),
-    ]);
+    const { qa, csat, volume: vol } = stats(aid, weekStart);
+    const { qa: qaP, csat: csatP, volume: volP } = stats(aid, prevW);
 
     const comp = compositeMap[aid];
     return {
@@ -93,10 +77,7 @@ export async function GET(req: NextRequest) {
         volume: vol  != null && cx.volume != null ? parseFloat((vol  - cx.volume).toFixed(2)) : null,
       },
     };
-  }));
-
-  // suppress unused variable warning
-  void agentIds;
+  });
 
   return NextResponse.json(rows);
 }

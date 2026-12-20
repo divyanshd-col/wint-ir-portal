@@ -125,7 +125,7 @@ export default function QADashboard() {
       {/* IQS Parameter Failures — full width with progress bars */}
       <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-stone-100">
-          <h2 className="text-sm font-semibold text-stone-700">IQS Parameter Failure Rates</h2>
+          <h2 className="card-title">IQS Parameter Failure Rates</h2>
           <p className="text-xs text-stone-400 mt-0.5">Sorted by highest failure rate. Identify coaching priorities</p>
         </div>
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
@@ -149,7 +149,7 @@ export default function QADashboard() {
                 </div>
                 <div className="h-2 bg-stone-100 rounded-full overflow-hidden">
                   <div
-                    className={`h-full rounded-full transition-all ${(p.fail_rate ?? 0) >= 30 ? 'bg-red-400' : (p.fail_rate ?? 0) >= 15 ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                    className={`motion-bar h-full rounded-full transition-all ${(p.fail_rate ?? 0) >= 30 ? 'bg-red-400' : (p.fail_rate ?? 0) >= 15 ? 'bg-amber-400' : 'bg-emerald-400'}`}
                     style={{ width: `${Math.min(p.fail_rate ?? 0, 100)}%` }}
                   />
                 </div>
@@ -162,7 +162,7 @@ export default function QADashboard() {
       {/* Agent IQS breakdown */}
       <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-stone-100">
-          <h2 className="text-sm font-semibold text-stone-700">Agent IQS Breakdown</h2>
+          <h2 className="card-title">Agent IQS Breakdown</h2>
           <p className="text-xs text-stone-400 mt-0.5">Sorted by lowest average IQS score first</p>
         </div>
         <div className="overflow-x-auto">
@@ -211,7 +211,7 @@ export default function QADashboard() {
       {(data?.attention.length ?? 0) > 0 && (
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">Conversations Needing Attention</h2>
+            <h2 className="card-title">Conversations Needing Attention</h2>
             <p className="text-xs text-stone-400 mt-0.5">Low IQS (&lt;60) or bad CSAT. Up to 20 most recent</p>
           </div>
           <div className="overflow-x-auto">

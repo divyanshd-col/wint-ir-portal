@@ -23,6 +23,7 @@ import {
   Legend,
   CartesianGrid,
 } from 'recharts';
+import Skeleton from '@/components/shell/Skeleton';
 
 const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--chart-${i})`); // tokens in globals.css / dark-theme.css
 
@@ -184,7 +185,7 @@ export default function TokenUsageClient() {
           {needsDates ? (
             <p className="text-sm text-gray-500">Pick a start date and an end date to see usage.</p>
           ) : !data && loading ? (
-            <p className="text-sm text-gray-500">Loading token usage…</p>
+            <p className="text-sm text-gray-500"><Skeleton label="Loading token usage" /></p>
           ) : null}
 
           {data && (<>
@@ -279,7 +280,7 @@ export default function TokenUsageClient() {
             <div className="stat-card flex flex-col justify-between">
               <div>
                 <span className="stat-label">Primary Workload</span>
-                <p className="stat-value !text-xl mt-1 truncate" title={data?.summary.topFeature}>
+                <p className="stat-value stat-value-sm mt-1 truncate" title={data?.summary.topFeature}>
                   {data?.summary.topFeature || '—'}
                 </p>
               </div>
@@ -293,7 +294,7 @@ export default function TokenUsageClient() {
           <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-gray-900">Model Consumption &amp; Cost Breakdown</h2>
+                <h2 className="card-title">Model Consumption &amp; Cost Breakdown</h2>
                 <p className="text-xs text-gray-500">
                   Detailed comparison across input tokens, output tokens, total tokens, and computed cost
                 </p>
@@ -321,7 +322,7 @@ export default function TokenUsageClient() {
                   {(!data?.byModel || data.byModel.length === 0) ? (
                     <tr>
                       <td colSpan={8} className="px-6 py-8 text-center text-gray-400 text-xs">
-                        {loading ? 'Loading model metrics…' : 'No token usage recorded for this timeframe.'}
+                        {loading ? <Skeleton label="Loading model metrics" /> : 'No token usage recorded for this timeframe.'}
                       </td>
                     </tr>
                   ) : (
@@ -362,7 +363,7 @@ export default function TokenUsageClient() {
                           <div className="flex items-center gap-2">
                             <div className="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
                               <div
-                                className="bg-accent h-full rounded-full transition-all"
+                                className="motion-bar bg-accent h-full rounded-full transition-all"
                                 style={{ width: `${Math.min(100, m.sharePercent)}%` }}
                               />
                             </div>
@@ -394,7 +395,7 @@ export default function TokenUsageClient() {
             {/* Chart 1: Token Share by Model */}
             <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Token Consumption Share</h3>
+                <h3 className="card-title">Token Consumption Share</h3>
                 <p className="text-xs text-gray-500 mt-0.5">Proportional volume of tokens consumed by each model</p>
               </div>
 
@@ -407,6 +408,8 @@ export default function TokenUsageClient() {
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
+                        animationBegin={0}
+                        animationDuration={400}
                         data={pieData}
                         cx="50%"
                         cy="50%"
@@ -439,7 +442,7 @@ export default function TokenUsageClient() {
             {/* Chart 2: Usage by Feature */}
             <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Consumption by Feature</h3>
+                <h3 className="card-title">Consumption by Feature</h3>
                 <p className="text-xs text-gray-500 mt-0.5">Tokens utilized by Quality Scoring, Chat, Call Analysis, etc.</p>
               </div>
 
@@ -458,7 +461,7 @@ export default function TokenUsageClient() {
                         formatter={(val: any) => [formatTokenCount(Number(val)) + ' tokens', 'Total Tokens']}
                         labelStyle={{ color: 'var(--qa-text)', fontWeight: 600 }}
                       />
-                      <Bar dataKey="tokens" fill="var(--accent)" radius={[4, 4, 0, 0]} />
+                      <Bar animationDuration={400} dataKey="tokens" fill="var(--accent)" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 )}
@@ -470,7 +473,7 @@ export default function TokenUsageClient() {
           <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Token Consumption Trend</h3>
+                <h3 className="card-title">Token Consumption Trend</h3>
                 <p className="text-xs text-gray-500 mt-0.5">Total volume of tokens consumed over time</p>
               </div>
               <div className="text-xs text-gray-500 font-medium">
@@ -503,6 +506,7 @@ export default function TokenUsageClient() {
                       labelStyle={{ color: 'var(--qa-text)', fontWeight: 600 }}
                     />
                     <Area
+                      animationDuration={400}
                       type="monotone"
                       dataKey="totalTokens"
                       stroke="var(--accent)"
@@ -520,7 +524,7 @@ export default function TokenUsageClient() {
           <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Recent LLM Request Activity</h3>
+                <h3 className="card-title">Recent LLM Request Activity</h3>
                 <p className="text-xs text-gray-500">The 50 most recent model calls</p>
               </div>
             </div>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import PageNav from '@/components/PageNav';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface ConnectionRow {
   userId: number;
@@ -237,7 +238,7 @@ function ConnectionsManager() {
 
       <div className="mt-4">
         {loading ? (
-          <p className="text-sm text-gray-500">Loading…</p>
+          <p className="text-sm text-gray-500"><Skeleton /></p>
         ) : connections.length === 0 ? (
           <p className="text-sm text-gray-500">No connections yet.</p>
         ) : (
@@ -441,7 +442,7 @@ function TokenManager({ mcpUrl }: { mcpUrl: string }) {
 
       <div className="mt-6">
         {loading ? (
-          <p className="text-sm text-gray-500">Loading…</p>
+          <p className="text-sm text-gray-500"><Skeleton /></p>
         ) : tokens.length === 0 ? (
           <p className="text-sm text-gray-500">No tokens yet.</p>
         ) : (

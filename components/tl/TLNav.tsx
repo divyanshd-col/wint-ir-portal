@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'reac
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { hasNavSkill, tlActiveKey } from '@/lib/nav';
+import { BADGE_PATH, hasNavSkill, tlActiveKey } from '@/lib/nav';
 import TLTools from '@/components/tl/TLTools';
 import { NAV_ALL } from '@/components/quality/QualityShell';
 
@@ -13,10 +13,11 @@ const icon = (d: ReactNode) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
 );
 export const ICONS = {
-  chat: icon(<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />),
+  // speech bubble with a sparkle
+  chat: icon(<><path d="M12.5 3.5H6a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4v2.6c0 .8.9 1.2 1.5.7l3.6-3.3H16a4 4 0 0 0 4-4V12" /><path fill="currentColor" strokeWidth="1" d="M18.2 1.8c.6 2.6 1.4 3.4 4 4-2.6.6-3.4 1.4-4 4-.6-2.6-1.4-3.4-4-4 2.6-.6 3.4-1.4 4-4z" /></>),
   performance: icon(<path d="M18 20V10M12 20V4M6 20v-6" />),
-  quality: icon(<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.3L5.8 21 7 14.1l-5-4.9 6.9-1z" />),
-  disputes: icon(<><circle cx="12" cy="12" r="10" /><path d="M12 8v4M12 16h.01" /></>),
+  quality: icon(<><path d={BADGE_PATH} /><path d="m9 12 2 2 4-4" /></>),
+  disputes: icon(<><path d={BADGE_PATH} /><path d="M12 8v4M12 16h.01" /></>),
   'ai-accuracy': icon(<><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></>),
   notes: icon(<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8" />),
   calendar: icon(<path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 2v4M8 2v4M3 10h18" />),

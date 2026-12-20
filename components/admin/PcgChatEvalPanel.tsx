@@ -7,6 +7,7 @@ import { normalizeScore } from '@/lib/quality';
 import { PcgProductCategory, detectPcgChatCategories } from '@/lib/pcg/chat-category';
 import { isPcgAm, isPcgTl, isSamePcgAgent } from '@/lib/pcg/canonical-names';
 import { resolveParameterAttribution } from '@/lib/pcg/attribution';
+import { holdPage } from '@/components/quality/holdPage';
 
 export interface PcgChatEvaluation {
   id: string;
@@ -745,7 +746,7 @@ export default function PcgChatEvalPanel({
                 </span>
               </div>
               {isLoadingSession && (
-                <span style={{ fontSize: 11, color: 'var(--qa-text-3)', fontStyle: 'italic' }}>
+                <span className="animate-pulse motion-reduce:animate-none" style={{ fontSize: 11, color: 'var(--qa-text-3)', fontStyle: 'italic' }}>
                   Loading session…
                 </span>
               )}
@@ -2500,7 +2501,7 @@ export default function PcgChatEvalPanel({
   }
 
   return (
-    <tr className="eval-panel-row">
+    <tr className="eval-panel-row" ref={holdPage}>
       <td
         colSpan={colSpan}
         className="eval-panel-cell"

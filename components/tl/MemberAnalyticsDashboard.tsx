@@ -93,12 +93,12 @@ function agentInitials(name: string) {
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 function Skeleton({ w = 80, h = 16 }: { w?: number; h?: number }) {
-  return <div style={{ width: w, height: h, background: 'var(--qa-fill-med)', borderRadius: 4, display: 'inline-block' }} />;
+  return <div className="animate-pulse motion-reduce:animate-none" style={{ width: w, height: h, background: 'var(--qa-fill-med)', borderRadius: 4, display: 'inline-block' }} />;
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>{children}</h2>
+    <h2 className="card-title" style={{ margin: 0 }}>{children}</h2>
   );
 }
 
@@ -349,14 +349,14 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
       </div>
 
       {/* ── Section 1: Stat cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 32 }}>
         {([
           { label: 'Chats', data: chats },
           { label: 'Calls', data: calls },
           { label: 'Emails', data: data?.channels?.emails },
         ] as { label: string; data: ChannelData | null | undefined }[]).map(({ label, data: cd }) => (
           <div key={label} className="stat-card">
-            <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 14 }}>{label}</div>
+            <div className="stat-label" style={{ marginBottom: 14 }}>{label}</div>
             {loading ? (
               <div style={{ display: 'flex', gap: 16 }}>
                 <Skeleton w={60} h={32} /><Skeleton w={60} h={32} /><Skeleton w={60} h={32} />
@@ -371,12 +371,8 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
                   <div key={item.cap} style={{ display: 'flex', alignItems: 'flex-start', gap: 0 }}>
                     {i > 0 && <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--qa-border)', marginTop: 4, marginBottom: 4, marginLeft: 0 }} />}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: i > 0 ? '0 16px' : '0 16px 0 0', lineHeight: 1.1 }}>
-                      <span style={{
-                        fontSize: 28, fontWeight: 600, lineHeight: 1,
-                        color: item.empty ? 'var(--qa-text-4)' : 'var(--qa-text)',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}>{item.val}</span>
-                      <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)', marginTop: 6 }}>{item.cap}</span>
+                      <span className="stat-value stat-value-md" style={{ color: item.empty ? 'var(--qa-text-4)' : 'var(--qa-text)' }}>{item.val}</span>
+                      <span className="stat-label" style={{ marginTop: 6 }}>{item.cap}</span>
                       {item.cap === 'CSAT' && label === 'Chats' && (
                         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, lineHeight: 1.3 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
@@ -555,7 +551,7 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
             </div>
             {/* Channel selector */}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>Channel</span>
+              <span className="stat-label">Channel</span>
               <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
                 {(['chats', 'calls', 'emails'] as const).map((ch, idx) => (
                   <button key={ch} onClick={() => setWowChannel(ch)} style={{

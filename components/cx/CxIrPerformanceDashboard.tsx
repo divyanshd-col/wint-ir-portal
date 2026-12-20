@@ -455,7 +455,7 @@ export default function CxIrPerformanceDashboard({
           <p style={{ margin: '6px 0 0 0', fontSize: 12, color: 'var(--color-text-tertiary)' }}>Try selecting a wider date range like Last 30 Days or All Time.</p>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
+        <div className="motion-stagger" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
           {/* =================================================================== */}
           {/* 1. TOP PERFORMERS (FILTERED BY SELECTED PERIOD)                     */}
           {/* =================================================================== */}
@@ -463,7 +463,7 @@ export default function CxIrPerformanceDashboard({
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--qa-fill-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#059669' }}></span>
-                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <h2 className="card-title" style={{ margin: 0 }}>
                   Top Performers
                 </h2>
               </div>
@@ -580,7 +580,7 @@ export default function CxIrPerformanceDashboard({
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--qa-fill-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#dc2626' }}></span>
-                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <h2 className="card-title" style={{ margin: 0 }}>
                   Bottom Performers
                 </h2>
               </div>
@@ -706,7 +706,7 @@ export default function CxIrPerformanceDashboard({
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--qa-fill-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#059669' }}></span>
-                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <h2 className="card-title" style={{ margin: 0 }}>
                   Most Improved
                 </h2>
               </div>

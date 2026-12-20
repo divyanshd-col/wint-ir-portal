@@ -23,7 +23,7 @@ export default function IQSRingCard({ data, loading }: Props) {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
     }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+        <div className="stat-label">
           CX IQS
         </div>
         <div style={{ fontSize: 13, color: 'var(--qa-text-2)', marginTop: 0 }}>
@@ -35,8 +35,8 @@ export default function IQSRingCard({ data, loading }: Props) {
         {loading ? (
           [1,2,3].map(i => (
             <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <div style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--qa-fill-light)' }} />
-              <div style={{ width: 32, height: 10, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
+              <div className="animate-pulse motion-reduce:animate-none" style={{ width: 64, height: 64, borderRadius: '50%', background: 'var(--qa-fill-light)' }} />
+              <div className="animate-pulse motion-reduce:animate-none" style={{ width: 32, height: 10, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
             </div>
           ))
         ) : (
