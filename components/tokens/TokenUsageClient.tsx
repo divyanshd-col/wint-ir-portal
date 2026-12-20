@@ -23,6 +23,7 @@ import {
   Legend,
   CartesianGrid,
 } from 'recharts';
+import Skeleton from '@/components/shell/Skeleton';
 
 const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--chart-${i})`); // tokens in globals.css / dark-theme.css
 
@@ -184,7 +185,7 @@ export default function TokenUsageClient() {
           {needsDates ? (
             <p className="text-sm text-gray-500">Pick a start date and an end date to see usage.</p>
           ) : !data && loading ? (
-            <p className="text-sm text-gray-500">Loading token usage…</p>
+            <p className="text-sm text-gray-500"><Skeleton label="Loading token usage" /></p>
           ) : null}
 
           {data && (<>
@@ -321,7 +322,7 @@ export default function TokenUsageClient() {
                   {(!data?.byModel || data.byModel.length === 0) ? (
                     <tr>
                       <td colSpan={8} className="px-6 py-8 text-center text-gray-400 text-xs">
-                        {loading ? 'Loading model metrics…' : 'No token usage recorded for this timeframe.'}
+                        {loading ? <Skeleton label="Loading model metrics" /> : 'No token usage recorded for this timeframe.'}
                       </td>
                     </tr>
                   ) : (

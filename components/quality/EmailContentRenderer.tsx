@@ -444,8 +444,6 @@ export function CustomerEmailThreadCard({
       {isExpanded ? (
         <div style={{
           padding: '12px 16px',
-          maxHeight: 280,
-          overflowY: 'auto',
           fontSize: 13,
           lineHeight: 1.6,
           color: 'var(--qa-text, #111111)',

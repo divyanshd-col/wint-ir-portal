@@ -33,6 +33,7 @@ import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
 import Skeleton from '@/components/shell/Skeleton';
+import { holdPage } from '@/components/quality/holdPage';
 
 
 interface AgentBreakdown {
@@ -379,7 +380,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                   <td style={{ ...td, fontSize: 13 }}>{pending ? disputeLabel(item.dispute_status) : TL_EMAIL_OUTCOME_LABEL[getTlEmailOutcomeKey(item)]}</td>
                 </tr>
                 {isOpen && (
-                  <tr className="eval-panel-row">
+                  <tr className="eval-panel-row" ref={holdPage}>
                     <td colSpan={colCount} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
                       <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', padding: '16px 20px 0' }}>
                         <div style={{ flex: '2 1 0', minWidth: 0, display: 'grid' }}>
@@ -489,7 +490,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                                 <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
                                   Agent Outbound Response
                                 </div>
-                                <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: '12px 16px', maxHeight: 420, overflowY: 'auto' }}>
+                                <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: '12px 16px' }}>
                                   <EmailMessageView content={item.agent_reply_text} fallback="No text content." />
                                 </div>
                               </div>
@@ -781,7 +782,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                           </tr>
 
                           {isExpanded && (
-                            <tr className="eval-panel-row">
+                            <tr className="eval-panel-row" ref={holdPage}>
                               <td colSpan={6} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
                                 <EmailSplit
                                   conversation={<>
@@ -933,7 +934,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                       />
 
                                       {(() => {
-                                        const breakdown = (
+                                        const breakdown = (card?: { headerRight: React.ReactNode; editor: React.ReactNode }) => (
                                             <CxEmailParamsAccordion
                                               emailParams={emailParams}
                                               parameterScores={reply.parameter_scores}
@@ -941,6 +942,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                               onToggleParam={toggleParam}
                                               paramKeyPrefix={reply.message_id}
                                               challengedParams={reply.challenged_params}
+                                              {...card}
                                             />
                                         );
                                         const mayOverride = (session?.user as any)?.role === 'tl' && !['Raised', 'Under_Review'].includes(reply.dispute_status ?? '');
@@ -948,7 +950,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                           <EmailScoreOverride key={reply.message_id} messageId={reply.message_id} parameterScores={reply.parameter_scores} emailParams={emailParams} onSaved={fetchData}>
                                             {breakdown}
                                           </EmailScoreOverride>
-                                        ) : breakdown;
+                                        ) : breakdown();
                                       })()}
                                     </div>
 

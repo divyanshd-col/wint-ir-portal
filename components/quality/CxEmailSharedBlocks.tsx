@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import EmailMessageView, {
   CustomerCoreQueryCard,
   EmailHistoryPanel,
@@ -447,12 +447,10 @@ export function CxEmailOutboundCard({
         )}
       </div>
 
-      <div style={{ maxHeight: 420, overflowY: 'auto' }}>
-        <EmailMessageView
-          content={content}
-          fallback="No text reply content recorded."
-        />
-      </div>
+      <EmailMessageView
+        content={content}
+        fallback="No text reply content recorded."
+      />
 
       {attachments && attachments.length > 0 && (
         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -661,6 +659,8 @@ export function CxEmailParamsAccordion({
   isSelectingDispute = false,
   selectedDisputeParams,
   onToggleDisputeParam,
+  headerRight,
+  editor,
 }: {
   emailParams: EvaluationParameterConfig[];
   parameterScores?: Record<string, any> | null;
@@ -671,17 +671,24 @@ export function CxEmailParamsAccordion({
   isSelectingDispute?: boolean;
   selectedDisputeParams?: Set<string>;
   onToggleDisputeParam?: (paramKey: string) => void;
+  headerRight?: React.ReactNode;
+  /** Shown in place of the read-only rows (the TL's override). */
+  editor?: React.ReactNode;
 }) {
   const [sectionOpen, setSectionOpen] = useState(false);
+  const editing = !!editor;
+  useEffect(() => { if (editing) setSectionOpen(true); }, [editing]);
   const isSectionOpen = sectionOpen || isSelectingDispute;
 
   return (
     <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: isSectionOpen ? '14px 16px' : '11px 16px', display: 'flex', flexDirection: 'column', gap: isSectionOpen ? 10 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <button
         type="button"
         onClick={() => setSectionOpen(v => !v)}
         style={{
-          width: '100%',
+          flex: 1,
+          minWidth: 0,
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -701,8 +708,10 @@ export function CxEmailParamsAccordion({
         </div>
         <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>100% Total Weight</span>
       </button>
+      {headerRight}
+      </div>
 
-      {isSectionOpen && (
+      {isSectionOpen && (editor || (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {emailParams.map((def) => {
           const val = [def.key, ...(def.aliases ?? [])].map(k => parameterScores?.[k]).find(v => v !== undefined);
@@ -787,7 +796,7 @@ export function CxEmailParamsAccordion({
           );
         })}
       </div>
-      )}
+      ))}
     </div>
   );
 }

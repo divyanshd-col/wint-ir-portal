@@ -1,52 +1,12 @@
 'use client';
 
 import React from 'react';
-import { isActivityEvent } from './transcript-events';
-
-const BOT_NAMES = new Set(['myra', 'bot', 'wint bot', 'wintbot', 'robylon ai', 'robylon']);
-const CUSTOMER_LABELS = new Set(['user', 'customer', 'visitor']);
-
-export function renderContentWithLinks(text: string, isOutgoing?: boolean) {
-  if (!text) return '';
-  return renderWithAttachments(text, part => linkifyText(part, isOutgoing));
-}
-
-function linkifyText(text: string, isOutgoing?: boolean) {
-  if (!text) return '';
-  const urlRegex = /(https?:\/\/[^\s\]\)\>]+)/gi;
-  const parts = text.split(urlRegex);
-  if (parts.length === 1) return text;
-
-  const linkClass = isOutgoing
-    ? "underline text-white font-medium hover:opacity-90 break-all"
-    : "underline text-blue-600 font-medium hover:text-blue-800 break-all";
-
-  return parts.map((part, index) => {
-    if (urlRegex.test(part)) {
-      return (
-        <a
-          key={index}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={linkClass}
-        >
-          Link
-        </a>
-      );
-    }
-    return part;
-  });
-}
-
 import { CallTranscriptCard } from '@/components/CallTranscriptCard';
 import { renderWithAttachments } from './attachments';
+import { maskText, renderMasked } from './mask';
+import { buildStream, hasSystemNotes, type TxMessage } from './transcript-events';
 
-interface TranscriptMsg {
-  sender: string;
-  content: string;
-  timestamp?: string;
-}
+/** The chat transcript of an evaluation, for reviewers and IR agents alike. Styles: `.tx-*` in app/globals.css. */
 
 interface CallRec {
   id: string;
@@ -60,130 +20,74 @@ interface CallRec {
   endReason?: string | null;
 }
 
-export function formatTranscriptDate(ts?: string | number | null): string {
-  if (!ts) return '';
-  const d = new Date(ts);
-  if (isNaN(d.getTime())) return String(ts);
-  return d.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+// split() with a capture group puts the URLs at the odd positions.
+const linkify = (text: string) => text.split(/(https?:\/\/[^\s\]\)\>]+)/gi).map((part, i) =>
+  i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer">Link</a> : part);
+
+const Lookup = ({ data }: { data: string[] }) => (
+  <details className="tx-data">
+    <summary>Looked up data{data.length > 1 && ` (${data.length})`} · view</summary>
+    <pre>{renderMasked(data.join('\n\n'))}</pre>
+  </details>
+);
+
+export function SystemNotesToggle({ messages, on, onToggle }: { messages: TxMessage[]; on: boolean; onToggle: () => void }) {
+  if (!hasSystemNotes(messages)) return null;
+  return (
+    <button type="button" className="ui-btn ui-btn-sm" aria-pressed={on} onClick={onToggle} title="Show every bot note, including tags, dates and tokens"
+      style={on ? { background: 'var(--ink)', color: 'var(--ink-fg)' } : undefined}>
+      System notes
+    </button>
+  );
 }
 
-export default function TranscriptBubbles({
-  messages,
-  callRecordings = [],
-}: {
-  messages: TranscriptMsg[];
-  callRecordings?: CallRec[];
-}) {
-  // Merge messages and calls chronologically
-  const items = [
-    ...messages.map(m => ({
-      type: 'message' as const,
-      timestamp: m.timestamp,
-      time: m.timestamp ? new Date(m.timestamp).getTime() : 0,
-      data: m,
-    })),
-    ...callRecordings.map(c => ({
-      type: 'call' as const,
-      timestamp: c.calledAt,
-      time: c.calledAt ? new Date(c.calledAt).getTime() : 0,
-      data: c,
-    })),
-  ];
-
-  // Sort by time ascending
-  items.sort((a, b) => a.time - b.time);
-
+export default function TranscriptStream({ messages, calls = [], showSystem = false }: { messages: TxMessage[]; calls?: CallRec[]; showSystem?: boolean }) {
   return (
-    <div className="space-y-4 py-1">
-      {items.map((item, idx) => {
-        if (item.type === 'call') {
-          const rec = item.data;
-          return (
-            <div key={`call-${rec.id}`} className="my-4">
-              <CallTranscriptCard
-                rec={{
-                  id: rec.id,
-                  label: `Call #${rec.id} (${rec.language || 'English'})`,
-                  calledAt: rec.calledAt,
-                  durationSeconds: rec.durationSeconds,
-                  recordingUrl: rec.recordingUrl,
-                  segments: rec.segments || [],
-                  interruptionCount: rec.interruptionCount || 0,
-                  deadAirCount: rec.deadAirCount || 0,
-                  endReason: rec.endReason,
-                }}
-                index={idx}
-              />
-            </div>
-          );
-        }
-
-        const m = item.data;
-        const senderLc = (m.sender || '').toLowerCase().trim();
-        const isCustomer = CUSTOMER_LABELS.has(senderLc);
-        const isBot = BOT_NAMES.has(senderLc);
-        const isActivity = isActivityEvent(senderLc, m.content);
-        const timeStr = m.timestamp ? formatTranscriptDate(m.timestamp) : '';
-
-        if (isActivity) {
-          return (
-            <div key={idx} className="flex justify-center my-2">
-              <span className="text-[11px] text-gray-400 bg-gray-100 rounded-full px-3 py-1 font-sans italic border border-gray-200">
-                {m.content}{timeStr && `  •  ${timeStr}`}
-              </span>
-            </div>
-          );
-        }
-
-        // Customer messages → LEFT (incoming)
-        if (isCustomer) {
-          return (
-            <div key={idx} className="flex gap-2">
-              <div className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center shrink-0 mt-1">
-                <span className="text-[11px] font-bold text-gray-500">U</span>
+    <div className="tx-stream">
+      {buildStream(messages, calls, showSystem).map((row, i) => {
+        switch (row.type) {
+          case 'day':
+            return <div key={i} className="tx-day">{row.label}</div>;
+          case 'event':
+            return <div key={i} className="tx-event">{maskText(row.text)}{row.time && ` · ${row.time}`}</div>;
+          case 'note':
+            return (
+              <details key={i} className="eval-note">
+                <summary>
+                  <span style={{ flexShrink: 0 }}>Robylon AI note{row.time && ` · ${row.time}`}</span>
+                  <span className="preview">{maskText(row.text)}</span>
+                </summary>
+                <pre>{renderMasked(row.text)}</pre>
+              </details>
+            );
+          case 'data':
+            return <div key={i} className="tx-msg tx-first tx-bot"><Lookup data={row.data} /></div>;
+          case 'call': {
+            const rec = row.call;
+            return (
+              <div key={`call-${rec.id}`} className="my-4 text-left">
+                <CallTranscriptCard
+                  rec={{
+                    ...rec,
+                    label: `Call #${rec.id} (${rec.language || 'English'})`,
+                    segments: rec.segments || [],
+                    interruptionCount: rec.interruptionCount || 0,
+                    deadAirCount: rec.deadAirCount || 0,
+                  }}
+                  index={i}
+                />
               </div>
-              <div className="max-w-[78%]">
-                <p className="text-[11px] font-semibold text-gray-400 mb-0.5">{m.sender}{timeStr && ` · ${timeStr}`}</p>
-                <div className="bg-gray-100 text-gray-800 px-3.5 py-2 rounded-2xl rounded-tl-sm text-[12.5px] leading-relaxed font-sans">
-                  {renderContentWithLinks(m.content, false)}
-                </div>
+            );
+          }
+          default:
+            return (
+              <div key={i} className={`tx-msg tx-${row.speaker}${row.first ? ' tx-first' : ''}`}>
+                {row.first && <span className="tx-who">{row.name}{row.time && ` · ${row.time}`}</span>}
+                {row.data.length > 0 && <Lookup data={row.data} />}
+                <div className="tx-text" title={row.time}>{renderWithAttachments(maskText(row.text), linkify)}</div>
               </div>
-            </div>
-          );
+            );
         }
-
-        // Bot → RIGHT (outgoing)
-        if (isBot) {
-          return (
-            <div key={idx} className="flex justify-end gap-2">
-              <div className="max-w-[78%]">
-                <p className="text-[11px] font-semibold text-teal-400 text-right mb-0.5 pr-1">{m.sender}{timeStr && ` · ${timeStr}`}</p>
-                <div className="bg-teal-600 text-white px-3.5 py-2 rounded-2xl rounded-tr-sm text-[12.5px] leading-relaxed font-sans">
-                  {renderContentWithLinks(m.content, true)}
-                </div>
-              </div>
-            </div>
-          );
-        }
-
-        // Human agent → RIGHT (outgoing)
-        return (
-          <div key={idx} className="flex justify-end gap-2">
-            <div className="max-w-[78%]">
-              <p className="text-[11px] font-semibold text-emerald-600 text-right mb-0.5 pr-1">{m.sender}{timeStr && ` · ${timeStr}`}</p>
-              <div className="bg-emerald-500 text-white px-3.5 py-2 rounded-2xl rounded-tr-sm text-[12.5px] leading-relaxed font-sans">
-                {renderContentWithLinks(m.content, true)}
-              </div>
-            </div>
-          </div>
-        );
       })}
     </div>
   );

@@ -2,7 +2,7 @@
 import { useEffect } from 'react';
 
 /** Expand/collapse button for a transcript + score panel. While expanded, Esc collapses it. */
-export function ExpandToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+export function ExpandToggle({ expanded, onToggle, plain = false }: { expanded: boolean; onToggle: () => void; /** No box of its own, for use as a menu item. */ plain?: boolean }) {
   useEffect(() => {
     if (!expanded) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onToggle(); };
@@ -16,7 +16,7 @@ export function ExpandToggle({ expanded, onToggle }: { expanded: boolean; onTogg
       onClick={onToggle}
       title={expanded ? 'Close expanded view (Esc)' : 'Expand to a larger view'}
       aria-label={expanded ? 'Collapse' : 'Expand'}
-      style={{
+      style={plain ? undefined : {
         height: 28, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8,
         background: expanded ? 'var(--ink)' : 'var(--qa-card)',
         color: expanded ? 'var(--ink-fg)' : 'var(--qa-text-2)',
