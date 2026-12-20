@@ -131,7 +131,7 @@ export default function TLDashboard() {
       {/* Agent performance table */}
       <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-stone-100">
-          <h2 className="text-sm font-semibold text-stone-700">Agent Performance</h2>
+          <h2 className="card-title">Agent Performance</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -184,7 +184,7 @@ export default function TLDashboard() {
         {/* IQS Parameter Failures */}
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">IQS Parameter Failures</h2>
+            <h2 className="card-title">IQS Parameter Failures</h2>
             <p className="text-xs text-stone-400 mt-0.5">% of scored conversations where param failed</p>
           </div>
           <div className="p-4 space-y-2.5">
@@ -216,7 +216,7 @@ export default function TLDashboard() {
         {/* Dispositions by Bad CSAT */}
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">Top Dispositions by Bad CSAT</h2>
+            <h2 className="card-title">Top Dispositions by Bad CSAT</h2>
             <p className="text-xs text-stone-400 mt-0.5">Sorted by highest bad CSAT rate</p>
           </div>
           <div className="overflow-x-auto">
@@ -260,7 +260,7 @@ export default function TLDashboard() {
       {(data?.sub_dispositions.length ?? 0) > 0 && (
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">Sub-Disposition Breakdown</h2>
+            <h2 className="card-title">Sub-Disposition Breakdown</h2>
             <p className="text-xs text-stone-400 mt-0.5">Top 10 sub-dispositions by bad CSAT rate</p>
           </div>
           <div className="overflow-x-auto">

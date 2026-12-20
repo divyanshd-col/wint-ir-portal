@@ -505,7 +505,7 @@ export default function AdminDashboard() {
       {mainTab === 'teams' && (
         <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100">
-            <h2 className="text-gray-900 font-medium">Team Structure</h2>
+            <h2 className="card-title">Team Structure</h2>
             <p className="text-gray-400 text-xs mt-0.5">Teams, TLs, assigned agents and QA reviewers</p>
           </div>
           <TeamsView />

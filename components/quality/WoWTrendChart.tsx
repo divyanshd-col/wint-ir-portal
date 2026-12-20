@@ -77,7 +77,7 @@ export default function WoWTrendChart({ dispositions }: Props) {
       <div style={{ padding: 24 }}>
         {/* Chart header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-          <h3 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>Week-on-Week Trends</h3>
+          <h3 className="card-title" style={{ margin: 0 }}>Week-on-Week Trends</h3>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {/* Disposition selector */}

@@ -710,7 +710,7 @@ export default function PcgScorecardView({
               {/* ── 1. THE NUMBERS SECTION (UNIFIED CALLS, CHATS & EMAILS) ─────── */}
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                  <h2 className="card-title flex items-center gap-2">
                     <span className="bg-[var(--accent-weak)] text-[var(--accent-active)] w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                       1
                     </span>
@@ -823,15 +823,15 @@ export default function PcgScorecardView({
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Chats Handled</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Chats Handled</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.chats?.handled ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
+                        <span className="stat-label block">Avg IQS</span>
                         <span
-                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.avgScore ?? 0) >= 85
+                          className={`stat-value stat-value-sm mt-0.5 block ${(numbers?.chats?.avgScore ?? 0) >= 85
                             ? 'text-green-600'
                             : (numbers?.chats?.avgScore ?? 0) >= 70
                               ? 'text-amber-600'
@@ -844,15 +844,15 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Below 85 Score</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.chats?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
+                        <span className="stat-label block">Breaches</span>
                         <span
-                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.breachesCount ?? 0) > 0
+                          className={`stat-value stat-value-sm mt-0.5 block ${(numbers?.chats?.breachesCount ?? 0) > 0
                             ? 'text-red-600'
                             : 'text-gray-900'
                             }`}
@@ -878,8 +878,8 @@ export default function PcgScorecardView({
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Calls Handled</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Calls Handled</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {(() => {
                             const rawCallsHandled = numbers?.calls?.handled ?? numbers?.callsHandled ?? 0;
                             const pickupRaw = numbers?.calls?.pickupRateText || numbers?.pickupRateText || '';
@@ -889,9 +889,9 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
+                        <span className="stat-label block">Avg IQS</span>
                         <span
-                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.calls?.avgScore ?? numbers?.averageScore ?? 0) >= 85
+                          className={`stat-value stat-value-sm mt-0.5 block ${(numbers?.calls?.avgScore ?? numbers?.averageScore ?? 0) >= 85
                             ? 'text-green-600'
                             : (numbers?.calls?.avgScore ?? numbers?.averageScore ?? 0) >= 70
                               ? 'text-amber-600'
@@ -904,15 +904,15 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Below 85 Score</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.calls?.below85Count ?? numbers?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
+                        <span className="stat-label block">Breaches</span>
                         <span
-                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.calls?.breachesCount ?? numbers?.complianceBreachesCount ?? 0) > 0
+                          className={`stat-value stat-value-sm mt-0.5 block ${(numbers?.calls?.breachesCount ?? numbers?.complianceBreachesCount ?? 0) > 0
                             ? 'text-red-600'
                             : 'text-gray-900'
                             }`}
@@ -923,7 +923,7 @@ export default function PcgScorecardView({
                     </div>
 
                     <div className="pt-2 border-t border-gray-100">
-                      <span className="text-gray-400 font-bold block uppercase text-[11px]">Client Pickup Rate</span>
+                      <span className="stat-label block">Client Pickup Rate</span>
                       {(() => {
                         const raw = numbers?.calls?.pickupRateText || numbers?.pickupRateText;
                         if (!raw) {
@@ -962,26 +962,26 @@ export default function PcgScorecardView({
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Emails Handled</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Emails Handled</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.emails?.handled ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Avg IQS</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.emails?.avgScore != null ? `${numbers.emails.avgScore}%` : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Below 85 Score</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.emails?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                        <span className="stat-label block">Breaches</span>
+                        <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                           {numbers?.emails?.breachesCount ?? 0}
                         </span>
                       </div>
@@ -1016,7 +1016,7 @@ export default function PcgScorecardView({
                       aria-expanded={highlightsOpen}
                       className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-edge shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                     >
-                      <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                      <h2 className="card-title flex items-center gap-2">
                         <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                           1
                         </span>
@@ -1078,7 +1078,7 @@ export default function PcgScorecardView({
                   aria-expanded={discussionOpen}
                   className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-edge shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                 >
-                  <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                  <h2 className="card-title flex items-center gap-2">
                     <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                       2
                     </span>
@@ -1296,7 +1296,7 @@ export default function PcgScorecardView({
                       aria-expanded={evidenceOpen}
                       className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-edge shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                     >
-                      <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                      <h2 className="card-title flex items-center gap-2">
                         <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                           3
                         </span>
@@ -1327,7 +1327,7 @@ export default function PcgScorecardView({
                     <div className="space-y-5">
                       <div className="flex items-center justify-between pb-2 border-b border-gray-200">
                         <div>
-                          <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                          <h3 className="card-title flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
                             Low-Scoring Interactions (75% and Below)
                           </h3>
@@ -1591,7 +1591,7 @@ export default function PcgScorecardView({
                     <div className="space-y-5 pt-4">
                       <div className="flex items-center justify-between pb-2 border-b border-gray-200">
                         <div>
-                          <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                          <h3 className="card-title flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-green-600 inline-block"></span>
                             What Went Well — High-Scoring Interactions (Above 75%)
                           </h3>

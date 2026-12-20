@@ -12,7 +12,7 @@ export default function PendingReviewCard({ data, loading }: Props) {
 
   return (
     <div className="stat-card" style={{ minHeight: 132 }}>
-      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 12 }}>
+      <div className="stat-label" style={{ marginBottom: 12 }}>
         Pending Review
       </div>
 
@@ -20,7 +20,7 @@ export default function PendingReviewCard({ data, loading }: Props) {
         {loading ? (
           <div style={{ width: 80, height: 40, background: 'var(--qa-fill-light)', borderRadius: 4 }} />
         ) : (
-          <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, color: 'var(--qa-text)', lineHeight: 1 }}>
+          <span className="stat-value stat-value-md">
             {total.toLocaleString()}
           </span>
         )}
@@ -34,10 +34,10 @@ export default function PendingReviewCard({ data, loading }: Props) {
             <React.Fragment key={ch.label}>
               {i > 0 && <span style={{ width: 1, alignSelf: 'stretch', background: 'var(--qa-border)', margin: '2px 0' }} />}
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', lineHeight: 1.1 }}>
-                <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--qa-text)', fontFamily: 'ui-monospace, monospace' }}>
+                <span className="stat-value stat-value-sm">
                   {loading ? '—' : ch.value.toLocaleString()}
                 </span>
-                <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)', marginTop: 2 }}>
+                <span className="stat-label" style={{ marginTop: 2 }}>
                   {ch.label}
                 </span>
               </div>

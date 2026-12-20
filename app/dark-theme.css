@@ -42,6 +42,7 @@
   --qa-bg: #121512; --qa-card: #1a1e1a; --qa-border: #2b312b; --qa-border-sub: #232823;
   --qa-fill-light: #222722; --qa-fill-med: #2b312b;
   --qa-text: #e7ebe6; --qa-text-2: #a3ada2; --qa-text-3: #818b80; --qa-text-4: #5a645a;
+  --card-ink: #f4f6f3; --card-label: #8d978c; --card-sub: #a3ada2;
   --qa-on-text: #121512;
   --qa-gray-700: #e0e5df; --qa-gray-50: #1e231e; --qa-gray-100: #222722;
 }
