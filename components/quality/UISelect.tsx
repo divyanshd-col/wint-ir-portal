@@ -21,6 +21,7 @@ function collect(children: React.ReactNode, out: Opt[] = []): Opt[] {
 }
 
 export interface UISelectProps {
+  plain?: boolean; // a picker, not a filter: never highlight the choice
   value: string;
   onChange?: (e: any) => void;
   children?: React.ReactNode;
@@ -34,7 +35,7 @@ export interface UISelectProps {
  * Drop-in for <select>: same <option> children and value / onChange(e.target.value), but the open list is a themed popover
  * (native selects open an OS menu that ignores light/dark and our tokens). Anything other than the first option (the "all" choice) renders as an active filter chip.
  */
-export default function UISelect({ value, onChange, children, style, disabled, title, ...rest }: UISelectProps) {
+export default function UISelect({ value, onChange, children, style, disabled, title, plain, ...rest }: UISelectProps) {
   const options = useMemo(() => collect(children), [children]);
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(-1);
@@ -42,7 +43,7 @@ export default function UISelect({ value, onChange, children, style, disabled, t
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const current = options.find(o => o.value === String(value ?? ''));
-  const active = options.length > 0 && String(value ?? '') !== options[0].value; // the first option is the "no filter" choice
+  const active = !plain && options.length > 0 && String(value ?? '') !== options[0].value; // the first option is the "no filter" choice
 
   const close = useCallback(() => setOpen(false), []);
   const choose = (o: Opt) => { if (o.disabled) return; onChange?.({ target: { value: o.value } }); setOpen(false); btn.current?.focus(); };

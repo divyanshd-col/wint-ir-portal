@@ -100,10 +100,10 @@ export default function QualityShell({ role, name, skills, children }: Props) {
     return (
       <div className="quality-shell-container">
         <div className="quality-shell-body">
-          <main className="quality-shell-main">
+          <main className={`quality-shell-main${pathname.endsWith('-evaluation') ? ' page-panel' : ''}`} style={pathname.endsWith('-evaluation') ? { padding: '0 24px 24px' } : undefined}>
             {pathname.endsWith('-evaluation') && (
               // ViewHeader brings its own side margins; cancel them so it lines up with the page below.
-              <div style={{ margin: '-16px -24px 20px' }}>
+              <div style={{ margin: '0 -24px 20px' }}>
                 <ViewHeader title="Quality" groups={[{ label: 'Channel', value: pathname, onChange: router.push, options: [['/quality/chat-evaluation', 'Chats'], ['/quality/call-evaluation', 'Calls'], ['/quality/email-evaluation', 'Emails']] }]} />
               </div>
             )}

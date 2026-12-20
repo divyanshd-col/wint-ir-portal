@@ -124,7 +124,7 @@ export default function DisputesTable({ leadingFilter, onCountChange, agentFilte
         count={loading ? 'Loading…' : `Showing ${pagedDisputes.length} of ${visibleDisputes.length}`}
         items={[
           ...(!isCallsOnly ? [listItem('Calls', callsFilter === 'all' ? '' : callsFilter, [{ value: '', label: 'All' }, { value: 'has_calls', label: 'Has calls' }, { value: 'no_calls', label: 'No calls' }], v => setCallsFilter((v || 'all') as 'all' | 'has_calls' | 'no_calls'))] : []),
-          listItem('Disputes', disputeStatusFilter, [{ value: '', label: 'All open' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'all', label: 'All incl. reviewed' }], setDisputeStatusFilter),
+          listItem('Disputes', disputeStatusFilter, [{ value: '', label: 'All open' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'all', label: 'All incl. reviewed' }], setDisputeStatusFilter),
         ]}
         onReset={() => { setSearch(''); setCallsFilter('all'); setDisputeStatusFilter(''); }}
         search={search} onSearch={setSearch} placeholder={isCallsOnly ? 'Search call ID or phone…' : 'Search ID or phone…'}

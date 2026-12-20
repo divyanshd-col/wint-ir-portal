@@ -1,4 +1,5 @@
 'use client';
+import { QueueTabs } from '@/components/quality/FilterMenu';
 import AgentFilterSelect from './AgentFilterSelect';
 import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -66,25 +67,13 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
   return (
     <div>
       {/* Page header */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           Call Evaluation
         </h1>
       </div>
 
-      {/* Tab bar & Toggle Row */}
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        flexWrap: 'wrap',
-        gap: 16
-      }}>
-        <div style={{
-          display: 'flex', gap: 4,
-          borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-        }}>
+      <QueueTabs tabs={<>
           <button style={tabStyle(tab === 'pending')} onClick={() => setTab('pending')}>
             Pending Review
             {pendingCount !== null && <CountBadge count={pendingCount} active={tab === 'pending'} />}
@@ -98,8 +87,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
           <button style={tabStyle(tab === 'reviewed')} onClick={() => setTab('reviewed')}>
             Reviewed Calls
           </button>
-        </div>
-      </div>
+      </>}>
 
       {/* Tab content */}
       <div style={{ display: tab === 'pending' ? 'block' : 'none' }}>
@@ -135,6 +123,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
           initialMobile={targetMobile}
         />
       </div>
+    </QueueTabs>
     </div>
   );
 }
