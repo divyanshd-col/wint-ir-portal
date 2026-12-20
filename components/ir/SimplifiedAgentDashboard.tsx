@@ -62,14 +62,14 @@ export default function SimplifiedAgentDashboard({
     <div className="quality-shell-container">
       <div className="quality-shell-body">
         {/* Main Content Area */}
-        <main className="quality-shell-main" style={{ padding: 0 }}>
+        <main className="quality-shell-main page-panel" style={{ padding: 0 }}>
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 1: QUALITY (Chats, Calls, Emails)
              ══════════════════════════════════════════════════════════════════════ */}
           <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
-              <ViewHeader title="Quality" groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Quality Evaluation &bull; {agentName}</>} />
+              <ViewHeader title="Quality" groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Evaluation Panel */}
               <div className="p-6">
@@ -92,7 +92,7 @@ export default function SimplifiedAgentDashboard({
           <KeepAliveTab active={section === 'performance'}>
             <div className="flex flex-col min-h-full">
               {/* Sub-toggle Header */}
-              <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['scorecard', 'Scorecard'], ['analytics', 'Analytics']] }]} right={<>Performance &bull; {agentName}</>} />
+              <ViewHeader title="Performance" groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['scorecard', 'Scorecard'], ['analytics', 'Analytics']] }]} />
 
               {/* Render Scorecard or Analytics */}
               <div className="p-6">
@@ -112,7 +112,7 @@ export default function SimplifiedAgentDashboard({
           <KeepAliveTab active={section === 'disputes'}>
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
-              <ViewHeader title="Disputes" groups={[{ label: 'Disputes Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Dispute Status &amp; Tracking &bull; {agentName}</>} />
+              <ViewHeader title="Disputes" groups={[{ label: 'Disputes Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Channel's Disputes View */}
               <div className="p-6">

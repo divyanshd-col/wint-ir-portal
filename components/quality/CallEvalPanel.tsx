@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import { normalizeScore, tlMayRescore } from '@/lib/quality';
+import { normalizeScore } from '@/lib/quality';
 import { DisputeThread } from './DisputeThread';
 import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
@@ -114,6 +114,8 @@ export interface CallEvalPanelProps {
   mode?: 'submit' | 'view' | 'review' | 'resolve';
   dispute?: any;
   allowRaiseDispute?: boolean;
+  /** Offers a TL "Override scores" in view mode (pass it only when the call has no open dispute). */
+  allowOverride?: boolean;
   allowReevaluate?: boolean;
   onDisputeRaised?: () => void;
   onDone: () => void;
@@ -450,6 +452,7 @@ export default function CallEvalPanel({
   mode = 'submit',
   dispute,
   allowRaiseDispute = false,
+  allowOverride = false,
   allowReevaluate = false,
   onDisputeRaised,
   onDone = () => { },
@@ -577,6 +580,7 @@ export default function CallEvalPanel({
 
   // Raising dispute inline state (for TL or agent)
   const [raisingDispute, setRaisingDispute] = useState(false);
+  const [overriding, setOverriding] = useState(false);
   const [disputeSelectedParams, setDisputeSelectedParams] = useState<Record<string, boolean>>({});
   const [disputeParamNotes, setDisputeParamNotes] = useState<Record<string, string>>({});
   const [agentDisputeNote, setAgentDisputeNote] = useState('');
@@ -1116,10 +1120,9 @@ export default function CallEvalPanel({
     }
   };
 
-  const isReadOnly = mode === 'view';
-  // A TL resolving a dispute re-scores only the disputed parameters; the AI's reasons and the gates stay read-only (the API enforces the same).
-  const aiLocked = isReadOnly || (mode === 'resolve' && userRole === 'tl');
-  const canRescore = (p: string) => !isReadOnly && (!aiLocked || tlMayRescore(dispute?.challengedParams, p));
+  const isReadOnly = mode === 'view' && !overriding;
+  // A TL (resolving a dispute, or overriding) may change any score; the AI's reasons and the gates stay read-only (the API enforces the same).
+  const aiLocked = isReadOnly || overriding || (mode === 'resolve' && userRole === 'tl');
   const isReviewMode = mode === 'review' || mode === 'resolve';
   const effectiveChatId = chatId || fetchedChatId;
   const effectiveChatStatus = fetchedChatStatus || (mode === 'submit' ? 'pending' : mode === 'view' ? 'reviewed' : 'pending');
@@ -1281,6 +1284,11 @@ export default function CallEvalPanel({
             {!hideShowChat && effectiveChatId && <TicketLinkButton id={effectiveChatId} label={`Chat ${effectiveChatId}`} />}
             <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
             <div style={{ flex: 1 }} />
+            {allowOverride && userRole === 'tl' && mode === 'view' && !overriding && (
+              <button type="button" onClick={() => setOverriding(true)} style={{ height: 28, padding: '0 10px', borderRadius: 6, fontFamily: 'inherit', fontSize: 12, fontWeight: 500, border: '1px solid var(--qa-border)', background: 'var(--qa-card)', color: 'var(--qa-text)', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                Override scores
+              </button>
+            )}
             {allowRaiseDispute && mode === 'view' && !dispute && !raisingDispute && (
               <button
                 onClick={() => setRaisingDispute(true)}
@@ -1908,7 +1916,7 @@ export default function CallEvalPanel({
                                 <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
                                   {def.num}. {def.name} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({def.weightStr})</span>
                                 </span>
-                                {!canRescore(p) ? (
+                                {isReadOnly ? (
                                   <ScoreBadge score={item.score} />
                                 ) : (
                                   <div style={{ display: 'flex', gap: 4 }}>
@@ -2041,7 +2049,7 @@ export default function CallEvalPanel({
                             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
                               {PARAM_NAMES[p]} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({CALL_IQS_WEIGHTS[p]}%)</span>
                             </span>
-                            {!canRescore(p) ? (
+                            {isReadOnly ? (
                               <ScoreBadge score={item.score} />
                             ) : (
                               <div style={{ display: 'flex', gap: 4 }}>

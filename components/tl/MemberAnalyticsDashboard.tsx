@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import DateRangePicker from '@/components/quality/DateRangePicker';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 type Period = '7' | '30' | 'custom';
@@ -124,7 +124,6 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
   const [period, setPeriod] = useState<Period>('7');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [showPicker, setShowPicker] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState(() => initialAgent || urlAgent);
   const [agents, setAgents] = useState<string[]>([]);
   const [data, setData] = useState<MemberData | null>(null);
@@ -221,7 +220,6 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
 
   // ── Handlers ──────────────────────────────────────────────────────────────────
   const handlePeriod = (p: Period) => {
-    if (p === 'custom') { setShowPicker(true); return; }
     setPeriod(p);
     setCustomFrom(''); setCustomTo('');
   };
@@ -229,7 +227,6 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
   const handleCustomApply = (from: string, to: string) => {
     setCustomFrom(from); setCustomTo(to);
     setPeriod('custom');
-    setShowPicker(false);
   };
 
   const handleAgentSelect = (name: string) => {
@@ -268,12 +265,12 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
 
   // ── Render ──────────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: 32, maxWidth: 1100, margin: '0 auto' }}>
+    <div className="panel-view" style={{ padding: 32, maxWidth: 1100, margin: '0 auto' }}>
 
       {/* ── Page header ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, gap: 16, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>{agents.length <= 1 ? 'My Analytics' : 'Member Analytics'}</h1>
+          <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>{agents.length <= 1 ? 'My Analytics' : 'Member Analytics'}</h1>
 
           {/* Agent selector */}
           <div ref={agentDropRef} style={{ position: 'relative' }}>
@@ -344,34 +341,11 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
         </div>
 
         {/* Time range */}
-        <div style={{ position: 'relative' }}>
-          <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
-            {(['7', '30', 'custom'] as Period[]).map((p) => (
-              <button
-                key={p}
-                onClick={() => handlePeriod(p)}
-                style={{
-                  height: 32, padding: '0 14px',
-                  background: period === p ? 'var(--qa-text)' : 'transparent',
-                  border: 0, borderRight: p !== 'custom' ? '1px solid var(--qa-border)' : 'none',
-                  fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
-                  color: period === p ? 'var(--qa-on-text, #fff)' : 'var(--qa-text-2)',
-                  fontWeight: period === p ? 600 : 400,
-                }}
-              >
-                {p === '7' ? '7 days' : p === '30' ? '30 days' : period === 'custom' && customFrom && customTo ? periodLabel : 'Custom range'}
-              </button>
-            ))}
-          </div>
-          {showPicker && (
-            <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 50 }}>
-              <DateRangePicker
-                onApply={handleCustomApply}
-                onCancel={() => { setShowPicker(false); if (period === 'custom' && !customFrom) setPeriod('7'); }}
-              />
-            </div>
-          )}
-        </div>
+        <PeriodFilter
+          showAll={false}
+          value={{ period, customFrom, customTo }}
+          onChange={v => v.period === 'custom' ? handleCustomApply(v.customFrom!, v.customTo!) : handlePeriod(v.period)}
+        />
       </div>
 
       {/* ── Section 1: Stat cards ── */}
@@ -381,7 +355,7 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
           { label: 'Calls', data: calls },
           { label: 'Emails', data: data?.channels?.emails },
         ] as { label: string; data: ChannelData | null | undefined }[]).map(({ label, data: cd }) => (
-          <div key={label} style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 20 }}>
+          <div key={label} className="stat-card">
             <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 14 }}>{label}</div>
             {loading ? (
               <div style={{ display: 'flex', gap: 16 }}>
@@ -398,7 +372,7 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
                     {i > 0 && <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--qa-border)', marginTop: 4, marginBottom: 4, marginLeft: 0 }} />}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: i > 0 ? '0 16px' : '0 16px 0 0', lineHeight: 1.1 }}>
                       <span style={{
-                        fontSize: 24, fontWeight: 700, lineHeight: 1,
+                        fontSize: 28, fontWeight: 600, lineHeight: 1,
                         color: item.empty ? 'var(--qa-text-4)' : 'var(--qa-text)',
                         fontVariantNumeric: 'tabular-nums',
                       }}>{item.val}</span>

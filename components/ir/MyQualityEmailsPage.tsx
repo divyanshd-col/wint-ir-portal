@@ -2,7 +2,7 @@
 
 import { scoreChange } from '@/lib/score-change';
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, listItem, periodItem, rangeItem } from '@/components/quality/FilterMenu';
+import { QueueBar, listItem, periodItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
@@ -411,32 +411,13 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
   return (
     <div style={{ fontFamily: SANS, WebkitFontSmoothing: 'antialiased' }}>
       {/* ── Page Header ── */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
           {mode === 'disputes-only' ? 'Email Disputes' : 'My Quality Emails'}
         </h1>
       </div>
 
-      {/* ── Tabs & Interaction Bar (Exact match with MyQualityChatsPage) ── */}
-      {mode !== 'evaluated-only' && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 20,
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          {/* Tab Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 4,
-              borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-            }}
-          >
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
             {mode === 'all' && (
               <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
                 Evaluated Emails
@@ -451,9 +432,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
               Reviewed Disputes
               <CountBadge count={reviewedDisputesItems.length} active={activeTab === 'reviewed'} />
             </button>
-          </div>
-        </div>
-      )}
+      </>)}>
 
 
 
@@ -824,6 +803,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
         </div>
         <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
       </div>
+    </QueueTabs>
     </div>
   );
 }

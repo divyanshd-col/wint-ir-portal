@@ -937,10 +937,10 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
   return (
     <div className="space-y-6 pb-12">
       {/* ── HEADER & CHANNEL TOGGLES ────────────────────────────────────────── */}
-      <div className="bg-white border border-[#E4E4E7] rounded-xl p-6 shadow-sm">
+      <div className="bg-white border border-edge rounded-xl p-6 shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-semibold text-[#18181B] tracking-tight">
+            <h1 className="text-2xl font-semibold text-content tracking-tight">
               Quality Parameter Definitions
             </h1>
             <p className="text-xs text-zinc-500 mt-1">
@@ -964,7 +964,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
               </svg>
               <span>Chats</span>
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${selectedChannel === 'chats' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
+              <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${selectedChannel === 'chats' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
                 11
               </span>
             </button>
@@ -981,7 +981,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                 <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
               </svg>
               <span>Calls</span>
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${selectedChannel === 'calls' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
+              <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${selectedChannel === 'calls' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
                 11
               </span>
             </button>
@@ -999,7 +999,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                 <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
               </svg>
               <span>Emails</span>
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${selectedChannel === 'emails' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
+              <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${selectedChannel === 'emails' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
                 7
               </span>
             </button>
@@ -1007,9 +1007,9 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
         </div>
 
         {/* ── SCORING LOGIC CALLOUTS (CALLS, CHATS & EMAILS) ─────────────────── */}
-        <div className="mt-5 pt-5 border-t border-[#F4F4F5] grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="mt-5 pt-5 border-t border-[var(--qa-border-sub)] grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Card 1: Rating Values */}
-          <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg p-3.5">
+          <div className="bg-surface-secondary border border-edge rounded-lg p-3.5">
             <div className="flex items-center gap-2 mb-1 text-xs font-semibold text-zinc-800">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               Rating Values
@@ -1030,7 +1030,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
           </div>
 
           {/* Card 2: IQS Formula */}
-          <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-lg p-3.5">
+          <div className="bg-surface-secondary border border-edge rounded-lg p-3.5">
             <div className="flex items-center gap-2 mb-1 text-xs font-semibold text-zinc-800">
               <span className="w-2 h-2 rounded-full bg-blue-500"></span>
               {selectedChannel === 'calls' ? 'IQS Formula' : selectedChannel === 'emails' ? 'Email IQS Formula' : 'Chat IQS Formula'}
@@ -1077,8 +1077,8 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
         {/* ── PRECEDING CHAT EVALUATION SUMMARY CALLOUT (FOR CHATS) ──────────── */}
         {selectedChannel === 'chats' && (
-          <div className="mt-5 pt-5 border-t border-[#F4F4F5]">
-            <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 sm:p-5 shadow-2xs">
+          <div className="mt-5 pt-5 border-t border-[var(--qa-border-sub)]">
+            <div className="bg-surface-secondary border border-edge rounded-xl p-4 sm:p-5 shadow-2xs">
               <div className="flex items-start gap-3.5">
                 <div className="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1093,7 +1093,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                       <h2 className="text-sm font-bold text-zinc-900 tracking-tight">
                         How Preceding Chats &amp; Session Summaries are Evaluated
                       </h2>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-zinc-200/80 text-zinc-800 border border-zinc-300">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-extrabold uppercase bg-zinc-200/80 text-zinc-800 border border-zinc-300">
                         Multi-Session &amp; AM Handoff Rule
                       </span>
                     </div>
@@ -1106,7 +1106,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 1 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[10px] font-bold border border-zinc-200">1</span>
+                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[11px] font-bold border border-zinc-200">1</span>
                         Evaluated Strictly on Authored Messages
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1117,7 +1117,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 2 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[10px] font-bold border border-zinc-200">2</span>
+                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[11px] font-bold border border-zinc-200">2</span>
                         Zero Inherited Penalties
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1128,7 +1128,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 3 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[10px] font-bold border border-zinc-200">3</span>
+                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[11px] font-bold border border-zinc-200">3</span>
                         Context Awareness &amp; Thread Continuity
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1141,9 +1141,9 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
             </div>
 
             {/* ── DUAL CHATS (CO-HANDLED) EVALUATION SUMMARY CALLOUT ──────────── */}
-            <div className="mt-3 bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 sm:p-5 shadow-2xs">
+            <div className="mt-3 bg-surface-secondary border border-edge rounded-xl p-4 sm:p-5 shadow-2xs">
               <div className="flex items-start gap-3.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
+                <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
                     <circle cx="9" cy="7" r="4" />
@@ -1157,7 +1157,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                       <h2 className="text-sm font-bold text-zinc-900 tracking-tight">
                         How Dual Chats (Co-Handled) are Evaluated
                       </h2>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
                         Dual Chat Audit Rule
                       </span>
                     </div>
@@ -1170,7 +1170,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 1 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center text-[10px] font-bold border border-indigo-200">1</span>
+                        <span className="w-4 h-4 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center text-[11px] font-bold border border-emerald-200">1</span>
                         One Overall Chat Score
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1181,7 +1181,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 2 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center text-[10px] font-bold border border-indigo-200">2</span>
+                        <span className="w-4 h-4 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center text-[11px] font-bold border border-emerald-200">2</span>
                         General Enquiries Attribute to Both
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1192,7 +1192,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 3 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center text-[10px] font-bold border border-indigo-200">3</span>
+                        <span className="w-4 h-4 rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center text-[11px] font-bold border border-emerald-200">3</span>
                         Compliance Breaches Attribute to Both
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1208,8 +1208,8 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
         {/* ── PREVIOUS EMAIL REPLIES & CONTEXT EVALUATION CALLOUT (FOR EMAILS) ── */}
         {selectedChannel === 'emails' && (
-          <div className="mt-5 pt-5 border-t border-[#F4F4F5]">
-            <div className="bg-[#FAFAFA] border border-[#E4E4E7] rounded-xl p-4 sm:p-5 shadow-2xs">
+          <div className="mt-5 pt-5 border-t border-[var(--qa-border-sub)]">
+            <div className="bg-surface-secondary border border-edge rounded-xl p-4 sm:p-5 shadow-2xs">
               <div className="flex items-start gap-3.5">
                 <div className="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1223,7 +1223,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                       <h2 className="text-sm font-bold text-zinc-900 tracking-tight">
                         How Previous Email Replies &amp; Thread Context are Evaluated
                       </h2>
-                      <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-zinc-200/80 text-zinc-800 border border-zinc-300">
+                      <span className="px-2 py-0.5 rounded text-[11px] font-extrabold uppercase bg-zinc-200/80 text-zinc-800 border border-zinc-300">
                         Per-Reply Evaluation Rule
                       </span>
                     </div>
@@ -1236,7 +1236,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 1 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[10px] font-bold border border-zinc-200">1</span>
+                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[11px] font-bold border border-zinc-200">1</span>
                         Evaluated Only on the Reply Sent
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1247,7 +1247,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 2 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[10px] font-bold border border-zinc-200">2</span>
+                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[11px] font-bold border border-zinc-200">2</span>
                         Previous Replies Used Only as Context
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1258,7 +1258,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                     {/* Pillar 3 */}
                     <div className="bg-white border border-zinc-200 rounded-lg p-3 shadow-2xs">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 mb-1">
-                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[10px] font-bold border border-zinc-200">3</span>
+                        <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-800 flex items-center justify-center text-[11px] font-bold border border-zinc-200">3</span>
                         Thread Continuity &amp; Awareness
                       </div>
                       <p className="text-[11px] text-zinc-600 leading-relaxed">
@@ -1404,7 +1404,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                 <p className="text-xs text-zinc-600 leading-relaxed">{comp.description}</p>
 
                 <div className="pt-2 border-t border-zinc-100">
-                  <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider">Example Violation:</span>
+                  <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider">Example Violation:</span>
                   <p className="text-[11px] text-red-700 italic mt-0.5">{comp.triggerExample}</p>
                 </div>
               </div>
@@ -1449,7 +1449,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                 <p className="text-xs text-zinc-600 leading-relaxed">{comp.description}</p>
 
                 <div className="pt-2 border-t border-zinc-100">
-                  <span className="text-[10px] font-bold uppercase text-zinc-500 tracking-wider">Example Violation:</span>
+                  <span className="text-[11px] font-bold uppercase text-zinc-500 tracking-wider">Example Violation:</span>
                   <p className="text-[11px] text-red-700 italic mt-0.5">{comp.triggerExample}</p>
                 </div>
               </div>
@@ -1460,7 +1460,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
       {/* ── PARAMETERS LIST ──────────────────────────────────────────────────── */}
       {filteredParams.length === 0 && !((selectedChannel === 'chats' || selectedChannel === 'emails') && selectedGroup === 'compliance') ? (
-        <div className="bg-white border border-[#E4E4E7] rounded-xl p-12 text-center text-zinc-500">
+        <div className="bg-white border border-edge rounded-xl p-12 text-center text-zinc-500">
           <p className="text-sm">No quality parameters match your search query &quot;{searchQuery}&quot;.</p>
           <button
             onClick={() => {
@@ -1480,7 +1480,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
             return (
               <div
                 key={param.id}
-                className={`bg-white border rounded-xl overflow-hidden shadow-sm transition-all duration-150 ${param.isTripwire ? 'border-red-200 hover:border-red-300' : 'border-[#E4E4E7] hover:border-zinc-300'
+                className={`bg-white border rounded-xl overflow-hidden shadow-sm transition-all duration-150 ${param.isTripwire ? 'border-red-200 hover:border-red-300' : 'border-edge hover:border-zinc-300'
                   }`}
               >
                 {/* Parameter Card Header */}
@@ -1495,7 +1495,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
                     <div>
                       <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <h2 className="text-base font-semibold text-[#18181B] tracking-tight">
+                        <h2 className="text-base font-semibold text-content tracking-tight">
                           {param.name}
                         </h2>
                         <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-zinc-900 text-white">
@@ -1507,14 +1507,14 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                         {param.conditional && (
                           <span
                             title={`Only evaluated when this specific scenario occurs in the ${selectedChannel === 'emails' ? 'email' : selectedChannel === 'calls' ? 'call' : 'chat'}. Otherwise marked NA without penalizing IQS.`}
-                            className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300 cursor-help flex items-center gap-1"
+                            className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300 cursor-help flex items-center gap-1"
                           >
                             <span>Conditional</span>
-                            <span className="text-[9px] text-amber-600 font-mono">ⓘ</span>
+                            <span className="text-[11px] text-amber-600 font-mono">ⓘ</span>
                           </span>
                         )}
                         {param.isTripwire && (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase tracking-wide bg-red-100 text-red-800 border border-red-300 flex items-center gap-1">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-extrabold uppercase tracking-wide bg-red-100 text-red-800 border border-red-300 flex items-center gap-1">
                             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                               <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
                               <line x1="12" y1="9" x2="12" y2="13" />
@@ -1524,7 +1524,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                           </span>
                         )}
                       </div>
-                      <p className="text-xs text-[#71717A] leading-relaxed line-clamp-2 md:line-clamp-none">
+                      <p className="text-xs text-content-subtle leading-relaxed line-clamp-2 md:line-clamp-none">
                         {param.summary}
                       </p>
                     </div>
@@ -1549,7 +1549,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
                 {/* Parameter Expanded Details */}
                 {isExpanded && (
-                  <div className="px-5 pb-6 pt-2 border-t border-[#F4F4F5] bg-[#FAFAFA]/40 space-y-5">
+                  <div className="px-5 pb-6 pt-2 border-t border-[var(--qa-border-sub)] bg-[#FAFAFA]/40 space-y-5">
                     {/* Conditional Parameter Callout */}
                     {param.conditional && param.conditionalInfo && (
                       <div className="bg-amber-50/70 border border-amber-200/90 rounded-xl p-4 space-y-3">
@@ -1562,7 +1562,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                             </svg>
                             Why is this Parameter Conditional?
                           </div>
-                          <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-amber-100 text-amber-800 border border-amber-300">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-extrabold uppercase bg-amber-100 text-amber-800 border border-amber-300">
                             Evaluated only when scenario occurs
                           </span>
                         </div>
@@ -1570,7 +1570,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                           <div className="bg-white/95 border border-amber-200/80 rounded-lg p-3 shadow-2xs">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 uppercase tracking-wide mb-1">
-                              <span className="w-3.5 h-3.5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[9px] font-bold">✓</span>
+                              <span className="w-3.5 h-3.5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[11px] font-bold">✓</span>
                               When is it evaluated?
                             </div>
                             <p className="text-xs text-zinc-800 leading-relaxed font-medium">
@@ -1580,7 +1580,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
                           <div className="bg-white/95 border border-amber-200/80 rounded-lg p-3 shadow-2xs">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-700 uppercase tracking-wide mb-1">
-                              <span className="w-3.5 h-3.5 rounded-full bg-zinc-100 text-zinc-600 flex items-center justify-center text-[9px] font-bold">—</span>
+                              <span className="w-3.5 h-3.5 rounded-full bg-zinc-100 text-zinc-600 flex items-center justify-center text-[11px] font-bold">—</span>
                               When is it marked NA (Excluded)?
                             </div>
                             <p className="text-xs text-zinc-600 leading-relaxed">
@@ -1650,7 +1650,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                         {/* Yes Standard */}
                         <div className="bg-white border border-emerald-200/90 rounded-lg p-3.5 shadow-2xs">
                           <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-800 mb-1.5">
-                            <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px]">✓</span>
+                            <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[11px]">✓</span>
                             Pass (&quot;Yes&quot;)
                           </div>
                           <p className="text-xs text-zinc-600 leading-relaxed">
@@ -1662,7 +1662,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                         {param.standards.half && (
                           <div className="bg-white border border-amber-200/90 rounded-lg p-3.5 shadow-2xs">
                             <div className="flex items-center gap-1.5 text-xs font-bold text-amber-800 mb-1.5">
-                              <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-[10px]">½</span>
+                              <span className="w-4 h-4 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-[11px]">½</span>
                               Partial (&quot;Half&quot;)
                             </div>
                             <p className="text-xs text-zinc-600 leading-relaxed">
@@ -1674,7 +1674,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                         {/* No Standard */}
                         <div className="bg-white border border-rose-200/90 rounded-lg p-3.5 shadow-2xs">
                           <div className="flex items-center gap-1.5 text-xs font-bold text-rose-800 mb-1.5">
-                            <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center text-[10px]">✕</span>
+                            <span className="w-4 h-4 rounded-full bg-rose-100 text-rose-700 flex items-center justify-center text-[11px]">✕</span>
                             Fail (&quot;No&quot;)
                           </div>
                           <p className="text-xs text-zinc-600 leading-relaxed">
@@ -1685,7 +1685,7 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
                         {/* NA Standard */}
                         <div className="bg-white border border-zinc-200 rounded-lg p-3.5 shadow-2xs">
                           <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 mb-1.5">
-                            <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-600 flex items-center justify-center text-[10px]">—</span>
+                            <span className="w-4 h-4 rounded-full bg-zinc-100 text-zinc-600 flex items-center justify-center text-[11px]">—</span>
                             Not Applicable (&quot;NA&quot;)
                           </div>
                           <p className="text-xs text-zinc-600 leading-relaxed">

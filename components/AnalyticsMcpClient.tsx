@@ -48,9 +48,9 @@ interface Props {
 
 const cardCls = 'bg-white border border-gray-200 rounded-2xl p-6 shadow-sm';
 const btnCls =
-  'inline-flex items-center gap-2 rounded-xl bg-[#1f7a4d] px-4 py-2 text-sm font-medium text-white hover:bg-[#268544] disabled:opacity-50 transition-colors';
+  'inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-accent-on hover:bg-[#268544] disabled:opacity-50 transition-colors';
 const inputCls =
-  'border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30';
+  'border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-accent';
 
 function fmtDate(s: string | null): string {
   if (!s) return '—';
@@ -63,7 +63,7 @@ function fmtDate(s: string | null): string {
 
 export default function AnalyticsMcpClient({ username, role, isAdmin, flags, mcpUrl, inModal = false, otherPages = [] }: Props) {
   return (
-    <div className={inModal ? 'bg-[#f7f8f7]' : 'min-h-screen bg-[#f7f8f7] flex'}>
+    <div className={inModal ? 'bg-surface-secondary' : 'min-h-screen bg-surface-secondary flex'}>
       {!inModal && <PageNav username={username} role={role} isAdmin={isAdmin} flags={flags} />}
 
       <main className={`flex-1 min-w-0 px-6 py-8 ${inModal ? 'pr-14' : 'lg:px-10'}`}>
@@ -88,7 +88,7 @@ export default function AnalyticsMcpClient({ username, role, isAdmin, flags, mcp
           {(inModal || role === 'tl') && otherPages.length > 0 && (
             <nav aria-label="Other analytics pages" className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               <span className="text-gray-500">Also in Analytics:</span>
-              {otherPages.map(p => <Link key={p.href} href={p.href} className="font-medium text-[#1f7a4d] hover:underline">{p.label}</Link>)}
+              {otherPages.map(p => <Link key={p.href} href={p.href} className="font-medium text-accent hover:underline">{p.label}</Link>)}
             </nav>
           )}
         </div>
@@ -111,7 +111,7 @@ function ConnectInstructions({ mcpUrl }: { mcpUrl: string }) {
 
   const step = (n: number, content: ReactNode) => (
     <li className="flex gap-3">
-      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#1f7a4d]/10 text-xs font-semibold text-[#1f7a4d]">
+      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-weak text-xs font-semibold text-accent">
         {n}
       </span>
       <div className="min-w-0 flex-1">{content}</div>
@@ -409,8 +409,8 @@ function TokenManager({ mcpUrl }: { mcpUrl: string }) {
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
       {newToken && (
-        <div className="mt-4 rounded-xl border border-[#1f7a4d]/30 bg-[#1f7a4d]/5 p-4">
-          <div className="text-xs font-semibold text-[#1f7a4d]">
+        <div className="mt-4 rounded-xl border border-accent bg-accent-weak p-4">
+          <div className="text-xs font-semibold text-accent">
             Copy this now — it won&apos;t be shown again
           </div>
           <div className="mt-2 flex items-center gap-2">

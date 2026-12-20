@@ -167,7 +167,7 @@ export default function CsatBifurcationSection({ initial, onSaved }: Props) {
             type="button"
             onClick={() => handleSave()}
             disabled={saving || !isDirty}
-            className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition shadow-sm"
+            className="ui-btn ui-btn-primary transition"
           >
             {saving ? 'Saving…' : 'Save Changes'}
           </button>
@@ -215,7 +215,7 @@ export default function CsatBifurcationSection({ initial, onSaved }: Props) {
           <div className="flex justify-end pt-1">
             <button
               type="submit"
-              className="px-4 py-1.5 bg-emerald-600 text-white rounded-lg text-xs font-semibold hover:bg-emerald-700 transition"
+              className="ui-btn ui-btn-primary ui-btn-sm transition"
             >
               Add Pair
             </button>
@@ -276,7 +276,7 @@ export default function CsatBifurcationSection({ initial, onSaved }: Props) {
         <div className="overflow-x-auto border border-gray-100 rounded-xl">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-500 font-semibold uppercase text-[10px] tracking-wider">
+              <tr className="bg-gray-50/80 border-b border-gray-100 text-gray-500 font-semibold uppercase text-[11px] tracking-wider">
                 <th className="px-4 py-3">Disposition</th>
                 <th className="px-4 py-3">Sub-Disposition</th>
                 <th className="px-4 py-3 text-right">Mapping</th>
@@ -355,7 +355,7 @@ export default function CsatBifurcationSection({ initial, onSaved }: Props) {
                       type="button"
                       onClick={() => setPage(Number(p))}
                       className={`min-w-[28px] h-7 px-2 flex items-center justify-center rounded-lg font-semibold text-xs transition ${currentPage === p
-                        ? 'bg-[#1f7a4d] text-white shadow-2xs'
+                        ? 'bg-accent text-accent-on shadow-2xs'
                         : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-50'
                         }`}
                     >

@@ -1,40 +1,27 @@
 'use client';
 
 import ChannelSwitch, { isChannelSwitch } from '@/components/shell/ChannelSwitch';
-import type { ReactNode } from 'react';
 
-/** Sticky card holding a title and/or labelled segmented controls (shared by TL, QA and agent dashboards). */
-export default function ViewHeader({ title, groups = [], right }: {
+/** Page header: the title (with the channel switch beside it) and, for other choices, a row of underline tabs. */
+export default function ViewHeader({ title, groups = [] }: {
   title?: string;
-  right?: ReactNode;
   groups?: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }[];
 }) {
+  const channels = groups.filter(g => isChannelSwitch(g.options));
+  const tabs = groups.filter(g => !isChannelSwitch(g.options));
   return (
-    <div style={{
-      position: 'sticky', top: 0, zIndex: 20, margin: '16px 24px 0', padding: '10px 16px',
-      background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 12,
-      display: 'flex', alignItems: 'center', gap: title ? 16 : 24, flexWrap: 'wrap',
-    }}>
-      {title && <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--qa-text)', margin: 0 }}>{title}</h2>}
-      {groups.map(({ label, value, onChange, options }) => isChannelSwitch(options) ? (
-        <ChannelSwitch key={label} value={value} onChange={onChange} options={options} />
-      ) : (
-        <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--qa-text-3)' }}>{label}:</span>
-          <div style={{ display: 'inline-flex', flexWrap: 'wrap', background: 'var(--qa-fill-light)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 2, gap: 2 }}>
-            {options.map(([v, text]) => (
-              <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)} style={{
-                height: 28, padding: '0 14px', border: 0, borderRadius: 6, fontSize: 13, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
-                background: value === v ? 'var(--qa-card)' : 'transparent',
-                color: value === v ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                fontWeight: value === v ? 600 : 400,
-                boxShadow: value === v ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-              }}>{text}</button>
-            ))}
-          </div>
+    <div className="page-head">
+      <div className="page-head-row">
+        {title && <h2>{title}</h2>}
+        {channels.map(g => <ChannelSwitch key={g.label} value={g.value} onChange={g.onChange} options={g.options} />)}
+      </div>
+      {tabs.map(({ label, value, onChange, options }) => (
+        <div key={label} className="page-tabs page-head-tabs" role="group" aria-label={label}>
+          {options.map(([v, text]) => (
+            <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>{text}</button>
+          ))}
         </div>
       ))}
-      {right && <div style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--qa-text-3)' }}>{right}</div>}
     </div>
   );
 }

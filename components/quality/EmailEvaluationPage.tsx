@@ -1,11 +1,12 @@
 'use client';
 
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_PERIOD, type PeriodState } from './PeriodFilter';
+import ScoreRing from './ScoreRing';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import * as T from '@/components/quality/tableStyles';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
@@ -124,40 +125,6 @@ const tdNum: React.CSSProperties = {
 
 
 
-// ─── SVG Score Ring (identical to EvalPanel) ──────────────────────────────────
-function ScoreRing({ score: rawScore }: { score: number | null }) {
-  const score = rawScore == null ? null : Math.round(Number(rawScore));
-  if (score == null) {
-    return (
-      <svg width="60" height="60" viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
-        <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-fill-med)" strokeWidth="5" />
-        <text x="32" y="33" textAnchor="middle" dominantBaseline="central"
-          fontSize="13" fontWeight="700" fill="var(--qa-text-3)" fontFamily={MONO}>
-          NIL
-        </text>
-      </svg>
-    );
-  }
-  const RING_C = 169.6;
-  const offset = ((100 - Math.max(0, Math.min(100, score))) / 100 * RING_C).toFixed(1);
-  const ringColor = score >= 85 ? 'var(--accent)' : score >= 70 ? '#d97706' : '#dc2626';
-
-  return (
-    <svg width="60" height="60" viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
-      <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-fill-med)" strokeWidth="5" />
-      <circle
-        cx="32" cy="32" r="27" fill="none" stroke={ringColor} strokeWidth="5"
-        strokeLinecap="round" strokeDasharray="169.6" strokeDashoffset={offset}
-        transform="rotate(-90 32 32)" style={{ transition: 'stroke-dashoffset 0.3s' }}
-      />
-      <text x="32" y="33" textAnchor="middle" dominantBaseline="central"
-        fontSize="17" fontWeight="700" fill="var(--qa-text)" fontFamily={MONO}>
-        {score}
-      </text>
-    </svg>
-  );
-}
-
 // ─── Score Badge (consistent with ChatEvalTable) ──────────────────────────────
 function QualityScoreBadge({ score }: { score: number | null }) {
   if (score == null) return <span style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>—</span>;
@@ -246,7 +213,7 @@ export default function EmailEvaluationPage({
   const [emailComplianceOpen, setEmailComplianceOpen] = useState<Record<string, boolean>>({});
   const [emailParametersOpen, setEmailParametersOpen] = useState<Record<string, boolean>>({});
   const [tab, setTab] = useState<Tab>(embedded ? 'disputes' : 'pending');
-  // A TL resolving a dispute changes only the score of the disputed parameters: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
+  // A TL resolving a dispute may change any parameter score: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
   const tlResolving = isTL && tab === 'disputes';
   // Deep link from the TL dispute list: ?tab=disputes&search=<ticket>. A TL with no link lands on Disputes.
   const urlParams = useSearchParams();
@@ -755,7 +722,7 @@ export default function EmailEvaluationPage({
     <div>
       {/* ── Page Header ── */}
       {!embedded && (
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           Email Evaluation
         </h1>
@@ -784,20 +751,7 @@ export default function EmailEvaluationPage({
         </div>
       )}
 
-      {/* ── Tab Bar (Matching ChatEvaluationPage) ── */}
-      {!embedded && (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        flexWrap: 'wrap',
-        gap: 16,
-      }}>
-        <div style={{
-          display: 'flex', gap: 4,
-          borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-        }}>
+      <QueueTabs tabs={!embedded && (<>
           {!isTL && (
           <button
             style={tabStyle(tab === 'pending')}
@@ -831,10 +785,7 @@ export default function EmailEvaluationPage({
               <CountBadge count={summary?.unscoredCount ?? (tab === 'unscored' ? items.length : 0)} active={tab === 'unscored'} />
             </button>
           )}
-        </div>
-
-      </div>
-      )}
+      </>)}>
 
       {/* ── One card: filter bar + table + pager (as in the chat tables) ── */}
       <div style={{
@@ -849,7 +800,7 @@ export default function EmailEvaluationPage({
             ...(!embedded ? [listItem('Disposition', dispositionFilter, [{ value: '', label: isAdmin ? 'All' : 'All mine' }, ...dispositionOptions.map(d => ({ value: d, label: d }))], setDispositionFilter)] : []),
             rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
             periodItem(period, setPeriod),
-            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
+            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
           ]}
           onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
           search={search} onSearch={setSearch} placeholder="Search ticket, query, email…"
@@ -1075,7 +1026,7 @@ export default function EmailEvaluationPage({
                               <div className="eval-pane">
                                 <div style={{ padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0 }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                                    <ScoreRing score={currentIQS != null ? Math.round(Number(currentIQS)) : null} />
+                                    <ScoreRing score={currentIQS} size={60} color={Number(currentIQS) >= 85 ? 'var(--accent)' : Number(currentIQS) >= 70 ? '#d97706' : '#dc2626'} />
                                     <div style={{ minWidth: 0 }}>
                                       <div style={{ fontSize: 14, fontWeight: 600 }}>{item.agent_name || 'Unassigned'}</div>
                                       <div style={{ fontSize: 12, color: 'var(--qa-text-3)', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>
@@ -1318,7 +1269,7 @@ export default function EmailEvaluationPage({
                                                   weight={def.defaultWeight}
                                                   disputed={isDisputed}
                                                   reason={currentReasoning[def.key] ?? ''}
-                                                  onChange={tlResolving && !isDisputed && item.challenged_params?.length ? undefined : (v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
+                                                  onChange={(v) => handleParamChange(item.message_id, def.key, v as ParameterScoreValue)}
                                                   onReasonChange={tlResolving ? undefined : (r) => handleReasoningChange(item.message_id, def.key, r)}
                                                   last={idx === emailParams.length - 1}
                                                 />
@@ -1374,6 +1325,7 @@ export default function EmailEvaluationPage({
         </div>
         <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
       </div>
+    </QueueTabs>
     </div>
   );
 }

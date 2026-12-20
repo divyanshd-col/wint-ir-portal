@@ -1,5 +1,6 @@
 'use client';
 
+import CollapseIcon from '@/components/shell/CollapseIcon';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -68,8 +69,8 @@ export default function PageNav({ role, isAdmin, skills: propSkills, flags }: Pa
     !!flags?.callAnalysis && can('call_analysis:access') && { href: '/call-analysis', label: 'Call Analysis', icon: ICONS.call },
   ].filter(Boolean) as { href: string; label: string; icon: React.ReactNode }[];
 
-  // Admins, team leads and IR agents have their own sidebar everywhere (components/tl/TLNav.tsx).
-  if (['admin', 'tl', 'agent'].includes(userRole)) return null;
+  // Admins, team leads, QA and IR agents have their own sidebar everywhere (components/tl/TLNav.tsx).
+  if (['admin', 'tl', 'quality', 'agent'].includes(userRole)) return null;
 
   // A sidebar that only repeats the page it sits on is noise: show it once there is somewhere else to go.
   if (items.length <= 1) return null;
@@ -82,7 +83,7 @@ export default function PageNav({ role, isAdmin, skills: propSkills, flags }: Pa
           type="button" className="quality-shell-sidebar-toggle" onClick={toggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : undefined}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
+          <CollapseIcon />
         </button>
       </div>
       <nav aria-label="Analytics pages">

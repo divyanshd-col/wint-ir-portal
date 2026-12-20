@@ -3,15 +3,9 @@
 import { useState } from 'react';
 import { CALL_PARAM_NAMES, CALL_PARAM_GROUPS, CALL_WEIGHTS } from '@/lib/call-quality';
 import type { CallSegment } from '@/lib/call-quality';
+import { iqsTheme } from '@/lib/quality';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-function iqsTheme(iqs: number) {
-  if (iqs >= 90) return { text: '#15803d', bg: '#dcfce7', label: 'Excellent' };
-  if (iqs >= 80) return { text: '#92400e', bg: '#fef3c7', label: 'Good' };
-  if (iqs >= 70) return { text: '#c2410c', bg: '#ffedd5', label: 'Average' };
-  return           { text: '#b91c1c', bg: '#fee2e2', label: 'Needs Work' };
-}
 
 function fmt(seconds: number | null) {
   if (!seconds) return null;
@@ -92,7 +86,7 @@ function SegmentRow({ seg }: { seg: CallSegment }) {
       <td className="px-4 py-2.5 text-sm text-slate-700 leading-relaxed">
         {seg.text}
         {seg.translated && (
-          <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-blue-50 text-blue-500 align-middle">
+          <span className="ml-2 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-500 align-middle">
             translated
           </span>
         )}
@@ -218,7 +212,7 @@ function CallCard({
               {/* Start marker */}
               <div className="px-4 py-1.5 bg-emerald-50 border-b border-emerald-100 flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-emerald-400" />
-                <span className="text-[10px] font-semibold text-emerald-600 uppercase tracking-wide">
+                <span className="text-[11px] font-semibold text-emerald-600 uppercase tracking-wide">
                   Call starts
                 </span>
               </div>
@@ -232,7 +226,7 @@ function CallCard({
               {/* End marker */}
               <div className="px-4 py-1.5 bg-slate-100 border-t border-slate-200 flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-slate-400" />
-                <span className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                   Call ends
                 </span>
               </div>
@@ -259,7 +253,7 @@ function CallCard({
           {Object.entries(CALL_PARAM_GROUPS).map(([groupKey, group]) => (
             <div key={groupKey}>
               <div className="px-5 py-1.5 bg-slate-50/50">
-                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{group.label}</p>
+                <p className="text-[11px] font-bold text-slate-400 uppercase tracking-widest">{group.label}</p>
               </div>
               {group.keys.map(key => {
                 const score  = callScores[key];
@@ -274,7 +268,7 @@ function CallCard({
                     >
                       <span className="text-sm text-slate-700 font-medium flex-1">{CALL_PARAM_NAMES[key]}</span>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="text-[10px] text-slate-400">{weight}%</span>
+                        <span className="text-[11px] text-slate-400">{weight}%</span>
                         <ScoreBadge score={score} />
                         {reason && (
                           <span className="text-slate-300 text-xs">{isOpen ? '▲' : '▼'}</span>
@@ -462,7 +456,7 @@ function ResultPanel({
       {/* ── Override Score Modal ── */}
       {overrideOpen && (
         <div
-          className="fixed inset-0 bg-black/70 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 bg-black/45 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setOverrideOpen(false)}
         >
           <div
@@ -488,7 +482,7 @@ function ResultPanel({
               <div className="space-y-3">
                 {Object.entries(CALL_PARAM_GROUPS).map(([gk, group]) => (
                   <div key={gk}>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wide mb-2">{group.label}</p>
+                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide mb-2">{group.label}</p>
                     {group.keys.map(key => (
                       <div key={key} className="rounded-xl border border-slate-100 p-3 bg-slate-50/60 mb-2">
                         <div className="flex items-center gap-3 mb-2">
@@ -543,7 +537,7 @@ function ResultPanel({
                 </button>
                 <button
                   onClick={() => setOverrideOpen(false)}
-                  className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition"
+                  className="ui-btn text-slate-700 transition"
                 >
                   Cancel
                 </button>

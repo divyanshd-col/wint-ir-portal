@@ -168,9 +168,9 @@ function ScoreBadge({ score }: { score?: string | number | null }) {
         borderRadius: 4,
         fontSize: 10,
         fontWeight: 700,
-        background: isHalf ? '#f4f4f5' : norm.badgeBg,
+        background: isHalf ? 'var(--qa-fill-light)' : norm.badgeBg,
         color: isHalf ? '#52525b' : norm.badgeText,
-        border: isHalf ? '1px solid #e4e4e7' : 'none',
+        border: isHalf ? '1px solid var(--line)' : 'none',
         letterSpacing: '0.02em',
       }}
     >
@@ -719,7 +719,7 @@ export default function PcgChatEvalPanel({
           <div
             style={{
               padding: '14px 18px',
-              background: '#ffffff',
+              background: 'var(--qa-card, #ffffff)',
               border: '1px solid var(--qa-border)',
               borderRadius: 8,
               boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
@@ -896,7 +896,7 @@ export default function PcgChatEvalPanel({
             <div
               style={{
                 padding: '16px 18px',
-                background: '#ffffff',
+                background: 'var(--qa-card, #ffffff)',
                 border: '1px solid var(--qa-border)',
                 borderRadius: 8,
                 marginBottom: 16,
@@ -913,10 +913,10 @@ export default function PcgChatEvalPanel({
                       fontSize: 11,
                       fontWeight: 600,
                       color: '#52525b',
-                      background: '#f4f4f5',
+                      background: 'var(--qa-fill-light)',
                       padding: '2px 8px',
                       borderRadius: 4,
-                      border: '1px solid #e4e4e7',
+                      border: '1px solid var(--line)',
                     }}
                   >
                     {isTlDispute
@@ -1102,7 +1102,7 @@ export default function PcgChatEvalPanel({
                       fontSize: 12,
                       border: '1px solid var(--qa-border)',
                       borderRadius: 6,
-                      background: '#ffffff',
+                      background: 'var(--qa-card, #ffffff)',
                       color: 'var(--qa-text)',
                       fontFamily: 'inherit',
                       boxSizing: 'border-box',
@@ -1405,10 +1405,10 @@ export default function PcgChatEvalPanel({
                   fontSize: 11,
                   fontWeight: 600,
                   color: '#52525b',
-                  background: '#f4f4f5',
+                  background: 'var(--qa-fill-light)',
                   padding: '3px 8px',
                   borderRadius: 4,
-                  border: '1px solid #e4e4e7',
+                  border: '1px solid var(--line)',
                 }}
               >
                 Dispute Pending TL Review
@@ -1538,9 +1538,9 @@ export default function PcgChatEvalPanel({
                               gap: 8,
                               padding: '5px 12px',
                               borderRadius: 8,
-                              background: '#f4f4f5',
-                              border: '1px solid #e4e4e7',
-                              color: '#3f3f46',
+                              background: 'var(--qa-fill-light)',
+                              border: '1px solid var(--line)',
+                              color: 'var(--color-text-secondary)',
                               fontSize: 11,
                               fontWeight: 600,
                             }}
@@ -1659,9 +1659,9 @@ export default function PcgChatEvalPanel({
                           fontWeight: 700,
                           padding: '1.5px 7px',
                           borderRadius: 4,
-                          background: '#f4f4f5',
-                          color: '#3f3f46',
-                          border: '1px solid #e4e4e7',
+                          background: 'var(--qa-fill-light)',
+                          color: 'var(--color-text-secondary)',
+                          border: '1px solid var(--line)',
                           letterSpacing: '0.03em',
                         }}
                       >
@@ -1680,9 +1680,9 @@ export default function PcgChatEvalPanel({
                             fontWeight: 700,
                             padding: '1px 6px',
                             borderRadius: 4,
-                            background: '#f4f4f5',
-                            color: '#3f3f46',
-                            border: '1px solid #e4e4e7',
+                            background: 'var(--qa-fill-light)',
+                            color: 'var(--color-text-secondary)',
+                            border: '1px solid var(--line)',
                             letterSpacing: '0.02em',
                           }}
                         >
@@ -1764,7 +1764,7 @@ export default function PcgChatEvalPanel({
                     <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--qa-text-2, #71717a)' }}>
                       Co-Handled Chat Quality
                     </span>
-                    <span style={{ fontSize: 10, fontWeight: 600, padding: '1.5px 6px', borderRadius: 4, background: '#f4f4f5', color: '#3f3f46', border: '1px solid #e4e4e7' }}>
+                    <span style={{ fontSize: 10, fontWeight: 600, padding: '1.5px 6px', borderRadius: 4, background: 'var(--qa-fill-light)', color: 'var(--color-text-secondary)', border: '1px solid var(--line)' }}>
                       RM + AM
                     </span>
                   </div>
@@ -1787,9 +1787,9 @@ export default function PcgChatEvalPanel({
                           fontWeight: 700,
                           padding: '2px 8px',
                           borderRadius: 4,
-                          background: totalChatMistakes > 0 ? '#f4f4f5' : '#f0fdf4',
-                          color: totalChatMistakes > 0 ? '#18181b' : '#15803d',
-                          border: `1px solid ${totalChatMistakes > 0 ? '#e4e4e7' : '#bbf7d0'}`,
+                          background: totalChatMistakes > 0 ? 'var(--qa-fill-light)' : 'var(--color-background-success)',
+                          color: totalChatMistakes > 0 ? 'var(--color-text-primary)' : 'var(--color-text-success)',
+                          border: `1px solid ${totalChatMistakes > 0 ? 'var(--line)' : 'var(--dk-bd-bbf7d0, #bbf7d0)'}`,
                         }}
                       >
                         {totalChatMistakes} {totalChatMistakes === 1 ? 'Mistake' : 'Mistakes'}
@@ -1859,7 +1859,7 @@ export default function PcgChatEvalPanel({
                             padding: '1px 6px',
                             borderRadius: 4,
                             background: agentViewTab === 'rm' ? 'rgba(255,255,255,0.2)' : '#fee2e2',
-                            color: agentViewTab === 'rm' ? '#ffffff' : '#b91c1c',
+                            color: agentViewTab === 'rm' ? '#ffffff' : 'var(--color-text-danger)',
                           }}
                         >
                           {rmMistakes.length}
@@ -1899,7 +1899,7 @@ export default function PcgChatEvalPanel({
                             padding: '1px 6px',
                             borderRadius: 4,
                             background: agentViewTab === 'am' ? 'rgba(255,255,255,0.2)' : '#fee2e2',
-                            color: agentViewTab === 'am' ? '#ffffff' : '#b91c1c',
+                            color: agentViewTab === 'am' ? '#ffffff' : 'var(--color-text-danger)',
                           }}
                         >
                           {amMistakes.length}

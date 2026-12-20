@@ -1,18 +1,18 @@
 'use client';
 
+import SidebarShell, { useSidebarCollapsed } from '@/components/shell/SidebarShell';
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { hasNavSkill, tlActiveKey } from '@/lib/nav';
-import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
 import TLTools from '@/components/tl/TLTools';
 import { NAV_ALL } from '@/components/quality/QualityShell';
 
 const icon = (d: ReactNode) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
 );
-const ICONS = {
+export const ICONS = {
   chat: icon(<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />),
   performance: icon(<path d="M18 20V10M12 20V4M6 20v-6" />),
   quality: icon(<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8-6.2-3.3L5.8 21 7 14.1l-5-4.9 6.9-1z" />),
@@ -36,29 +36,16 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
   const section = useSearchParams().get('section');
   const { data: session } = useSession();
   const user = session?.user;
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, toggle] = useSidebarCollapsed();
   const [tool, setTool] = useState<'notes' | 'calendar' | null>(null);
   const closeTool = useCallback(() => setTool(null), []);
-
-  // Same storage key as the other sidebars.
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('wint_sidebar');
-      setCollapsed(saved ? saved === 'collapsed' : window.innerWidth <= 1100);
-    } catch { /* storage blocked: stay expanded */ }
-  }, []);
-  const toggle = () => setCollapsed(prev => {
-    const next = !prev;
-    try { localStorage.setItem('wint_sidebar', next ? 'collapsed' : 'expanded'); } catch { /* ignore */ }
-    return next;
-  });
 
   const sessionRole = user?.role?.toLowerCase();
   const role = sessionRole === 'agent' || sessionRole === 'admin' || sessionRole === 'quality' ? sessionRole : 'tl';
   // CX Dashboard and Call Analysis can be switched off in Settings, and their pages bounce when they are.
   const [flags, setFlags] = useState<{ cxDashboardEnabled?: boolean; callAnalysisEnabled?: boolean }>({});
   useEffect(() => {
-    if (role !== 'admin') return;
+    if (role !== 'admin' && role !== 'quality') return;
     fetch('/api/config').then(r => (r.ok ? r.json() : {})).then(setFlags).catch(() => {});
   }, [role]);
   const can = (skill: string) => hasNavSkill(role, user?.skills, skill);
@@ -81,16 +68,13 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
   );
 
   return (
-    <nav className={`quality-shell-sidebar tl-nav${collapsed ? ' collapsed' : ''}`} aria-label="Main">
-      <div className="quality-shell-sidebar-head">
-        {!collapsed && <WorkspaceSwitcher />}
-        <button type="button" className="quality-shell-sidebar-toggle" onClick={toggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
-        </button>
-      </div>
-
-      <div className="tl-nav-scroll">
-        {can('chat:access') && link('chat', '/chat', 'AI Chat')}
+    <SidebarShell
+      collapsed={collapsed}
+      onToggle={toggle}
+      account={account}
+      modals={<TLTools tool={tool} onClose={closeTool} notesKey={{ admin: 'wint_admin_notes', agent: 'wint_dhanush_notes', tl: 'wint_harsh_notes', quality: 'wint_qa_notes' }[role]} />}
+    >
+        {can('chat:access') && link('chat', '/chat', 'IR Assistant')}
         {role === 'admin' ? (
           <>
             {/* Quality stays lit on all three of its channels (chat, call and email evaluation). */}
@@ -118,19 +102,11 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
         {toolButton('calendar', 'Holiday calendar')}
         {/* Never for IR agents, whatever skills they are given: their connection is refused (lib/mcp/tokens.ts). */}
         {role !== 'agent' && can('analytics:access') && row('/analytics', 'MCP connector', ICONS.mcp, role === 'admin' ? pathname === '/analytics' : active === 'mcp', false)}
-        {role === 'admin' && (
-          <>
-            {flags.cxDashboardEnabled && page('cx', '/cx', 'CX Dashboard')}
-            {flags.callAnalysisEnabled && page('calls', '/call-analysis', 'Call Analysis')}
-            {page('tokens', '/tokens', 'Token usage')}
-          </>
-        )}
+        {flags.cxDashboardEnabled && can('cx_dashboard:access') && page('cx', '/cx', 'CX Dashboard')}
+        {flags.callAnalysisEnabled && can('call_analysis:access') && page('calls', '/call-analysis', 'Call Analysis')}
+        {role === 'admin' && page('tokens', '/tokens', 'Token usage')}
         {usage}
         {role === 'admin' && page('settings', '/settings', 'Settings', false)}
-      </div>
-
-      <div className="tl-nav-foot">{account}</div>
-      <TLTools tool={tool} onClose={closeTool} notesKey={{ admin: 'wint_admin_notes', agent: 'wint_dhanush_notes', tl: 'wint_harsh_notes', quality: 'wint_qa_notes' }[role]} />
-    </nav>
+    </SidebarShell>
   );
 }

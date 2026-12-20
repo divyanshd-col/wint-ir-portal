@@ -147,11 +147,11 @@ const EVAL_FOR_REVIEW_SQL = `
 const denial = (d: { status: number; error: string } | null) => (d ? NextResponse.json({ error: d.error }, { status: d.status }) : null);
 
 /** Gate for a TL changing an email's scores or deciding its dispute (rules: tlEmailDenial). Null when allowed. */
-async function tlEmailGate(o: { role: string; email: string; name: string; existing: any; tlOwns: boolean }): Promise<NextResponse | null> {
+async function tlEmailGate(o: { role: string; email: string; name: string; existing: any; tlOwns: boolean; allowUndisputed?: boolean }): Promise<NextResponse | null> {
   if (o.role !== 'tl') return null;
   const team = (await getScopedAgentNamesForUser(o.email, o.name, 'tl', false)) || [];
   return denial(tlEmailDenial({
-    role: o.role, owner: o.tlOwns ? 'tl' : 'qa', email: o.email, inTeam: agentInTeam(team, o.existing.agent_name),
+    role: o.role, owner: o.tlOwns ? 'tl' : 'qa', email: o.email, inTeam: agentInTeam(team, o.existing.agent_name), allowUndisputed: o.allowUndisputed,
     disputeStatus: o.existing.dispute_status, flagRaisedByRole: o.existing.flag_raised_by_role, flagAgentEmail: o.existing.flag_agent_email,
   }));
 }
@@ -905,18 +905,19 @@ async function _POST(req: NextRequest) {
       if (!existing) {
         return NextResponse.json({ error: 'Evaluation not found' }, { status: 404 });
       }
-      const tlDenied = await tlEmailGate({ role, email: reviewerEmail, name: reviewerName, existing, tlOwns });
+      const tlDenied = await tlEmailGate({ role, email: reviewerEmail, name: reviewerName, existing, tlOwns, allowUndisputed: true });
       if (tlDenied) return tlDenied;
       if (role === 'tl') {
-        // A TL changes only the score of the disputed parameters; reasoning, gates, compliance and the overall score come from the server.
-        parameterScores = tlEmailParamScores(parameterScores, existing.challenged_params);
+        // A TL changes parameter scores only; reasoning, gates, compliance and the overall score come from the server.
+        parameterScores = tlEmailParamScores(parameterScores);
         compliancePassed = undefined;
         complianceIssues = undefined;
         const cfg = await readPortalConfig().catch(() => null);
         const recomputed = calculateEmailIQS({ ...(existing.parameter_scores || {}), ...parameterScores }, emailWeightMap(resolveEmailParameters(cfg?.emailRubric)), existing.intent_l1);
         finalScore = recomputed ?? (existing.qa_override_score != null ? Number(existing.qa_override_score) : existing.quality_score != null ? Number(existing.quality_score) : null);
       }
-      const reviewStatus = await reviewStatusAfter({ role, tlOwns, existing, newScore: finalScore, compliancePassed: compliancePassed !== undefined ? Boolean(compliancePassed) : undefined, complianceIssues });
+      // A TL reaches here only past the gate above, so their edit follows the QA audit rule even when QA owns disputes (a plain override).
+      const reviewStatus = await reviewStatusAfter({ role, tlOwns: tlOwns || role === 'tl', existing, newScore: finalScore, compliancePassed: compliancePassed !== undefined ? Boolean(compliancePassed) : undefined, complianceIssues });
 
       if (role === 'quality' && !sessionUser?.isAdmin) {
         const { scopedDispositions } = await getScopedDispositionsForUser(reviewerEmail, role, false);
@@ -992,6 +993,16 @@ async function _POST(req: NextRequest) {
           actorRole: role,
           ts: new Date().toISOString(),
           meta: { flagId: existing.flag_id, messageId, decision: 'Resolved', newScore: finalScore, notes: qaNotes, reviewerName },
+        } as any);
+      } else if (role === 'tl') {
+        await storeAppendAuditEntry({
+          id: randomUUID(),
+          action: 'score_overridden',
+          chatId: existing.ticket_id || messageId,
+          actorEmail: reviewerEmail,
+          actorRole: role,
+          ts: new Date().toISOString(),
+          meta: { messageId, oldScore: existing.qa_override_score ?? existing.quality_score, newScore: finalScore, parameterScores, reviewerName },
         } as any);
       }
 

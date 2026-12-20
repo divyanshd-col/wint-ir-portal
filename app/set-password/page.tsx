@@ -56,10 +56,10 @@ export default function SetPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f5f0] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-surface-secondary flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-xl overflow-hidden">
-          <div className="bg-[#1a1a1a] px-8 py-8 flex flex-col items-center">
+          <div className="bg-[var(--ink)] px-8 py-8 flex flex-col items-center">
             <div className="flex items-center gap-3 mb-3">
               <svg width="40" height="32" viewBox="0 0 40 32" fill="none">
                 <rect x="0" y="12" width="12" height="20" fill="#1f7a4d" rx="1"/>
@@ -79,20 +79,20 @@ export default function SetPasswordPage() {
                     <polyline points="20 6 9 17 4 12" />
                   </svg>
                 </div>
-                <h2 className="text-[#1a1a1a] text-lg font-semibold mb-1">Password set!</h2>
+                <h2 className="text-content text-lg font-semibold mb-1">Password set!</h2>
                 <p className="text-gray-500 text-sm">Redirecting you to sign in…</p>
               </div>
             ) : token === null ? (
               <div className="text-center py-4">
-                <h2 className="text-[#1a1a1a] text-lg font-semibold mb-1">Invalid link</h2>
+                <h2 className="text-content text-lg font-semibold mb-1">Invalid link</h2>
                 <p className="text-gray-500 text-sm">
                   This page needs a valid signup link. Ask your admin to send (or resend) your invite.
                 </p>
-                <a href="/login" className="inline-block mt-4 text-[#1f7a4d] hover:underline font-medium text-sm">Back to sign in</a>
+                <a href="/login" className="inline-block mt-4 text-accent hover:underline font-medium text-sm">Back to sign in</a>
               </div>
             ) : (
               <>
-                <h2 className="text-[#1a1a1a] text-xl font-semibold mb-1">Choose a password</h2>
+                <h2 className="text-content text-xl font-semibold mb-1">Choose a password</h2>
                 <p className="text-gray-500 text-sm mb-6">Set a password to finish signing up.</p>
 
                 {error && (
@@ -108,7 +108,7 @@ export default function SetPasswordPage() {
                       type="password"
                       value={password}
                       onChange={e => setPassword(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d] focus:border-transparent transition"
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition"
                       placeholder="Min. 8 characters"
                       required
                       autoComplete="new-password"
@@ -121,7 +121,7 @@ export default function SetPasswordPage() {
                       type="password"
                       value={confirm}
                       onChange={e => setConfirm(e.target.value)}
-                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d] focus:border-transparent transition"
+                      className="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-accent focus:border-transparent transition"
                       placeholder="Re-enter your password"
                       required
                       autoComplete="new-password"
@@ -130,7 +130,7 @@ export default function SetPasswordPage() {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full bg-[#1f7a4d] hover:bg-[#27883f] text-white font-semibold py-2.5 rounded-lg transition disabled:opacity-60 text-sm"
+                    className="ui-btn ui-btn-primary w-full transition"
                   >
                     {loading ? 'Saving…' : 'Save Password'}
                   </button>
@@ -138,7 +138,7 @@ export default function SetPasswordPage() {
 
                 <p className="mt-5 text-center text-xs text-gray-400">
                   Already have a password?{' '}
-                  <a href="/login" className="text-[#1f7a4d] hover:underline font-medium">Sign in</a>
+                  <a href="/login" className="text-accent hover:underline font-medium">Sign in</a>
                 </p>
               </>
             )}

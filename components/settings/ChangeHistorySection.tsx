@@ -68,11 +68,11 @@ export default function ChangeHistorySection({ workspace, active }: { workspace:
           {isConfirming ? (
             <>
               <span className="text-xs text-gray-500">Replace the current setting with this?</span>
-              <button onClick={() => restore(r.id, which)} disabled={busy} className="px-3 py-1.5 bg-[#1f7a4d] text-white rounded-lg text-xs font-semibold hover:bg-[#1a6a42] disabled:opacity-50">{busy ? 'Restoring…' : 'Yes, restore'}</button>
-              <button onClick={() => setConfirm(null)} disabled={busy} className="text-xs text-gray-400 hover:text-gray-600 underline">Cancel</button>
+              <button onClick={() => restore(r.id, which)} disabled={busy} className="ui-btn ui-btn-primary ui-btn-sm">{busy ? 'Restoring…' : 'Yes, restore'}</button>
+              <button onClick={() => setConfirm(null)} disabled={busy} className="ui-btn ui-btn-sm">Cancel</button>
             </>
           ) : (
-            <button onClick={() => setConfirm({ id: r.id, side: which })} className="text-xs text-[#1f7a4d] font-semibold hover:underline">
+            <button onClick={() => setConfirm({ id: r.id, side: which })} className="text-xs text-accent font-semibold hover:underline">
               {text === null ? 'Restore the built-in default' : 'Restore this text'}
             </button>
           )}

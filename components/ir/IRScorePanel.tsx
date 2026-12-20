@@ -13,6 +13,7 @@ import { DisputeThread } from '@/components/quality/DisputeThread';
 import { COMPLIANCE_GATES_LIST, resolveChatGateData as resolveGateData, type GateParamState } from '@/components/quality/CxEmailSharedBlocks';
 import { renderWithAttachments } from '@/components/quality/attachments';
 import { isActivityEvent } from '@/components/quality/transcript-events';
+import ScoreRing from '@/components/quality/ScoreRing';
 
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -78,28 +79,6 @@ function normalizeParams(raw: Record<string, any> | null, paramOrder: string[], 
     out[pascal] = { score: sc, reasoning: cell.comment ?? cell.reasoning ?? '' };
   }
   return out;
-}
-
-function ScoreRing({ score }: { score: number | null }) {
-  const val = score ?? 0;
-  const r = 27;
-  const circ = 2 * Math.PI * r; // ≈ 169.6
-  const offset = circ - (val / 100) * circ;
-  return (
-    <svg width={64} height={64}>
-      <circle cx={32} cy={32} r={r} stroke="var(--qa-border)" strokeWidth={5} fill="none" />
-      <circle
-        cx={32} cy={32} r={r} stroke="#2D2D31" strokeWidth={5} fill="none"
-        strokeLinecap="round"
-        strokeDasharray={circ}
-        strokeDashoffset={offset}
-        transform="rotate(-90 32 32)"
-      />
-      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={18} fontWeight={700} fill="#111111" fontFamily={SANS}>
-        {score !== null ? val : '—'}
-      </text>
-    </svg>
-  );
 }
 
 export default function IRScorePanel({
@@ -278,9 +257,9 @@ export default function IRScorePanel({
                   onClick={() => setActiveTab('agent')}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'agent' ? '#111111' : 'var(--qa-text-3)',
+                    color: activeTab === 'agent' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'agent' ? '2px solid #111111' : '2px solid transparent',
+                    borderBottom: activeTab === 'agent' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
@@ -291,9 +270,9 @@ export default function IRScorePanel({
                   onClick={() => setActiveTab('bot')}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'bot' ? '#111111' : 'var(--qa-text-3)',
+                    color: activeTab === 'bot' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'bot' ? '2px solid #111111' : '2px solid transparent',
+                    borderBottom: activeTab === 'bot' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
@@ -517,7 +496,7 @@ export default function IRScorePanel({
                     borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)',
                     cursor: disputing ? 'pointer' : 'default',
                     background: isPicked ? 'var(--qa-gray-50)' : 'transparent',
-                    boxShadow: isPicked ? 'inset 3px 0 0 #2D2D31' : 'none',
+                    boxShadow: isPicked ? 'inset 3px 0 0 var(--qa-gray-700)' : 'none',
                     transition: 'background 0.1s',
                   };
 

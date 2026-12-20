@@ -60,7 +60,7 @@ function Avatar({ name, email }: { name: string; email: string }) {
 export default function PcgUsersManager({ showToast, isSuperAdmin = false }: PcgUsersManagerProps) {
   const [tab, setTab] = useState<'users' | 'teams'>('users');
   const inputCls =
-    'border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#2d9e4f]/30';
+    'border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-accent';
 
   // ── PCG Users State ────────────────────────────────────────────────────────
   const [users, setUsers] = useState<PcgUser[]>([]);
@@ -414,7 +414,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
               resetInviteForm();
               setInviteOpen(true);
             }}
-            className="shrink-0 px-4 py-2.5 bg-[#2d9e4f] text-white rounded-xl text-sm font-semibold hover:bg-[#25883f] transition"
+            className="shrink-0 px-4 py-2.5 bg-accent text-accent-on rounded-xl text-sm font-semibold hover:bg-accent-hover transition"
           >
             + Invite User
           </button>
@@ -536,13 +536,13 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                                 <span className="text-gray-400 font-normal italic">No name</span>
                               )}
                               {u.isSuperAdmin && (
-                                <span className="text-[10px] font-medium text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.2">
+                                <span className="text-[11px] font-medium text-amber-600 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.2">
                                   Super Admin
                                 </span>
                               )}
                               {u.dormant && (
                                 <span
-                                  className="text-[10px] font-medium text-amber-500"
+                                  className="text-[11px] font-medium text-amber-500"
                                   title="No login in 60+ days"
                                 >
                                   dormant
@@ -834,7 +834,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                 <button
                   onClick={saveTeamAssignments}
                   disabled={savingAssignments}
-                  className="px-5 py-2 bg-[#2d9e4f] text-white rounded-xl text-sm font-semibold hover:bg-[#25883f] disabled:opacity-50 transition"
+                  className="px-5 py-2 bg-accent text-accent-on rounded-xl text-sm font-semibold hover:bg-accent-hover disabled:opacity-50 transition"
                 >
                   {savingAssignments ? 'Saving…' : 'Save Assignments'}
                 </button>
@@ -848,7 +848,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
       {/* INVITE USER MODAL                                                     */}
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {inviteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm">
           <div className="bg-white rounded-2xl border border-gray-100 shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-gray-900">Invite User</h3>
@@ -939,7 +939,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                       type="checkbox"
                       checked={inviteSuperAdmin}
                       onChange={(e) => setInviteSuperAdmin(e.target.checked)}
-                      className="rounded border-gray-300 text-[#2d9e4f] focus:ring-[#2d9e4f]"
+                      className="rounded border-gray-300 text-accent focus:ring-accent"
                     />
                     <span className="text-xs font-medium text-amber-800">
                       Grant Super Admin Privileges
@@ -951,7 +951,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                       type="checkbox"
                       checked={inviteDomainBoth}
                       onChange={(e) => setInviteDomainBoth(e.target.checked)}
-                      className="rounded border-gray-300 text-[#2d9e4f] focus:ring-[#2d9e4f]"
+                      className="rounded border-gray-300 text-accent focus:ring-accent"
                     />
                     <span className="text-xs font-medium text-gray-700">
                       Access Both Workspaces (CX &amp; PCG)
@@ -964,14 +964,14 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                 <button
                   type="button"
                   onClick={() => setInviteOpen(false)}
-                  className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700 transition"
+                  className="ui-btn transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={inviting}
-                  className="px-5 py-2 bg-[#2d9e4f] text-white rounded-xl text-sm font-semibold hover:bg-[#25883f] disabled:opacity-50 transition"
+                  className="px-5 py-2 bg-accent text-accent-on rounded-xl text-sm font-semibold hover:bg-accent-hover disabled:opacity-50 transition"
                 >
                   {inviting ? 'Inviting…' : '+ Invite User'}
                 </button>
@@ -985,7 +985,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
       {/* EDIT USER MODAL                                                       */}
       {/* ══════════════════════════════════════════════════════════════════════ */}
       {editUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm">
           <div className="bg-white rounded-2xl border border-gray-100 shadow-xl w-full max-w-md p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-gray-900">Edit User</h3>
@@ -1071,7 +1071,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                       type="checkbox"
                       checked={editSuperAdmin}
                       onChange={(e) => setEditSuperAdmin(e.target.checked)}
-                      className="rounded border-gray-300 text-[#2d9e4f] focus:ring-[#2d9e4f]"
+                      className="rounded border-gray-300 text-accent focus:ring-accent"
                     />
                     <span className="text-xs font-medium text-amber-800">
                       Super Admin Status
@@ -1132,7 +1132,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                 <button
                   type="button"
                   onClick={() => setEditUser(null)}
-                  className="px-4 py-2 text-sm text-gray-500 hover:text-gray-700 transition"
+                  className="ui-btn transition"
                 >
                   Cancel
                 </button>
@@ -1140,7 +1140,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                   type="button"
                   disabled={savingEdit}
                   onClick={saveUserEdit}
-                  className="px-5 py-2 bg-[#2d9e4f] text-white rounded-xl text-sm font-semibold hover:bg-[#25883f] disabled:opacity-50 transition"
+                  className="px-5 py-2 bg-accent text-accent-on rounded-xl text-sm font-semibold hover:bg-accent-hover disabled:opacity-50 transition"
                 >
                   {savingEdit ? 'Saving…' : 'Save'}
                 </button>

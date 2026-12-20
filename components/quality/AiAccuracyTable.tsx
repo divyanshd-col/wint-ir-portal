@@ -155,7 +155,7 @@ export default function AiAccuracyTable({ channel, filter, qa, onQAsLoaded }: Pr
                       </td>
                       <td className="py-3.5 px-4">
                         <span
-                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                          className={`text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
                             isHallucinated
                               ? 'bg-black text-white'
                               : 'bg-gray-100 text-gray-800 border border-gray-200'
@@ -175,7 +175,7 @@ export default function AiAccuracyTable({ channel, filter, qa, onQAsLoaded }: Pr
                           <button
                             type="button"
                             onClick={() => setSelectedCall(row)}
-                            className="px-3 py-1 bg-black text-white text-xs font-semibold rounded-lg hover:bg-gray-800 transition cursor-pointer"
+                            className="ui-btn ui-btn-primary ui-btn-sm transition cursor-pointer"
                           >
                             Evaluate
                           </button>

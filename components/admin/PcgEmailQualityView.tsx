@@ -361,7 +361,7 @@ export default function PcgEmailQualityView({
           >
             <span>Evaluated Emails</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 activeSection === 'evaluated'
                   ? 'bg-zinc-700 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -382,7 +382,7 @@ export default function PcgEmailQualityView({
           >
             <span>Disputes Pending</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 activeSection === 'disputes_pending'
                   ? 'bg-zinc-700 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -402,7 +402,7 @@ export default function PcgEmailQualityView({
           >
             <span>Disputes Reviewed</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 activeSection === 'disputes_reviewed'
                   ? 'bg-zinc-700 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -448,7 +448,7 @@ export default function PcgEmailQualityView({
           >
             <span>My Evaluated Emails</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 activeSection === 'evaluated'
                   ? 'bg-zinc-700 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -469,7 +469,7 @@ export default function PcgEmailQualityView({
           >
             <span>Disputes Raised</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 activeSection === 'disputes_pending'
                   ? 'bg-zinc-700 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -489,7 +489,7 @@ export default function PcgEmailQualityView({
           >
             <span>Disputes Reviewed</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                 activeSection === 'disputes_reviewed'
                   ? 'bg-zinc-700 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
@@ -505,25 +505,25 @@ export default function PcgEmailQualityView({
       {!disputesOnly && (
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Evaluated */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Total Evaluated Emails</div>
-          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
+        <div className="stat-card">
+          <div className="stat-label">Total Evaluated Emails</div>
+          <div className="stat-value mt-1">
             {summary.totalCount}
           </div>
         </div>
 
         {/* Average IQS */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Average Email IQS</div>
-          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
+        <div className="stat-card">
+          <div className="stat-label">Average Email IQS</div>
+          <div className="stat-value mt-1">
             {summary.avgIqs}%
           </div>
         </div>
 
         {/* Compliance Pass Rate */}
-        <div className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Compliance Pass Rate</div>
-          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
+        <div className="stat-card">
+          <div className="stat-label">Compliance Pass Rate</div>
+          <div className="stat-value mt-1">
             {summary.compliancePassRate}%
           </div>
         </div>
@@ -531,11 +531,11 @@ export default function PcgEmailQualityView({
         {/* Active Disputes */}
         <div
           onClick={() => { setActiveSection('disputes_pending'); setExpandedEmailId(null); }}
-          className="p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xs cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
+          className="stat-card cursor-pointer hover:border-slate-300 dark:hover:border-slate-700 transition-colors"
           title="View active disputes"
         >
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">Active Disputes</div>
-          <div className="tabular-nums text-2xl font-bold text-slate-900 dark:text-white mt-1">
+          <div className="stat-label">Active Disputes</div>
+          <div className="stat-value mt-1">
             {sectionCounts.disputesPending}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
@@ -689,7 +689,7 @@ export default function PcgEmailQualityView({
               }}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer border ${showMyEmailsOnly
                 ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs font-bold dark:bg-white dark:text-zinc-900'
-                : 'bg-white text-zinc-700 border-[#E4E4E7] dark:bg-slate-900 dark:text-zinc-300 dark:border-slate-800 hover:bg-zinc-50 dark:hover:bg-slate-800 shadow-2xs'
+                : 'bg-white text-zinc-700 border-edge dark:bg-slate-900 dark:text-zinc-300 dark:border-slate-800 hover:bg-zinc-50 dark:hover:bg-slate-800 shadow-2xs'
                 }`}
             >
               My emails
@@ -773,7 +773,7 @@ export default function PcgEmailQualityView({
               )}
             </colgroup>
             <thead>
-              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+              <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-3 px-4 whitespace-nowrap">Ticket ID</th>
                 {showAgentCol && <th className="py-3 px-4 whitespace-nowrap">Agent</th>}
                 <th className="py-3 px-4 whitespace-nowrap">Customer</th>
@@ -850,12 +850,12 @@ export default function PcgEmailQualityView({
                                 {email.rmName}
                               </span>
                               {(email.isAm || isPcgAm(email.rmName)) && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 tracking-wide">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-teal-100 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 tracking-wide">
                                   AM
                                 </span>
                               )}
                               {(email.isTl || isPcgTl(email.rmName)) && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 tracking-wide">
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 tracking-wide">
                                   TL
                                 </span>
                               )}
@@ -900,7 +900,7 @@ export default function PcgEmailQualityView({
                         {/* Compliance */}
                         <td className="py-3 px-4 whitespace-nowrap text-center">
                           <span
-                            className={`inline-flex items-center justify-center px-2 py-0.5 rounded text-[10px] font-bold border ${
+                            className={`inline-flex items-center justify-center px-2 py-0.5 rounded text-[11px] font-bold border ${
                               email.compliancePassed
                                 ? 'bg-zinc-100 text-zinc-700 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700'
                                 : 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
@@ -935,7 +935,7 @@ export default function PcgEmailQualityView({
                                       ? (activePersona === 'tl' && !showMyEmailsOnly && !isTlEmail ? (canOverride ? 'View / Re-evaluate' : 'View Evaluation') : 'View Evaluation')
                                       : 'View Evaluation'}
                             </span>
-                            <span className="text-[9px] opacity-70">{isExpanded ? '▲' : '▼'}</span>
+                            <span className="text-[11px] opacity-70">{isExpanded ? '▲' : '▼'}</span>
                           </button>
                         </td>
                       </tr>

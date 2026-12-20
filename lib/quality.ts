@@ -179,7 +179,7 @@ export function getDisputeClassification(
   }
 
   if (hasBot && hasAgent) {
-    return { type: 'hybrid', label: 'AGENT & BOT', badgeBg: '#f3e8ff', badgeText: '#6b21a8', badgeBorder: '#e9d5ff' };
+    return { type: 'hybrid', label: 'AGENT & BOT', badgeBg: 'var(--sunk)', badgeText: 'var(--color-text-secondary)', badgeBorder: 'var(--line)' };
   }
   if (hasBot) {
     return { type: 'bot', label: 'BOT', badgeBg: '#fef2f2', badgeText: '#991b1b', badgeBorder: '#fecaca' };
@@ -413,20 +413,6 @@ export function hasJunkTag(tagsOrDispo?: any, subDispo?: any): boolean {
     return hasJunkTag(subDispo);
   }
   return false;
-}
-
-/**
- * Whether a TL resolving a dispute may change this parameter's score: only the parameters the dispute names.
- * The AI's reasons and the compliance gates are never the TL's to change. A dispute that names no parameter leaves every score open.
- * Chat disputes name "agent:Accuracy" / "bot:Accuracy"; call disputes and older chat disputes name the bare key (agent side).
- */
-export function tlMayRescore(challenged: { param: string }[] | null | undefined, key: string, tab: 'agent' | 'bot' = 'agent'): boolean {
-  if (!challenged?.length) return true;
-  const k = key.toLowerCase();
-  return challenged.some(({ param }) => {
-    const p = (param || '').toLowerCase();
-    return p === `${tab}:${k}` || (tab === 'agent' && p === k);
-  });
 }
 
 export function isJunkDisposition(disposition?: any, subDisposition?: any): boolean {
@@ -1410,10 +1396,9 @@ export function fmtDuration(secs: number | undefined | null): string {
 }
 
 export function iqsTheme(iqs: number) {
-  if (iqs >= 90) return { text: '#15803d', bg: '#dcfce7', bar: '#22c55e', label: 'Excellent' };
-  if (iqs >= 80) return { text: '#b45309', bg: '#fef3c7', bar: '#f59e0b', label: 'Good' };
-  if (iqs >= 70) return { text: '#c2410c', bg: '#ffedd5', bar: '#f97316', label: 'Average' };
-  return { text: '#b91c1c', bg: '#fee2e2', bar: '#ef4444', label: 'At Risk' };
+  if (iqs >= 85) return { text: 'var(--color-text-success)', bg: 'var(--color-background-success)', bar: 'var(--pass)', label: 'Good' };
+  if (iqs >= 70) return { text: 'var(--color-text-warning)', bg: 'var(--color-background-warning)', bar: '#d97706', label: 'Average' };
+  return { text: 'var(--color-text-danger)', bg: 'var(--color-background-danger)', bar: 'var(--fail)', label: 'At Risk' };
 }
 
 

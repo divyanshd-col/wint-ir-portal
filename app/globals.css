@@ -80,13 +80,16 @@ html { zoom: var(--ui-zoom); }
   --marker-fg:   #ffffff;
   --ink:         #1b201b;  /* primary action surface (Submit) */
   --ink-fg:      #ffffff;
+  --alt-bg: #e0f2f1; --alt-fg: #0f5f5c; --alt-bd: #b2dfdb; /* third category colour (teal), beside green and blue */
+  --chart-1: #1f7a4d; --chart-2: #2b6cb0; --chart-3: #b7791f; --chart-4: #2c7a7b;
+  --chart-5: #8a5a44; --chart-6: #667066; --chart-7: #3c443c; --chart-8: #94a3a0;
   --sunk:        #eef0ec;  /* recessed surface: filter bars, notes */
   --line:        #dde1db;
   --line-strong: #c4cac1;
   --faint:       #667066;  /* low-priority text: table heads, metadata (AA on white; reference #8a938a is 3.2:1) */
 
   /* Font stacks used by the quality pages (same in both themes). */
-  --qa-sans: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  --qa-sans: var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, sans-serif;
   --qa-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --border-radius-md: 8px;
@@ -300,11 +303,9 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .quality-shell-sidebar-head:has(.ws-root) { padding-left: 8px; margin-bottom: 4px; } /* tile centre lines up with the nav icons */
 .quality-shell-sidebar-toggle { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text-3); cursor: pointer; }
 .quality-shell-sidebar-toggle:hover { background: var(--sb-hover); color: var(--qa-text); }
-.quality-shell-sidebar-toggle svg { transition: transform .16s ease; }
 .quality-shell-sidebar.collapsed { width: 56px; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-head { justify-content: center; padding: 0; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-head .quality-shell-sidebar-title { display: none; }
-.quality-shell-sidebar.collapsed .quality-shell-sidebar-toggle svg { transform: rotate(180deg); }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-title { height: 1px; margin: 12px 16px; padding: 0; background: var(--sb-border); font-size: 0; overflow: hidden; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-link { justify-content: center; margin: 0 10px 2px; padding: 0; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -511,7 +512,7 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .csat-pill.mid { background: var(--sunk); color: var(--qa-text-2); border-color: var(--qa-border); }
 
 /* UISelect: themed replacement for native <select> (see components/quality/UISelect.tsx). */
-.ui-select-btn { width: 100%; height: 32px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-card); color: var(--qa-text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.ui-select-btn { width: 100%; height: 36px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-card); color: var(--qa-text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .ui-select-btn:hover { background: var(--qa-fill-light); }
 .ui-select-btn.on { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
 .ui-select-btn:disabled { opacity: .5; cursor: not-allowed; }
@@ -745,3 +746,54 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .chswap button { width: 34px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--qa-text); cursor: pointer; filter: grayscale(1) brightness(.8); opacity: .75; }
 .chswap button:hover { opacity: 1; }
 .chswap button[aria-pressed="true"] { background: var(--qa-fill-light); filter: none; opacity: 1; }
+
+/* Page panel: one inset white sheet holding a plain header, underline tabs and the table (Quality, Disputes, Performance). */
+.quality-shell-main.page-panel { margin: 12px; background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 14px; }
+.page-head { position: sticky; top: 0; z-index: 20; padding: 18px 24px 0; background: var(--qa-card); border-radius: 14px 14px 0 0; }
+.page-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; min-height: 36px; }
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--qa-text); }
+.page-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
+.page-head-tabs { margin-top: 8px; border-bottom: 1px solid var(--qa-border); }
+.page-head-tabs button { height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--qa-text-2); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.page-head-tabs button[aria-pressed="true"] { border-bottom-color: var(--qa-text); color: var(--qa-text); font-weight: 600; }
+/* Tabs on the filter row sit on its bottom line. */
+.qfilters.has-tabs { padding-top: 0; padding-bottom: 0; }
+.qfilters.has-tabs > :not(.page-tabs) { margin-block: 10px; }
+.qfilters.has-tabs .page-tabs button { height: 52px !important; margin-bottom: -1px !important; }
+/* Inside the panel the queue is not a second card. */
+.page-panel div:has(> .qfilters), .page-panel div:has(> div > .qfilters) { border: 0 !important; border-radius: 0 !important; }
+.page-panel .qfilters.plain { padding-inline: 0; background: transparent; border-radius: 0; }
+/* Title, first tab and first column share one left edge. */
+.page-panel .page-tabs button:first-child { padding-left: 0 !important; }
+.page-panel div:has(> .qfilters) table tr > :first-child { padding-left: 8px !important; }
+.page-panel .dup-title { display: none !important; } /* the panel header already names the page */
+/* Screens that also work as full pages drop their own ground, gutter and narrow column inside the panel. */
+.page-panel .panel-view { display: block !important; height: auto !important; min-height: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: transparent !important; }
+.page-panel .panel-bar { padding-inline: 0 !important; margin-bottom: 16px; }
+.page-panel .dup-title + div:last-child { margin-left: auto; }
+
+/* The one stat card (frame, label, number). In the components layer so a tile can still tint its number with a utility. */
+@layer components {
+  .stat-card { background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 12px; padding: 16px; }
+  .stat-label { font-size: 11px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--qa-text-3); }
+  .stat-value { font-size: 28px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--qa-text); }
+}
+
+/* One control sheet: 36px (compact 30), radius 8, accent focus, one dropdown look. HRMS (.hrms) keeps its own kit. */
+@layer components {
+  .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--qa-border); background: var(--qa-card); color: var(--qa-text); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .ui-btn:hover { background: var(--qa-fill-light); }
+  .ui-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .ui-btn-primary, .ui-btn-primary:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+  .ui-btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .ui-btn-danger, .ui-btn-danger:hover { background: var(--fail); border-color: var(--fail); color: #fff; }
+  .ui-btn-sm { height: 30px; padding: 0 12px; font-size: 12px; }
+}
+select:not(.hrms *), input:is([type="text"], [type="search"], [type="date"], [type="number"], [type="email"], [type="password"], :not([type])):not(.hrms *) { border-radius: 8px; min-height: 36px; }
+select.text-xs:not(.hrms *), input.text-xs:not(.hrms *) { min-height: 30px; }
+select:not([multiple]):not(.hrms *) {
+  appearance: none; padding-right: 28px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23808a80' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 10px center !important;
+}
+:is(button, a, input, select, textarea):focus-visible:not(.hrms *) { outline: 2px solid var(--accent); outline-offset: 1px; }

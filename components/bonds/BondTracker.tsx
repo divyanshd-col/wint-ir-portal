@@ -82,7 +82,7 @@ function Panel({ bond, all, onClose }: { bond: BondView; all: BondView[]; onClos
     }).catch((e) => setErr(e.message));
   }, [bond]);
   return (
-    <div className="fixed inset-0 z-[60] flex justify-end bg-black/20" onClick={onClose}>
+    <div className="fixed inset-0 z-[60] flex justify-end bg-black/45" onClick={onClose}>
       <aside className="h-full w-full max-w-3xl overflow-y-auto bg-[var(--color-background-primary)] border-l border-[var(--color-border-tertiary)] px-6 py-5 shadow-[0_0_32px_rgba(0,0,0,0.08)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <div>

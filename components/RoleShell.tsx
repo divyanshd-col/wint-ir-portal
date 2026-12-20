@@ -1,5 +1,6 @@
 'use client';
 
+import CollapseIcon from '@/components/shell/CollapseIcon';
 import React, { useState, useEffect } from 'react';
 import { uiZoom } from '@/lib/ui-zoom';
 import Link from 'next/link';
@@ -93,24 +94,6 @@ export default function RoleShell({ role, skills: propSkills, children, navItems
     return <div className="quality-shell-container" />;
   }
 
-  const user = session?.user as any;
-  const userEmail = (user?.email || '').toLowerCase();
-  const userName = (user?.name || '').toLowerCase();
-  const isCustomUser = Boolean(
-    userEmail === 'dhanush@wintwealth.com' || userName === 'dhanush' ||
-    userEmail.includes('harsh') || userName.includes('harsh') ||
-    userEmail.includes('sindhu') || userName.includes('sindhu') ||
-    userEmail.includes('yashvi') || userName.includes('yashvi')
-  );
-
-  if (isCustomUser) {
-    return (
-      <main style={{ flex: 1, minWidth: 0, width: '100%', ...(mainStyle || {}) }}>
-        {children}
-      </main>
-    );
-  }
-
   const sessionSkills = (session?.user as any)?.skills as string[] | undefined;
   const effectiveSkills = Array.isArray(propSkills) && propSkills.length
     ? propSkills
@@ -148,7 +131,7 @@ export default function RoleShell({ role, skills: propSkills, children, navItems
               onMouseEnter={e => { if (collapsed) { const r = e.currentTarget.getBoundingClientRect(); setTip({ label: 'Expand sidebar', top: (r.top + r.height / 2) / uiZoom(), left: r.right / uiZoom() + 10 }); } }}
               onMouseLeave={() => setTip(null)}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
+              <CollapseIcon />
             </button>
           </div>
 

@@ -33,7 +33,7 @@ export function Muted({ children }: { children: React.ReactNode }) {
 }
 
 export function Badge({ className, children, title }: { className: string; children: React.ReactNode; title?: string }) {
-  return <span title={title} className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${className}`}>{children}</span>;
+  return <span title={title} className={`inline-flex items-center px-1.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${className}`}>{children}</span>;
 }
 
 /** Opens competitor pages without telling them where the click came from. */

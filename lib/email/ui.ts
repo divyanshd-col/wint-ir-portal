@@ -66,7 +66,7 @@ export function periodBounds(period: Period, customFrom?: string, customTo?: str
 }
 
 const DISPUTE_LABELS: Record<string, string> = {
-  Raised: 'Pending TL review',
+  Raised: 'Disputed',
   Under_Review: 'Forwarded to QA',
   TL_Resolved: 'Reviewed by TL',
   Resolved: 'Reviewed',
@@ -77,7 +77,7 @@ const DISPUTE_LABELS: Record<string, string> = {
 export function disputeLabel(status: string | null | undefined, qaName?: any): string {
   const nameStr = typeof qaName === 'string' && qaName.trim() ? qaName.trim() : null;
   if (status === 'Raised' || status === 'Under_Review') {
-    return 'Pending TL review';
+    return 'Disputed';
   }
   if (status === 'TL_Resolved') {
     return 'Reviewed by TL';
