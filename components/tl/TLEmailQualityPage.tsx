@@ -2,7 +2,7 @@
 
 import { scoreChange } from '@/lib/score-change';
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, listItem, periodItem, rangeItem } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
@@ -642,10 +642,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         </div>
       )}
 
-      {/* ── Tabs (left) + period filter (right), same slot as the chat/call pages ── */}
-      {mode !== 'evaluated-only' && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 16 }}>
-          <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0 }}>
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
             {([
               ...(mode === 'all' ? [['evaluated', 'Evaluated Emails', counts?.evaluated] as const] : []),
               ['raised', 'Disputes Raised', counts?.raised] as const,
@@ -672,9 +669,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                 </button>
               );
             })}
-          </div>
-        </div>
-      )}
+      </>)}>
 
       {(mode === 'all' || mode === 'disputes-only') && tab === 'raised' && <EmailDisputesSection queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
       {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
@@ -972,6 +967,7 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
           </div>
         </>
       )}
+    </QueueTabs>
     </div>
   );
 }

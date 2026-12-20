@@ -74,7 +74,7 @@ export default function SimplifiedTLDashboard({
     <div className="quality-shell-container">
       <div className="quality-shell-body">
         {/* Main Content Area */}
-        <main className="quality-shell-main" style={{ padding: 0 }}>
+        <main className="quality-shell-main page-panel" style={{ padding: 0 }}>
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 1: TEAM PERFORMANCE & SCORECARD
               Toggles: Member Analytics, Scorecard, Team Analytics
@@ -82,7 +82,7 @@ export default function SimplifiedTLDashboard({
           <KeepAliveTab active={section === 'performance'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <ViewHeader groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard']] }]} />
+              <ViewHeader title="Performance" groups={[{ label: 'View', value: perfSubTab, onChange: setPerfSubTab as (v: string) => void, options: [['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard']] }]} />
 
               {/* Render Selected View */}
               <div className="p-6">

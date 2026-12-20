@@ -8,7 +8,7 @@ import CallEvalPanel from '../quality/CallEvalPanel';
 import { DisputeThread } from '../quality/DisputeThread';
 import type { TLDisputeRow } from '@/app/api/cx/tl/disputes/route';
 import { DisputeStatusPill, getDisputeOutcomeKey, isDisputeRejected } from './QualityChatsPage';
-import { QueueBar, agentItem, dateItem, listItem } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, dateItem, listItem, QueueTabs } from '@/components/quality/FilterMenu';
 import { matchesCallSearch } from '@/lib/call-search';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
@@ -368,9 +368,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
         </div>
       )}
 
-      {/* Tabs Bar */}
-      {mode !== 'evaluated-only' && (
-        <div style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto', }}>
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
           {mode === 'all' && (
             <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
               Evaluated Calls
@@ -385,8 +383,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
             Reviewed Disputes
             <CountBadge count={filteredReviewedDisputes.length} active={activeTab === 'reviewed'} />
           </button>
-        </div>
-      )}
+      </>)}>
 
       {/* ── TAB 1: EVALUATED CALLS ────────────────────────────────────────────── */}
       {(mode === 'all' || mode === 'evaluated-only') && activeTab === 'evaluated' && (
@@ -864,6 +861,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
           </div>
         </div>
       )}
+    </QueueTabs>
     </div>
   );
 }

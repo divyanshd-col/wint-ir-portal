@@ -230,7 +230,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
     <div className="quality-shell-container">
       <div className="quality-shell-body">
         {/* Main Content Area */}
-        <main className="quality-shell-main" style={{ padding: 0 }}>
+        <main className="quality-shell-main page-panel" style={{ padding: 0 }}>
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 1: ANALYTICS
               Strict scope:
@@ -239,7 +239,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
               3. AI Accurate vs AI Hallucinated counts
              ══════════════════════════════════════════════════════════════════════ */}
           {section === 'performance' && (
-            <ViewHeader groups={[{ label: 'View', value: view, onChange: setView as (v: string) => void, options: VIEWS.map(([k, l]) => [k, l] as [string, string]) }]} />
+            <ViewHeader title="Performance" groups={[{ label: 'View', value: view, onChange: setView as (v: string) => void, options: VIEWS.map(([k, l]) => [k, l] as [string, string]) }]} />
           )}
           {section === 'performance' && view === 'queue' && (
             <div className="flex flex-col min-h-full bg-white">

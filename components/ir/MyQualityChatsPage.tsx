@@ -2,7 +2,7 @@
 
 import { scoreChange } from '@/lib/score-change';
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, dateItem, listItem, rangeItem } from '@/components/quality/FilterMenu';
+import { QueueBar, dateItem, listItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { CSSProperties } from 'react';
@@ -390,32 +390,13 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   return (
     <div style={{ fontFamily: SANS, WebkitFontSmoothing: 'antialiased' }}>
       {/* Header */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
           {mode === 'disputes-only' ? 'Chat Disputes' : 'My Quality Chats'}
         </h1>
       </div>
 
-      {/* Tabs & Interaction Filter Row */}
-      {mode !== 'evaluated-only' && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 20,
-            flexWrap: 'wrap',
-            gap: 16,
-          }}
-        >
-          {/* Tab Buttons */}
-          <div
-            style={{
-              display: 'flex',
-              gap: 4,
-              borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-            }}
-          >
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
             {mode === 'all' && (
               <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
                 Evaluated Chats
@@ -430,9 +411,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               Reviewed Disputes
               <CountBadge count={filteredReviewedDisputes.length} active={activeTab === 'reviewed'} />
             </button>
-          </div>
-        </div>
-      )}
+      </>)}>
 
       {/* ── TAB 1: EVALUATED CHATS ──────────────────────────────────────────── */}
       {activeTab === 'evaluated' && (
@@ -1091,6 +1070,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
           )}
         </div>
       )}
+    </QueueTabs>
     </div>
   );
 }

@@ -745,3 +745,25 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .chswap button { width: 34px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--qa-text); cursor: pointer; filter: grayscale(1) brightness(.8); opacity: .75; }
 .chswap button:hover { opacity: 1; }
 .chswap button[aria-pressed="true"] { background: var(--qa-fill-light); filter: none; opacity: 1; }
+
+/* Page panel: one inset white sheet holding a plain header, underline tabs and the table (Quality, Disputes, Performance). */
+.quality-shell-main.page-panel { margin: 12px; background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 14px; }
+.page-head { position: sticky; top: 0; z-index: 20; padding: 18px 24px 0; background: var(--qa-card); border-radius: 14px 14px 0 0; }
+.page-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; min-height: 36px; }
+.page-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--qa-text); }
+.page-head-right { margin-left: auto; font-size: 12px; color: var(--qa-text-3); }
+.page-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
+.page-head-tabs { margin-top: 8px; border-bottom: 1px solid var(--qa-border); }
+.page-head-tabs button { height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--qa-text-2); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.page-head-tabs button[aria-pressed="true"] { border-bottom-color: var(--qa-text); color: var(--qa-text); font-weight: 600; }
+/* Tabs on the filter row sit on its bottom line. */
+.qfilters.has-tabs { padding-top: 0; padding-bottom: 0; }
+.qfilters.has-tabs > :not(.page-tabs) { margin-block: 10px; }
+.qfilters.has-tabs .page-tabs button { height: 52px !important; margin-bottom: -1px !important; }
+/* Inside the panel the queue is not a second card. */
+.page-panel div:has(> .qfilters), .page-panel div:has(> div > .qfilters) { border: 0 !important; border-radius: 0 !important; }
+.page-panel .qfilters.plain { padding-inline: 0; background: transparent; border-radius: 0; }
+/* Title, first tab and first column share one left edge. */
+.page-panel .page-tabs button:first-child { padding-left: 0 !important; }
+.page-panel div:has(> .qfilters) table tr > :first-child { padding-left: 8px !important; }
+.page-panel .dup-title { display: none !important; } /* the panel header already names the page */

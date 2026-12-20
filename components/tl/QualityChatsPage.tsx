@@ -1,7 +1,7 @@
 'use client';
 import { scoreChange } from '@/lib/score-change';
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, dateItem, listItem, multiItem, rangeItem } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, dateItem, listItem, multiItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'next/navigation';
 import EvalPanel from '@/components/quality/EvalPanel';
@@ -798,20 +798,7 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
         </div>
       )}
 
-      {/* Tab Bar */}
-      {mode !== 'evaluated-only' && (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          marginBottom: 20,
-          flexWrap: 'wrap',
-          gap: 16
-        }}>
-          <div style={{
-            display: 'flex', gap: 4,
-            borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-          }}>
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
             {mode === 'all' && (
               <button style={tabStyle(tab === 'evaluated')} onClick={() => setTab('evaluated')}>
                 Evaluated Chats
@@ -826,9 +813,7 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
               Reviewed Disputes
               {reviewedCount !== null && <CountBadge count={reviewedCount} active={tab === 'reviewed'} />}
             </button>
-          </div>
-        </div>
-      )}
+      </>)}>
 
       {/* Tab Contents */}
       {(mode === 'all' || mode === 'evaluated-only') && (
@@ -854,6 +839,7 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
           </div>
         </>
       )}
+    </QueueTabs>
     </div>
   );
 }

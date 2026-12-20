@@ -166,7 +166,15 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   );
 }
 
-/** The bar above every queue: count on the left; Filters, search and rows-per-page on the right. */
+const TabsContext = React.createContext<React.ReactNode>(null);
+
+/** Puts a page's tabs on the same row as Filters and search, for every QueueBar below. With no tabs it changes nothing,
+ *  so an embedded queue keeps its parent's. */
+export function QueueTabs({ tabs, children }: { tabs: React.ReactNode; children: React.ReactNode }) {
+  return tabs ? <TabsContext.Provider value={tabs}>{children}</TabsContext.Provider> : <>{children}</>;
+}
+
+/** The bar above every queue: tabs or count on the left; Filters, search and rows-per-page on the right. */
 export function QueueBar({ leading, count, items, onReset, search, onSearch, placeholder, pageSize, onPageSize, actions }: {
   leading?: React.ReactNode;
   count: React.ReactNode;
@@ -179,8 +187,10 @@ export function QueueBar({ leading, count, items, onReset, search, onSearch, pla
   onPageSize: (n: number) => void;
   actions?: React.ReactNode;
 }) {
+  const tabs = React.useContext(TabsContext);
   return (
-    <div className="qfilters plain">
+    <div className={`qfilters plain${tabs ? ' has-tabs' : ''}`}>
+      {tabs && <div className="page-tabs">{tabs}</div>}
       {leading}
       <span className="qf-count">{count}</span>
       <FilterMenu items={items} onReset={onReset} />

@@ -2,7 +2,7 @@
 
 import { scoreChange } from '@/lib/score-change';
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, dateItem, listItem, rangeItem, textItem } from '@/components/quality/FilterMenu';
+import { QueueBar, dateItem, listItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
 import { matchesCallSearch } from '@/lib/call-search';
 import React, { useState, useEffect, useCallback, Fragment } from 'react';
 import type { CSSProperties } from 'react';
@@ -410,15 +410,13 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   return (
     <div style={{ fontFamily: SANS, WebkitFontSmoothing: 'antialiased' }}>
       {/* Header */}
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
           {mode === 'disputes-only' ? 'Call Disputes' : 'My Quality Calls'}
         </h1>
       </div>
 
-      {/* Tabs */}
-      {mode !== 'evaluated-only' && (
-        <div style={{ display: 'flex', gap: 6, marginBottom: 20, borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto', }}>
+      <QueueTabs tabs={mode !== 'evaluated-only' && (<>
           {mode === 'all' && (
             <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
               Evaluated Calls
@@ -433,8 +431,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
             Reviewed Disputes
             <CountBadge count={filteredReviewedDisputes.length} active={activeTab === 'reviewed'} />
           </button>
-        </div>
-      )}
+      </>)}>
 
       {/* ── TAB 1: EVALUATED CALLS ────────────────────────────────────────────── */}
       {activeTab === 'evaluated' && (
@@ -957,6 +954,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
           </div>
         </div>
       )}
+    </QueueTabs>
     </div>
   );
 }

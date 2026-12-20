@@ -1,7 +1,7 @@
 'use client';
 
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
@@ -755,7 +755,7 @@ export default function EmailEvaluationPage({
     <div>
       {/* ── Page Header ── */}
       {!embedded && (
-      <div style={{ marginBottom: 20 }}>
+      <div className="dup-title" style={{ marginBottom: 20 }}>
         <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           Email Evaluation
         </h1>
@@ -784,20 +784,7 @@ export default function EmailEvaluationPage({
         </div>
       )}
 
-      {/* ── Tab Bar (Matching ChatEvaluationPage) ── */}
-      {!embedded && (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-        flexWrap: 'wrap',
-        gap: 16,
-      }}>
-        <div style={{
-          display: 'flex', gap: 4,
-          borderBottom: '1px solid var(--qa-border)', flex: 1, minWidth: 0, overflowX: 'auto',
-        }}>
+      <QueueTabs tabs={!embedded && (<>
           {!isTL && (
           <button
             style={tabStyle(tab === 'pending')}
@@ -831,10 +818,7 @@ export default function EmailEvaluationPage({
               <CountBadge count={summary?.unscoredCount ?? (tab === 'unscored' ? items.length : 0)} active={tab === 'unscored'} />
             </button>
           )}
-        </div>
-
-      </div>
-      )}
+      </>)}>
 
       {/* ── One card: filter bar + table + pager (as in the chat tables) ── */}
       <div style={{
@@ -1374,6 +1358,7 @@ export default function EmailEvaluationPage({
         </div>
         <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
       </div>
+    </QueueTabs>
     </div>
   );
 }
