@@ -215,16 +215,16 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
 
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
-    <div style={S({ display: 'flex', minHeight: 'var(--vh100)', fontFamily: 'var(--qa-sans, -apple-system, BlinkMacSystemFont, "Inter", sans-serif)', fontSize: 14, background: 'var(--qa-bg)', color: 'var(--qa-text)' })}>
+    <div className="panel-view" style={S({ display: 'flex', minHeight: 'var(--vh100)', fontFamily: 'var(--qa-sans, -apple-system, BlinkMacSystemFont, "Inter", sans-serif)', fontSize: 14, background: 'var(--qa-bg)', color: 'var(--qa-text)' })}>
 
       {/* ── Main ────────────────────────────────────────────────────────────── */}
-      <main style={S({ flex: 1, minWidth: 0, padding: 32, overflowY: 'auto' })}>
+      <main className="panel-view" style={S({ flex: 1, minWidth: 0, padding: 32, overflowY: 'auto' })}>
 
         {(
           <>
             {/* Page header */}
             <div style={S({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 })}>
-              <h1 style={S({ fontSize: 24, fontWeight: 600, margin: 0 })}>My Analytics</h1>
+              <h1 className="dup-title" style={S({ fontSize: 24, fontWeight: 600, margin: 0 })}>My Analytics</h1>
 
               {/* Time range + date picker */}
               <div ref={timerangeRef} style={S({ position: 'relative' })}>

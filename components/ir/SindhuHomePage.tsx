@@ -1,5 +1,6 @@
 'use client';
 
+import CollapseIcon from '@/components/shell/CollapseIcon';
 import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
@@ -490,7 +491,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
     },
     {
       id: 'chats',
-      title: 'AI Chat',
+      title: 'IR Assistant',
       subtitle: 'IR Chat Support Queue',
       status: 'Active queue',
       href: '/chat',
@@ -535,10 +536,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
               aria-expanded={!collapsed}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="11 17 6 12 11 7" />
-                <polyline points="18 17 13 12 18 7" />
-              </svg>
+              <CollapseIcon />
             </button>
           </div>
 

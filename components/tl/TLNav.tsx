@@ -1,5 +1,6 @@
 'use client';
 
+import CollapseIcon from '@/components/shell/CollapseIcon';
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
@@ -85,12 +86,12 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
       <div className="quality-shell-sidebar-head">
         {!collapsed && <WorkspaceSwitcher />}
         <button type="button" className="quality-shell-sidebar-toggle" onClick={toggle} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
+          <CollapseIcon />
         </button>
       </div>
 
       <div className="tl-nav-scroll">
-        {can('chat:access') && link('chat', '/chat', 'AI Chat')}
+        {can('chat:access') && link('chat', '/chat', 'IR Assistant')}
         {role === 'admin' ? (
           <>
             {/* Quality stays lit on all three of its channels (chat, call and email evaluation). */}

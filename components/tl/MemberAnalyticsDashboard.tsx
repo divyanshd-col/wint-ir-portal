@@ -268,12 +268,12 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
 
   // ── Render ──────────────────────────────────────────────────────────────────────
   return (
-    <div style={{ padding: 32, maxWidth: 1100, margin: '0 auto' }}>
+    <div className="panel-view" style={{ padding: 32, maxWidth: 1100, margin: '0 auto' }}>
 
       {/* ── Page header ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, gap: 16, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>{agents.length <= 1 ? 'My Analytics' : 'Member Analytics'}</h1>
+          <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>{agents.length <= 1 ? 'My Analytics' : 'Member Analytics'}</h1>
 
           {/* Agent selector */}
           <div ref={agentDropRef} style={{ position: 'relative' }}>

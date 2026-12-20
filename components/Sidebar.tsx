@@ -1,5 +1,6 @@
 'use client';
 
+import CollapseIcon from '@/components/shell/CollapseIcon';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import type { SavedConversation } from '@/lib/types';
@@ -74,7 +75,7 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
   // Team leads already have the main sidebar (TLNav), so chat history gets its own panel beside it.
   if (inTlNav) return (
     <aside className="tl-panel tl-panel-chat" aria-label="Chat history">
-      <div className="tl-panel-head">AI Chat</div>
+      <div className="tl-panel-head">IR Assistant</div>
       {chatItems}
     </aside>
   );
@@ -87,7 +88,7 @@ export default function Sidebar({ historyEnabled = false, onRestoreConversation,
           type="button" className="quality-shell-sidebar-toggle" onClick={toggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed} title={collapsed ? 'Expand sidebar' : undefined}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="11 17 6 12 11 7" /><polyline points="18 17 13 12 18 7" /></svg>
+          <CollapseIcon />
         </button>
       </div>
 
