@@ -202,7 +202,7 @@ export function FormattedEmailContent({
         className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 cursor-pointer"
       >
         <span>{showQuoted ? 'Hide quoted thread' : 'Show quoted thread'}</span>
-        <span className="text-[9px]">{showQuoted ? '▲' : '▼'}</span>
+        <span className="text-[11px]">{showQuoted ? '▲' : '▼'}</span>
       </button>
       {showQuoted && (
         <div className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 text-[11.5px] leading-relaxed text-slate-600 dark:text-slate-300 whitespace-pre-wrap font-sans">
@@ -466,27 +466,27 @@ export default function PcgEmailEvalPanel({
   const renderParamScoreBadge = (score: 'yes' | 'half' | 'no' | 'na') => {
     if (score === 'yes') {
       return (
-        <span className="px-[7px] py-[2px] rounded text-[10px] font-bold tracking-[0.02em] bg-[#dcfce7] text-[#166534]">
+        <span className="px-[7px] py-[2px] rounded text-[11px] font-bold tracking-[0.02em] bg-status-success-bg text-accent-active">
           Yes
         </span>
       );
     }
     if (score === 'half') {
       return (
-        <span className="px-[7px] py-[2px] rounded text-[10px] font-bold tracking-[0.02em] bg-[#f4f4f5] text-[#52525b] border border-[#e4e4e7]">
+        <span className="px-[7px] py-[2px] rounded text-[11px] font-bold tracking-[0.02em] bg-surface-tertiary text-[#52525b] border border-edge">
           Half
         </span>
       );
     }
     if (score === 'no') {
       return (
-        <span className="px-[7px] py-[2px] rounded text-[10px] font-bold tracking-[0.02em] bg-[#fee2e2] text-[#b91c1c]">
+        <span className="px-[7px] py-[2px] rounded text-[11px] font-bold tracking-[0.02em] bg-[#fee2e2] text-[#b91c1c]">
           No
         </span>
       );
     }
     return (
-      <span className="px-[7px] py-[2px] rounded text-[10px] font-bold tracking-[0.02em] bg-[#f4f4f5] text-[#71717a] border border-[#e4e4e7]">
+      <span className="px-[7px] py-[2px] rounded text-[11px] font-bold tracking-[0.02em] bg-surface-tertiary text-content-subtle border border-edge">
         NA
       </span>
     );
@@ -625,7 +625,7 @@ export default function PcgEmailEvalPanel({
             className="px-2.5 py-1 text-[11px] font-semibold rounded-[5px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <span>{showJourney ? 'Hide' : 'View'}</span>
-            <span className="text-[9px] opacity-70">{showJourney ? '▲' : '▼'}</span>
+            <span className="text-[11px] opacity-70">{showJourney ? '▲' : '▼'}</span>
           </button>
         </div>
 
@@ -669,7 +669,7 @@ export default function PcgEmailEvalPanel({
                   </span>
 
                   {isActive && (
-                    <span className="text-[10px] font-bold uppercase px-1.5 py-[2px] rounded bg-[#dcfce7] dark:bg-emerald-900/60 text-[#166534] dark:text-emerald-300 border border-[#bbf7d0] dark:border-emerald-800">
+                    <span className="text-[11px] font-bold uppercase px-1.5 py-[2px] rounded bg-status-success-bg dark:bg-emerald-900/60 text-accent-active dark:text-emerald-300 border border-[#bbf7d0] dark:border-emerald-800">
                       Viewing
                     </span>
                   )}
@@ -683,11 +683,11 @@ export default function PcgEmailEvalPanel({
                     <span className="font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5">
                       <span>{reply.authorName}</span>
                       <span
-                        className={`text-[9.5px] font-bold px-1.5 py-[1px] rounded tracking-wide uppercase ${
+                        className={`text-[11px] font-bold px-1.5 py-[1px] rounded tracking-wide uppercase ${
                           reply.authorRole === 'customer'
                             ? 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
                             : reply.authorRole === 'am' || isPcgAm(reply.authorName)
-                              ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                              ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
                               : reply.authorRole === 'tl'
                                 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                                 : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
@@ -798,7 +798,7 @@ export default function PcgEmailEvalPanel({
                           {idx + 1}. {param.name}
                         </span>
                       </label>
-                      <span className="text-[10.5px] text-slate-400 font-medium shrink-0">
+                      <span className="text-[11px] text-slate-400 font-medium shrink-0">
                         ({param.weight}%)
                       </span>
                       <span className="shrink-0">
@@ -838,7 +838,7 @@ export default function PcgEmailEvalPanel({
                 type="button"
                 disabled={disputeSubmitting}
                 onClick={handleRaiseDispute}
-                className="px-3.5 py-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 text-white rounded-md cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                className="ui-btn ui-btn-primary ui-btn-sm cursor-pointer transition-colors"
               >
                 {disputeSubmitting ? 'Submitting…' : 'Submit Dispute'}
               </button>
@@ -875,7 +875,7 @@ export default function PcgEmailEvalPanel({
                     <span className="font-bold text-xs text-slate-900 dark:text-slate-100">
                       {email.customerName}
                     </span>
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wide">
+                    <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 uppercase tracking-wide">
                       Customer
                     </span>
                   </div>
@@ -884,7 +884,7 @@ export default function PcgEmailEvalPanel({
                   </div>
                 </div>
               </div>
-              <span className="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                 Inbound Query
               </span>
             </div>
@@ -922,11 +922,11 @@ export default function PcgEmailEvalPanel({
                       {activeReply.authorName}
                     </span>
                     <span
-                      className={`text-[10px] px-2 py-0.5 rounded font-bold tracking-wide uppercase ${
+                      className={`text-[11px] px-2 py-0.5 rounded font-bold tracking-wide uppercase ${
                         activeReply.authorRole === 'customer'
                           ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                           : activeReply.authorRole === 'am' || isPcgAm(activeReply.authorName)
-                            ? 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                            ? 'bg-teal-100 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200 dark:border-teal-800'
                             : activeReply.authorRole === 'tl'
                               ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                               : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
@@ -1017,7 +1017,7 @@ export default function PcgEmailEvalPanel({
 
               <div className="flex items-center gap-2">
                 {email.disputeStatus === 'pending' && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                  <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
                     DISPUTE PENDING
                   </span>
                 )}
@@ -1190,7 +1190,7 @@ export default function PcgEmailEvalPanel({
                         <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
                           {param.name}
                         </span>
-                        <span className="text-[10px] text-slate-400 shrink-0">({param.weight}%)</span>
+                        <span className="text-[11px] text-slate-400 shrink-0">({param.weight}%)</span>
                       </div>
 
                       {isEditing ? (
@@ -1203,7 +1203,7 @@ export default function PcgEmailEvalPanel({
                               key={opt}
                               type="button"
                               onClick={() => handleParamScoreChange(key, opt)}
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase cursor-pointer border transition-colors ${
+                              className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase cursor-pointer border transition-colors ${
                                 param.score === opt
                                   ? opt === 'yes'
                                     ? 'bg-emerald-600 text-white border-emerald-600'
@@ -1222,7 +1222,7 @@ export default function PcgEmailEvalPanel({
                       ) : (
                         <div className="flex items-center gap-2 shrink-0">
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                               param.score === 'yes'
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                                 : param.score === 'half'
@@ -1273,7 +1273,7 @@ export default function PcgEmailEvalPanel({
                   <button
                     type="button"
                     onClick={handleCancelEdit}
-                    className="px-3 py-1.5 rounded-md text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 cursor-pointer"
+                    className="ui-btn ui-btn-sm text-slate-700 dark:text-slate-200 cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -1281,7 +1281,7 @@ export default function PcgEmailEvalPanel({
                     type="button"
                     onClick={handleSaveEvaluation}
                     disabled={overrideSubmitting}
-                    className="px-4 py-1.5 rounded-md text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 text-white disabled:opacity-60 cursor-pointer transition-colors"
+                    className="ui-btn ui-btn-primary ui-btn-sm cursor-pointer transition-colors"
                   >
                     {overrideSubmitting ? 'Saving…' : 'Save Evaluation'}
                   </button>

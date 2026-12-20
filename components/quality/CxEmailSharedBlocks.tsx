@@ -432,9 +432,9 @@ export function CxEmailOutboundCard({
             <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{safeAuthor}</span>
             <span style={{
               fontSize: 10, fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: 4,
-              background: role === 'customer' ? '#f1f5f9' : role === 'ai' ? '#ede9fe' : '#d1fae5',
-              color: role === 'customer' ? '#475569' : role === 'ai' ? '#5b21b6' : '#065f46',
-              border: role === 'customer' ? '1px solid #e2e8f0' : role === 'ai' ? '1px solid #ddd6fe' : '1px solid #a7f3d0',
+              background: role === 'customer' ? '#f1f5f9' : role === 'ai' ? 'var(--alt-bg)' : '#d1fae5',
+              color: role === 'customer' ? '#475569' : role === 'ai' ? 'var(--alt-fg)' : '#065f46',
+              border: role === 'customer' ? '1px solid #e2e8f0' : role === 'ai' ? '1px solid var(--alt-bd)' : '1px solid #a7f3d0',
             }}>
               {roleLabel}
             </span>
@@ -506,7 +506,7 @@ export function CxEmailScoreCard({
             {score !== null && score !== undefined ? `${Math.round(Number(score))}%` : '—'}
           </div>
           {isOverridden && originalAiScore !== null && originalAiScore !== undefined && (
-            <div style={{ fontSize: 11, color: '#6b21a8', fontWeight: 600 }}>
+            <div style={{ fontSize: 11, color: 'var(--alt-fg)', fontWeight: 600 }}>
               Adjusted from {Math.round(Number(originalAiScore))}%
             </div>
           )}

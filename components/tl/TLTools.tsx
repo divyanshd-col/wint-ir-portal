@@ -386,7 +386,7 @@ export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | '
     <>
       {/* Tool 1: TL Quick Notes */}
       {tool === 'notes' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => onClose()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4" onClick={() => onClose()}>
           <div className="relative bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4 flex-shrink-0">
@@ -431,7 +431,7 @@ export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | '
                   <button
                     type="submit"
                     disabled={!newNoteText.trim()}
-                    className="px-4 py-1.5 bg-black text-white rounded-lg text-xs font-semibold hover:bg-zinc-800 disabled:opacity-40 transition cursor-pointer shadow-xs"
+                    className="ui-btn ui-btn-primary ui-btn-sm transition cursor-pointer"
                   >
                     Save Note
                   </button>
@@ -464,7 +464,7 @@ export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | '
                         >
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-bold text-gray-900">{cat.label}</span>
-                            <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full border ${cat.badge}`}>
+                            <span className={`text-[11px] font-bold px-1.5 py-0.2 rounded-full border ${cat.badge}`}>
                               {categoryNotes.length}
                             </span>
                           </div>
@@ -501,7 +501,7 @@ export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | '
                                         <p className={`text-xs text-gray-800 leading-snug break-words whitespace-pre-wrap ${isFinishing ? 'line-through text-gray-400' : ''}`}>
                                           {note.text}
                                         </p>
-                                        <div className="flex items-center justify-between mt-2 pt-1 border-t border-gray-50 text-[10px] text-gray-400">
+                                        <div className="flex items-center justify-between mt-2 pt-1 border-t border-gray-50 text-[11px] text-gray-400">
                                           <span>{note.timestamp}</span>
                                           <button
                                             type="button"
@@ -538,7 +538,7 @@ export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | '
 
       {/* Tool 2: Company Holidays & Market Settlement Calendar */}
       {tool === 'calendar' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4" onClick={() => onClose()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 backdrop-blur-xs p-4" onClick={() => onClose()}>
           <div className="relative bg-white rounded-2xl shadow-2xl border border-gray-100 p-6 max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 mb-4 flex-shrink-0">
               <div className="flex items-center gap-2">
@@ -604,14 +604,14 @@ export default function TLTools({ tool, onClose, notesKey }: { tool: 'notes' | '
                   <div key={h.id} className="py-3 flex items-center justify-between gap-4 hover:bg-gray-50/70 px-2 rounded-xl transition">
                     <div className="flex items-center gap-3.5">
                       <div className="w-11 h-11 rounded-xl bg-gray-100 flex flex-col items-center justify-center text-gray-900 flex-shrink-0 border border-gray-200/60">
-                        <span className="text-[9px] font-bold tracking-wider uppercase text-gray-500">{h.month}</span>
+                        <span className="text-[11px] font-bold tracking-wider uppercase text-gray-500">{h.month}</span>
                         <span className="text-sm font-extrabold leading-none">{h.dateNum}</span>
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-gray-900">{h.name}</span>
                           {h.isLongWeekend && (
-                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                               Long Weekend
                             </span>
                           )}

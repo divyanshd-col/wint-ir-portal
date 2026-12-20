@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import DateRangePicker from '@/components/quality/DateRangePicker';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 type Period = '7' | '30' | 'custom';
@@ -98,7 +98,7 @@ function Skeleton({ w = 80, h = 16 }: { w?: number; h?: number }) {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>{children}</h2>
+    <h2 className="card-title" style={{ margin: 0 }}>{children}</h2>
   );
 }
 
@@ -124,7 +124,6 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
   const [period, setPeriod] = useState<Period>('7');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [showPicker, setShowPicker] = useState(false);
   const [selectedAgent, setSelectedAgent] = useState(() => initialAgent || urlAgent);
   const [agents, setAgents] = useState<string[]>([]);
   const [data, setData] = useState<MemberData | null>(null);
@@ -221,7 +220,6 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
 
   // ── Handlers ──────────────────────────────────────────────────────────────────
   const handlePeriod = (p: Period) => {
-    if (p === 'custom') { setShowPicker(true); return; }
     setPeriod(p);
     setCustomFrom(''); setCustomTo('');
   };
@@ -229,7 +227,6 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
   const handleCustomApply = (from: string, to: string) => {
     setCustomFrom(from); setCustomTo(to);
     setPeriod('custom');
-    setShowPicker(false);
   };
 
   const handleAgentSelect = (name: string) => {
@@ -344,45 +341,22 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
         </div>
 
         {/* Time range */}
-        <div style={{ position: 'relative' }}>
-          <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
-            {(['7', '30', 'custom'] as Period[]).map((p) => (
-              <button
-                key={p}
-                onClick={() => handlePeriod(p)}
-                style={{
-                  height: 32, padding: '0 14px',
-                  background: period === p ? 'var(--qa-text)' : 'transparent',
-                  border: 0, borderRight: p !== 'custom' ? '1px solid var(--qa-border)' : 'none',
-                  fontSize: 13, fontFamily: 'inherit', cursor: 'pointer',
-                  color: period === p ? 'var(--qa-on-text, #fff)' : 'var(--qa-text-2)',
-                  fontWeight: period === p ? 600 : 400,
-                }}
-              >
-                {p === '7' ? '7 days' : p === '30' ? '30 days' : period === 'custom' && customFrom && customTo ? periodLabel : 'Custom range'}
-              </button>
-            ))}
-          </div>
-          {showPicker && (
-            <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 50 }}>
-              <DateRangePicker
-                onApply={handleCustomApply}
-                onCancel={() => { setShowPicker(false); if (period === 'custom' && !customFrom) setPeriod('7'); }}
-              />
-            </div>
-          )}
-        </div>
+        <PeriodFilter
+          showAll={false}
+          value={{ period, customFrom, customTo }}
+          onChange={v => v.period === 'custom' ? handleCustomApply(v.customFrom!, v.customTo!) : handlePeriod(v.period)}
+        />
       </div>
 
       {/* ── Section 1: Stat cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 32 }}>
         {([
           { label: 'Chats', data: chats },
           { label: 'Calls', data: calls },
           { label: 'Emails', data: data?.channels?.emails },
         ] as { label: string; data: ChannelData | null | undefined }[]).map(({ label, data: cd }) => (
-          <div key={label} style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 20 }}>
-            <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 14 }}>{label}</div>
+          <div key={label} className="stat-card">
+            <div className="stat-label" style={{ marginBottom: 14 }}>{label}</div>
             {loading ? (
               <div style={{ display: 'flex', gap: 16 }}>
                 <Skeleton w={60} h={32} /><Skeleton w={60} h={32} /><Skeleton w={60} h={32} />
@@ -397,12 +371,8 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
                   <div key={item.cap} style={{ display: 'flex', alignItems: 'flex-start', gap: 0 }}>
                     {i > 0 && <div style={{ width: 1, alignSelf: 'stretch', background: 'var(--qa-border)', marginTop: 4, marginBottom: 4, marginLeft: 0 }} />}
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: i > 0 ? '0 16px' : '0 16px 0 0', lineHeight: 1.1 }}>
-                      <span style={{
-                        fontSize: 24, fontWeight: 700, lineHeight: 1,
-                        color: item.empty ? 'var(--qa-text-4)' : 'var(--qa-text)',
-                        fontVariantNumeric: 'tabular-nums',
-                      }}>{item.val}</span>
-                      <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)', marginTop: 6 }}>{item.cap}</span>
+                      <span className="stat-value stat-value-md" style={{ color: item.empty ? 'var(--qa-text-4)' : 'var(--qa-text)' }}>{item.val}</span>
+                      <span className="stat-label" style={{ marginTop: 6 }}>{item.cap}</span>
                       {item.cap === 'CSAT' && label === 'Chats' && (
                         <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 3, fontSize: 11, lineHeight: 1.3 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
@@ -581,7 +551,7 @@ export default function MemberAnalyticsDashboard({ tlName, initialAgent }: Membe
             </div>
             {/* Channel selector */}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>Channel</span>
+              <span className="stat-label">Channel</span>
               <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
                 {(['chats', 'calls', 'emails'] as const).map((ch, idx) => (
                   <button key={ch} onClick={() => setWowChannel(ch)} style={{

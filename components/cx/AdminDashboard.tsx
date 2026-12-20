@@ -2,6 +2,9 @@
 import { useEffect, useState, useCallback, Fragment } from 'react';
 import Link from 'next/link';
 import CxIrPerformanceDashboard from './CxIrPerformanceDashboard';
+import { IqsBadge } from './badges';
+import PeriodFilter from '@/components/quality/PeriodFilter';
+import StatCard from '@/components/shell/StatCard';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type DatePreset = 'today' | '7d' | '30d' | '90d' | 'all' | 'custom';
@@ -83,19 +86,6 @@ function fmtDuration(secs: number | null | undefined): string {
   return remM > 0 ? `${h}h ${remM}m` : `${h}h`;
 }
 
-function IqsPill({ val }: { val: number | null | undefined }) {
-  if (val == null) return <span className="text-gray-400 text-xs font-medium">NIL</span>;
-  const color =
-    val >= 85 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-    val >= 70 ? 'bg-orange-50 text-orange-600 border border-orange-200' :
-                'bg-gray-50 text-gray-500 border border-gray-100';
-  return (
-    <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${color}`}>
-      {val.toFixed(1)}%
-    </span>
-  );
-}
-
 function CsatBadge({ val }: { val: number | null | undefined }) {
   if (val == null) return <span className="text-gray-400 text-xs">—</span>;
   const color =
@@ -127,7 +117,7 @@ function AgentDrawer({ agent, onClose }: { agent: AgentData | null; onClose: () 
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-black/20" onClick={onClose} />
+      <div className="fixed inset-0 bg-black/45" onClick={onClose} />
       <div className="relative bg-white w-full max-w-sm h-full flex flex-col shadow-2xl" style={{ zIndex: 51 }}>
         <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
           <div>
@@ -151,7 +141,7 @@ function AgentDrawer({ agent, onClose }: { agent: AgentData | null; onClose: () 
               { label: 'Handoff', value: fmtDuration(agent.avg_handoff), plain: true },
             ].map(m => (
               <div key={m.label} className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">{m.label}</p>
+                <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">{m.label}</p>
                 <p className={`text-lg font-bold tabular-nums ${m.color || 'text-gray-900'}`}>{m.value}</p>
               </div>
             ))}
@@ -159,7 +149,7 @@ function AgentDrawer({ agent, onClose }: { agent: AgentData | null; onClose: () 
 
           {agent.counterpart && (
             <div className="bg-gray-50 rounded-xl p-3 border border-gray-100 text-xs text-gray-600">
-              <span className="font-semibold text-gray-400 uppercase tracking-wider text-[10px]">Counterpart</span>
+              <span className="font-semibold text-gray-400 uppercase tracking-wider text-[11px]">Counterpart</span>
               <p className="mt-0.5 font-medium text-gray-700">{agent.counterpart}</p>
             </div>
           )}
@@ -284,21 +274,21 @@ function ChannelCard({
       </div>
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Volume</p>
+          <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Volume</p>
           <p className="text-xl font-bold text-gray-900 tabular-nums">{volume.toLocaleString()}</p>
         </div>
         <div>
-          <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">CSAT %</p>
+          <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">CSAT %</p>
           <p className={`text-xl font-bold tabular-nums ${csat == null ? 'text-gray-400' : csat >= 90 ? 'text-emerald-600' : csat >= 75 ? 'text-orange-500' : 'text-gray-500'}`}>
             {csat != null ? `${csat}%` : '—'}
           </p>
         </div>
         <div>
-          <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Avg FRT</p>
+          <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Avg FRT</p>
           <p className="text-sm font-semibold text-gray-700 tabular-nums">{fmtDuration(frt)}</p>
         </div>
         <div>
-          <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Avg Resolution</p>
+          <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Avg Resolution</p>
           <p className={`text-sm font-semibold tabular-nums ${resolution == null ? 'text-gray-400' : 'text-gray-700'}`}>
             {fmtDuration(resolution)}
           </p>
@@ -309,24 +299,6 @@ function ChannelCard({
 }
 
 // ── KPI Card ──────────────────────────────────────────────────────────────────
-function KpiCard({ label, value, sub, onClick, active }: {
-  label: string; value: string; sub?: string;
-  onClick?: () => void; active?: boolean;
-}) {
-  return (
-    <div
-      onClick={onClick}
-      className={`bg-white border rounded-xl p-4 transition ${
-        onClick ? 'cursor-pointer hover:border-emerald-300 hover:shadow-sm' : ''
-      } ${active ? 'border-emerald-400 ring-1 ring-emerald-200' : 'border-gray-100'}`}
-    >
-      <p className="text-[11px] text-gray-500 uppercase tracking-wider font-semibold mb-1">{label}</p>
-      <p className="text-2xl font-bold text-gray-900 tabular-nums">{value}</p>
-      {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
-    </div>
-  );
-}
-
 // ── TeamsView ─────────────────────────────────────────────────────────────────
 function TeamsView() {
   const [teams, setTeams] = useState<TeamStructure[]>([]);
@@ -477,14 +449,7 @@ export default function AdminDashboard() {
     });
   };
 
-  const PRESETS: { id: DatePreset; label: string }[] = [
-    { id: 'today', label: 'Today' },
-    { id: '7d', label: '7 days' },
-    { id: '30d', label: '30 days' },
-    { id: '90d', label: '90 days' },
-    { id: 'all', label: 'All time' },
-    { id: 'custom', label: 'Custom' },
-  ];
+  const PRESETS = [['today', 'Today'], ['7d', '7 days'], ['30d', '30 days'], ['90d', '90 days'], ['all', 'All time']] as const;
 
   const frtSlaPct = overview && overview.with_frt > 0
     ? Math.round((overview.frt_sla_met / overview.with_frt) * 100)
@@ -520,28 +485,14 @@ export default function AdminDashboard() {
 
         {mainTab === 'metrics' && (
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex gap-1">
-              {PRESETS.map(p => (
-                <button
-                  key={p.id}
-                  onClick={() => setPreset(p.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
-                    preset === p.id ? 'bg-emerald-600 text-white' : 'bg-gray-100 text-gray-500 hover:text-gray-700'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            {preset === 'custom' && (
-              <div className="flex items-center gap-2">
-                <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
-                  className="bg-gray-100 border border-gray-100 rounded-lg px-2 py-1 text-xs text-gray-600 focus:outline-none focus:border-gray-200" />
-                <span className="text-gray-400 text-xs">to</span>
-                <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
-                  className="bg-gray-100 border border-gray-100 rounded-lg px-2 py-1 text-xs text-gray-600 focus:outline-none focus:border-gray-200" />
-              </div>
-            )}
+            <PeriodFilter<Exclude<DatePreset, 'custom'>>
+              presets={PRESETS}
+              value={{ period: preset, customFrom, customTo }}
+              onChange={(v) => {
+                setPreset(v.period);
+                if (v.period === 'custom') { setCustomFrom(v.customFrom!); setCustomTo(v.customTo!); }
+              }}
+            />
           </div>
         )}
       </div>
@@ -554,7 +505,7 @@ export default function AdminDashboard() {
       {mainTab === 'teams' && (
         <div className="bg-white border border-gray-100 rounded-xl overflow-hidden">
           <div className="px-5 py-4 border-b border-gray-100">
-            <h2 className="text-gray-900 font-medium">Team Structure</h2>
+            <h2 className="card-title">Team Structure</h2>
             <p className="text-gray-400 text-xs mt-0.5">Teams, TLs, assigned agents and QA reviewers</p>
           </div>
           <TeamsView />
@@ -575,19 +526,19 @@ export default function AdminDashboard() {
           <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
             {loadingOverview ? skeletonCards : (
               <>
-                <KpiCard label="Volume" value={overview?.volume != null ? overview.volume.toLocaleString() : '—'}
+                <StatCard label="Volume" value={overview?.volume != null ? overview.volume.toLocaleString() : '—'}
                   sub={dateFrom ? `from ${dateFrom}` : 'All time'}
                   onClick={() => toggleCard('volume')} active={activeCard === 'volume'} />
-                <KpiCard label="CSAT %" value={overview?.csat_pct != null ? `${overview.csat_pct}%` : '—'}
+                <StatCard label="CSAT %" value={overview?.csat_pct != null ? `${overview.csat_pct}%` : '—'}
                   sub={overview?.with_csat ? `${overview.with_csat} rated` : undefined}
                   onClick={() => toggleCard('csat')} active={activeCard === 'csat'} />
-                <KpiCard label="Avg FRT" value={fmtDuration(overview?.avg_frt)}
+                <StatCard label="Avg FRT" value={fmtDuration(overview?.avg_frt)}
                   sub={frtSlaPct != null ? `${frtSlaPct}% met 3min SLA` : undefined}
                   onClick={() => toggleCard('frt')} active={activeCard === 'frt'} />
-                <KpiCard label="Avg IQS" value={overview?.avg_iqs != null ? `${overview.avg_iqs}%` : '—'}
+                <StatCard label="Avg IQS" value={overview?.avg_iqs != null ? `${overview.avg_iqs}%` : '—'}
                   sub={overview?.iqs_risk ? `${overview.iqs_risk} chats at risk` : undefined}
                   onClick={() => toggleCard('iqs')} active={activeCard === 'iqs'} />
-                <KpiCard label="Avg Resolution" value={fmtDuration(overview?.avg_resolution)}
+                <StatCard label="Avg Resolution" value={fmtDuration(overview?.avg_resolution)}
                   sub={overview?.avg_resolution != null ? (overview.avg_resolution > 36000 ? 'Above 10h target' : 'Within target') : undefined}
                   onClick={() => toggleCard('resolution')} active={activeCard === 'resolution'} />
               </>
@@ -619,9 +570,9 @@ export default function AdminDashboard() {
                       { label: 'Hybrid', val: overview.hybrid_volume },
                     ].filter(c => c.val > 0).map(c => (
                       <div key={c.label}>
-                        <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">{c.label}</p>
+                        <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">{c.label}</p>
                         <p className="text-xl font-bold text-gray-700 tabular-nums">{c.val.toLocaleString()}</p>
-                        <p className="text-[10px] text-gray-400">{Math.round((c.val / overview.volume) * 100)}% of total</p>
+                        <p className="text-[11px] text-gray-400">{Math.round((c.val / overview.volume) * 100)}% of total</p>
                       </div>
                     ))}
                   </div>
@@ -632,16 +583,16 @@ export default function AdminDashboard() {
                   <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">FRT Detail</p>
                   <div className="flex items-center gap-8 text-sm">
                     <div>
-                      <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">SLA Met (≤3 min)</p>
+                      <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">SLA Met (≤3 min)</p>
                       <p className="text-xl font-bold text-gray-700 tabular-nums">{overview.frt_sla_met}</p>
-                      <p className="text-[10px] text-gray-400">{frtSlaPct != null ? `${frtSlaPct}% of ${overview.with_frt} chats` : '—'}</p>
+                      <p className="text-[11px] text-gray-400">{frtSlaPct != null ? `${frtSlaPct}% of ${overview.with_frt} chats` : '—'}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Bot Avg FRT</p>
+                      <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Bot Avg FRT</p>
                       <p className="text-xl font-bold text-gray-700 tabular-nums">{fmtDuration(overview.bot_avg_frt)}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Agent Avg FRT</p>
+                      <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Agent Avg FRT</p>
                       <p className="text-xl font-bold text-gray-700 tabular-nums">{fmtDuration(overview.agent_avg_frt)}</p>
                     </div>
                   </div>
@@ -652,11 +603,11 @@ export default function AdminDashboard() {
                   <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-4">Resolution by Channel</p>
                   <div className="flex items-center gap-8 text-sm">
                     <div>
-                      <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Bot Avg</p>
+                      <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Bot Avg</p>
                       <p className="text-xl font-bold text-gray-700 tabular-nums">{fmtDuration(overview.bot_avg_resolution)}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Agent Avg</p>
+                      <p className="text-[11px] text-gray-400 font-semibold uppercase tracking-wider mb-0.5">Agent Avg</p>
                       <p className="text-xl font-bold text-gray-700 tabular-nums">{fmtDuration(overview.agent_avg_resolution)}</p>
                     </div>
                   </div>
@@ -754,7 +705,7 @@ export default function AdminDashboard() {
                             <td className="px-4 py-3 text-gray-400 tabular-nums">{group.agent_count}</td>
                             <td className="px-4 py-3 text-gray-600 font-medium tabular-nums">{group.volume}</td>
                             <td className="px-4 py-3"><CsatBadge val={group.csat_pct} /></td>
-                            <td className="px-4 py-3"><IqsPill val={group.avg_iqs} /></td>
+                            <td className="px-4 py-3"><IqsBadge iqs={group.avg_iqs} /></td>
                             <td className="px-4 py-3"><ResolutionCell secs={group.avg_resolution} /></td>
                           </tr>
 
@@ -768,14 +719,14 @@ export default function AdminDashboard() {
                               <td className="px-4 py-2.5 pl-8 text-gray-700 text-xs">
                                 <div className="flex items-center gap-2">
                                   <span className="font-semibold">{agent.name}</span>
-                                  <span className="text-[10px] text-emerald-600 opacity-0 group-hover:opacity-100 transition font-medium">Inspect →</span>
+                                  <span className="text-[11px] text-emerald-600 opacity-0 group-hover:opacity-100 transition font-medium">Inspect →</span>
                                 </div>
-                                <span className="text-gray-400 text-[10px]">{counterpartLabel}: {agent.counterpart}</span>
+                                <span className="text-gray-400 text-[11px]">{counterpartLabel}: {agent.counterpart}</span>
                               </td>
                               <td className="px-4 py-2.5 text-gray-400 text-xs">—</td>
                               <td className="px-4 py-2.5 text-gray-600 text-xs font-medium tabular-nums">{agent.volume}</td>
                               <td className="px-4 py-2.5"><CsatBadge val={agent.csat_pct} /></td>
-                              <td className="px-4 py-2.5"><IqsPill val={agent.avg_iqs} /></td>
+                              <td className="px-4 py-2.5"><IqsBadge iqs={agent.avg_iqs} /></td>
                               <td className="px-4 py-2.5"><ResolutionCell secs={agent.avg_resolution} /></td>
                             </tr>
                           ))}

@@ -251,17 +251,17 @@ export default function PcgTlCallsView({
   return (
     <div className="space-y-6">
       {/* ── 1. CONTEXT HEADER ──────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-[#E4E4E7]">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-edge">
         <div>
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-zinc-100 text-zinc-700">
               Executive Console
             </span>
-            <h2 className="text-lg font-bold text-[#111111]">
+            <h2 className="text-lg font-bold text-content">
               TL Call Quality &amp; Analytics
             </h2>
           </div>
-          <p className="text-xs text-[#71717A] mt-1">
+          <p className="text-xs text-content-subtle mt-1">
             Voice call audits, 11-parameter evaluations, dialogue transcripts, and triage exclusion review for Team Leads.
           </p>
         </div>
@@ -269,14 +269,14 @@ export default function PcgTlCallsView({
         {/* Filters on Header Right: Team Lead */}
         <div className="flex items-center gap-3 flex-wrap">
           <div className="flex items-center gap-1.5">
-            <span className="text-xs text-[#71717A] font-semibold">Team Lead:</span>
+            <span className="text-xs text-content-subtle font-semibold">Team Lead:</span>
             <select
               value={selectedTl}
               onChange={(e) => {
                 setSelectedTl(e.target.value);
                 setPage(1);
               }}
-              className="text-xs font-semibold border border-[#E4E4E7] rounded-lg px-2.5 py-1.5 bg-zinc-50 outline-none cursor-pointer focus:border-zinc-900"
+              className="text-xs font-semibold border border-edge rounded-lg px-2.5 py-1.5 bg-zinc-50 outline-none cursor-pointer focus:border-zinc-900"
             >
               {tlOptions.map((tl) => (
                 <option key={tl.id} value={tl.id}>
@@ -291,7 +291,7 @@ export default function PcgTlCallsView({
       {/* ── 2. TOP METRIC CARDS ────────────────────────────────────────────── */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <span className="text-[11px] font-bold text-[#71717A] uppercase tracking-wider">
+          <span className="text-[11px] font-bold text-content-subtle uppercase tracking-wider">
             {selectedTl === 'all'
               ? 'Team Leads Performance Overview'
               : `${selectedTl} Performance Overview`}
@@ -301,63 +301,63 @@ export default function PcgTlCallsView({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {/* Card 1: Avg IQS */}
-          <div className="bg-white p-4 rounded-xl border border-[#E4E4E7]">
+          <div className="stat-card">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+              <p className="stat-label">
                 TL Avg IQS
               </p>
-              <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
                 {activeDateInfo.short}
               </span>
             </div>
             <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-bold tabular-nums text-[#111111]">
+              <span className="stat-value">
                 {summary?.avgIqs != null ? `${summary.avgIqs}%` : '—'}
               </span>
             </div>
-            <p className="text-[11px] text-[#71717A] mt-1">
+            <p className="text-[11px] text-content-subtle mt-1">
               100% AI Automated audits · {activeDateInfo.datesOnly}
             </p>
           </div>
 
           {/* Card 2: RM Pickup Rate */}
-          <div className="bg-white p-4 rounded-xl border border-[#E4E4E7]">
+          <div className="stat-card">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+              <p className="stat-label">
                 RM Pickup Rate
               </p>
-              <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
                 {activeDateInfo.short}
               </span>
             </div>
             <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-bold tabular-nums text-[#111111]">
+              <span className="stat-value">
                 {summary?.rmPickupRate ?? 100}%
               </span>
-              <span className="text-xs text-[#71717A]">pickup</span>
+              <span className="text-xs text-content-subtle">pickup</span>
             </div>
-            <p className="text-[11px] text-[#71717A] mt-1">
+            <p className="text-[11px] text-content-subtle mt-1">
               {summary?.clientAnsweredCalls ?? 0} valid client calls answered by RM · {summary?.clientUnansweredByRm ?? 0} valid client calls unanswered by RM
             </p>
           </div>
 
           {/* Card 3: Excluded Calls */}
-          <div className="bg-white p-4 rounded-xl border border-[#E4E4E7]">
+          <div className="stat-card">
             <div className="flex items-center justify-between">
-              <p className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+              <p className="stat-label">
                 Excluded Calls
               </p>
-              <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
+              <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
                 Triage
               </span>
             </div>
             <div className="flex items-baseline gap-2 mt-1">
-              <span className="text-2xl font-bold tabular-nums text-[#111111]">
+              <span className="stat-value">
                 {summary?.categoryCounts?.excluded ?? 0}
               </span>
-              <span className="text-xs text-[#71717A]">calls</span>
+              <span className="text-xs text-content-subtle">calls</span>
             </div>
-            <p className="text-[11px] text-[#71717A] mt-1">
+            <p className="text-[11px] text-content-subtle mt-1">
               Wrong number, spam, logistics, personal (0% IQS penalty)
             </p>
           </div>
@@ -365,7 +365,7 @@ export default function PcgTlCallsView({
       </div>
 
       {/* ── 3. CATEGORY TABS & EXCLUDED SUB-CATEGORY FILTER BAR ─────────────── */}
-      <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] space-y-3">
+      <div className="bg-white p-4 rounded-xl border border-edge space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -374,8 +374,8 @@ export default function PcgTlCallsView({
                 setPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${selectedCategory === 'all'
-                  ? 'bg-[#111111] text-white shadow-sm'
-                  : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                  ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                  : 'bg-surface-tertiary text-content-subtle hover:text-content'
                 }`}
             >
               All Valid Categories
@@ -386,8 +386,8 @@ export default function PcgTlCallsView({
                 setPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${selectedCategory === '13_pitching'
-                  ? 'bg-[#111111] text-white shadow-sm'
-                  : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                  ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                  : 'bg-surface-tertiary text-content-subtle hover:text-content'
                 }`}
             >
               13% Club / Pitching {summary?.categoryCounts?.pitching ? `(${summary.categoryCounts.pitching})` : ''}
@@ -398,8 +398,8 @@ export default function PcgTlCallsView({
                 setPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${selectedCategory === 'upselling'
-                  ? 'bg-[#111111] text-white shadow-sm'
-                  : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                  ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                  : 'bg-surface-tertiary text-content-subtle hover:text-content'
                 }`}
             >
               Upselling Calls {summary?.categoryCounts?.upselling ? `(${summary.categoryCounts.upselling})` : ''}
@@ -410,8 +410,8 @@ export default function PcgTlCallsView({
                 setPage(1);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${selectedCategory === 'support'
-                  ? 'bg-[#111111] text-white shadow-sm'
-                  : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                  ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                  : 'bg-surface-tertiary text-content-subtle hover:text-content'
                 }`}
             >
               General / Support {summary?.categoryCounts?.support ? `(${summary.categoryCounts.support})` : ''}
@@ -430,7 +430,7 @@ export default function PcgTlCallsView({
               <span>SOP Breached</span>
               {summary?.categoryCounts?.sopBreached != null && summary.categoryCounts.sopBreached > 0 && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${selectedCategory === 'sop_breached' ? 'bg-red-900 text-white' : 'bg-red-200 text-red-900'
+                  className={`px-1.5 py-0.2 rounded-full text-[11px] font-bold ${selectedCategory === 'sop_breached' ? 'bg-red-900 text-white' : 'bg-red-200 text-red-900'
                     }`}
                 >
                   {summary.categoryCounts.sopBreached}
@@ -456,7 +456,7 @@ export default function PcgTlCallsView({
               <span>Excluded Calls</span>
               {summary?.categoryCounts?.excluded != null && (
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${isExcludedView ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-900'
+                  className={`px-1.5 py-0.2 rounded-full text-[11px] font-bold ${isExcludedView ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-900'
                     }`}
                 >
                   {summary.categoryCounts.excluded}
@@ -535,11 +535,11 @@ export default function PcgTlCallsView({
       </div>
 
       {/* ── 4. CALLS AUDIT LIST TABLE ──────────────────────────────────────── */}
-      <div id="pcg-calls-table" className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden">
+      <div id="pcg-calls-table" className="bg-white rounded-xl border border-edge overflow-hidden">
         {/* Table Top Header & Search Bar */}
-        <div className="p-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
+        <div className="p-4 border-b border-edge flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[#111111]">
+            <h3 className="text-sm font-bold text-content">
               {isExcludedView ? 'Excluded Non-Client Calls (Zero IQS Penalty)' : 'Evaluated Call Audits'}
             </h3>
           </div>
@@ -569,7 +569,7 @@ export default function PcgTlCallsView({
                       }
                     }
                   }}
-                  className={`w-20 text-xs border rounded-lg px-3 py-1.5 outline-none shadow-2xs bg-white text-zinc-900 placeholder:text-zinc-400 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${minIqsFilter !== '' ? 'border-[#111111] ring-1 ring-[#111111]' : 'border-[#E4E4E7] focus:border-[#111111]'
+                  className={`w-20 text-xs border rounded-lg px-3 py-1.5 outline-none shadow-2xs bg-white text-zinc-900 placeholder:text-zinc-400 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${minIqsFilter !== '' ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-edge focus:border-[var(--ink)]'
                     }`}
                 />
 
@@ -594,7 +594,7 @@ export default function PcgTlCallsView({
                       }
                     }
                   }}
-                  className={`w-20 text-xs border rounded-lg px-3 py-1.5 outline-none shadow-2xs bg-white text-zinc-900 placeholder:text-zinc-400 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${maxIqsFilter !== '' ? 'border-[#111111] ring-1 ring-[#111111]' : 'border-[#E4E4E7] focus:border-[#111111]'
+                  className={`w-20 text-xs border rounded-lg px-3 py-1.5 outline-none shadow-2xs bg-white text-zinc-900 placeholder:text-zinc-400 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${maxIqsFilter !== '' ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]' : 'border-edge focus:border-[var(--ink)]'
                     }`}
                 />
 
@@ -623,7 +623,7 @@ export default function PcgTlCallsView({
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              className="text-xs border border-[#E4E4E7] rounded-lg px-3 py-1.5 w-52 outline-none focus:border-[#111111] shadow-2xs bg-white"
+              className="text-xs border border-edge rounded-lg px-3 py-1.5 w-52 outline-none focus:border-[var(--ink)] shadow-2xs bg-white"
             />
           </div>
         </div>
@@ -637,7 +637,7 @@ export default function PcgTlCallsView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#FAFAFB] border-b border-[#E4E4E7] text-[#6B6B6B] font-semibold uppercase tracking-wider">
+                <tr className="bg-surface-secondary border-b border-edge text-content-subtle font-semibold uppercase tracking-wider">
                   <th className="py-3 px-4">Caller / RM</th>
                   <th className="py-3 px-4">{isExcludedView ? 'Caller / Contact' : 'Client Name'}</th>
                   <th className="py-3 px-4">Call Category</th>
@@ -646,7 +646,7 @@ export default function PcgTlCallsView({
                   <th className="py-3 px-4 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0F2]">
+              <tbody className="divide-y divide-edge">
                 {calls.map((call) => {
                   const isExpanded = expandedCallId === call.id;
                   return (
@@ -695,7 +695,7 @@ export default function PcgTlCallsView({
                             {call.secondaryCategories && call.secondaryCategories.length > 0 && (
                               <span
                                 title={call.aiCategoryReasoning || `Also discussed: ${call.secondaryCategories.join(', ')}`}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-2xs"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-2xs"
                               >
                                 <span className="font-bold text-zinc-500">+</span>
                                 <span>{call.secondaryCategories.join(', ')}</span>
@@ -744,10 +744,10 @@ export default function PcgTlCallsView({
                             onClick={() => {
                               setExpandedCallId(isExpanded ? null : call.id);
                             }}
-                            className="px-3 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-white font-semibold transition-colors text-xs shadow-sm inline-flex items-center gap-1.5 cursor-pointer"
+                            className="ui-btn ui-btn-primary ui-btn-sm transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                           >
                             <span>{isExpanded ? 'Hide' : 'View Details'}</span>
-                            <span className="text-[10px] opacity-70">{isExpanded ? '▲' : '▼'}</span>
+                            <span className="text-[11px] opacity-70">{isExpanded ? '▲' : '▼'}</span>
                           </button>
                         </td>
                       </tr>
@@ -846,16 +846,16 @@ export default function PcgTlCallsView({
 
         {/* Pagination Controls */}
         {totalPages > 1 && (
-          <div className="p-3.5 border-t border-[#E4E4E7] bg-[#FAFAFB] flex items-center justify-between">
+          <div className="p-3.5 border-t border-edge bg-surface-secondary flex items-center justify-between">
             <button
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E4E4E7] bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-edge bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer"
             >
               ← Previous
             </button>
-            <span className="text-xs text-[#71717A]">
+            <span className="text-xs text-content-subtle">
               Page <span className="font-semibold text-zinc-900">{page}</span> of{' '}
               <span className="font-semibold text-zinc-900">{totalPages}</span> ({totalCalls} total calls)
             </span>
@@ -863,7 +863,7 @@ export default function PcgTlCallsView({
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E4E4E7] bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer"
+              className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-edge bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm cursor-pointer"
             >
               Next →
             </button>

@@ -2,6 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
+import { CsatBadge, IqsBadge } from './badges';
+import PeriodFilter from '@/components/quality/PeriodFilter';
+import StatCard from '@/components/shell/StatCard';
 
 interface Summary {
   total_convs: number;
@@ -55,31 +58,6 @@ function fmt(v: number | null | undefined, decimals = 1, suffix = '') {
   return `${v.toFixed(decimals)}${suffix}`;
 }
 
-function CsatBadge({ pct }: { pct: number | null }) {
-  if (pct == null) return <span className="text-stone-400">—</span>;
-  const color = pct >= 30 ? 'text-red-700 bg-red-50 border border-red-200' : pct >= 15 ? 'text-amber-700 bg-amber-50 border border-amber-200' : 'text-emerald-700 bg-emerald-50 border border-emerald-200';
-  return <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full tabular-nums ${color}`}>{pct.toFixed(1)}%</span>;
-}
-
-function IqsBadge({ iqs }: { iqs: number | null }) {
-  if (iqs == null) return <span className="text-stone-400 font-medium">NIL</span>;
-  const color =
-    iqs >= 85 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-    iqs >= 70 ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                'bg-red-50 text-red-700 border border-red-200';
-  return <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${color}`}>{iqs.toFixed(1)}%</span>;
-}
-
-function SummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="bg-white border border-stone-200 rounded-xl p-4">
-      <p className="text-xs text-stone-500 font-medium uppercase tracking-wider mb-1">{label}</p>
-      <p className="tabular-nums text-2xl font-bold text-stone-800">{value}</p>
-      {sub && <p className="text-xs text-stone-400 mt-1">{sub}</p>}
-    </div>
-  );
-}
-
 export default function TLDashboard() {
   const today = new Date().toISOString().slice(0, 10);
   const thirtyAgo = new Date(Date.now() - 30 * 86400_000).toISOString().slice(0, 10);
@@ -116,18 +94,11 @@ export default function TLDashboard() {
           <h1 className="text-2xl font-semibold text-stone-800">Team Performance</h1>
           <p className="text-sm text-stone-500 mt-0.5">CX team. Conversations &amp; quality overview</p>
         </div>
-        <div className="flex items-center gap-2 text-sm">
-          <label className="text-stone-500">From</label>
-          <input type="date" value={dateFrom} max={dateTo}
-            onChange={e => setDateFrom(e.target.value)}
-            className="border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-          />
-          <label className="text-stone-500">To</label>
-          <input type="date" value={dateTo} min={dateFrom} max={today}
-            onChange={e => setDateTo(e.target.value)}
-            className="border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-          />
-        </div>
+        <PeriodFilter<never>
+          presets={[]}
+          value={{ period: 'custom', customFrom: dateFrom, customTo: dateTo }}
+          onChange={(v) => { setDateFrom(v.customFrom!); setDateTo(v.customTo!); }}
+        />
       </div>
 
       {error && (
@@ -143,14 +114,14 @@ export default function TLDashboard() {
         </div>
       ) : s ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <SummaryCard label="Total Conversations" value={s.total_convs?.toLocaleString() ?? '0'} />
-          <SummaryCard
+          <StatCard label="Total Conversations" value={s.total_convs?.toLocaleString() ?? '0'} />
+          <StatCard
             label="Bad CSAT"
             value={fmt(s.bad_csat_pct, 1, '%')}
             sub={`${s.bad_csat_count} conversations`}
           />
-          <SummaryCard label="Avg IQS Score" value={fmt(s.avg_iqs, 1)} />
-          <SummaryCard
+          <StatCard label="Avg IQS Score" value={fmt(s.avg_iqs, 1)} />
+          <StatCard
             label="Avg Resolution"
             value={s.avg_resolution_mins != null ? `${s.avg_resolution_mins}m` : '—'}
           />
@@ -160,7 +131,7 @@ export default function TLDashboard() {
       {/* Agent performance table */}
       <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-stone-100">
-          <h2 className="text-sm font-semibold text-stone-700">Agent Performance</h2>
+          <h2 className="card-title">Agent Performance</h2>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -191,7 +162,7 @@ export default function TLDashboard() {
                         {a.agent_name}
                         <Link
                           href={`/quality?agent=${encodeURIComponent(a.agent_name)}&tab=log`}
-                          className="text-[10px] text-emerald-600 font-semibold opacity-0 group-hover:opacity-100 transition"
+                          className="text-[11px] text-emerald-600 font-semibold opacity-0 group-hover:opacity-100 transition"
                           onClick={e => e.stopPropagation()}
                         >
                           Quality →
@@ -213,7 +184,7 @@ export default function TLDashboard() {
         {/* IQS Parameter Failures */}
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">IQS Parameter Failures</h2>
+            <h2 className="card-title">IQS Parameter Failures</h2>
             <p className="text-xs text-stone-400 mt-0.5">% of scored conversations where param failed</p>
           </div>
           <div className="p-4 space-y-2.5">
@@ -245,7 +216,7 @@ export default function TLDashboard() {
         {/* Dispositions by Bad CSAT */}
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">Top Dispositions by Bad CSAT</h2>
+            <h2 className="card-title">Top Dispositions by Bad CSAT</h2>
             <p className="text-xs text-stone-400 mt-0.5">Sorted by highest bad CSAT rate</p>
           </div>
           <div className="overflow-x-auto">
@@ -289,7 +260,7 @@ export default function TLDashboard() {
       {(data?.sub_dispositions.length ?? 0) > 0 && (
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">Sub-Disposition Breakdown</h2>
+            <h2 className="card-title">Sub-Disposition Breakdown</h2>
             <p className="text-xs text-stone-400 mt-0.5">Top 10 sub-dispositions by bad CSAT rate</p>
           </div>
           <div className="overflow-x-auto">

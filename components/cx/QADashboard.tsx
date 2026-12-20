@@ -1,6 +1,9 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { CsatBadge, IqsBadge } from './badges';
+import PeriodFilter from '@/components/quality/PeriodFilter';
+import StatCard from '@/components/shell/StatCard';
 
 interface Summary {
   total_convs: number;
@@ -50,35 +53,10 @@ function fmt(v: number | null | undefined, decimals = 1, suffix = '') {
   return `${v.toFixed(decimals)}${suffix}`;
 }
 
-function CsatBadge({ pct }: { pct: number | null }) {
-  if (pct == null) return <span className="text-stone-400">—</span>;
-  const color = pct >= 30 ? 'text-red-600 bg-red-50' : pct >= 15 ? 'text-amber-700 bg-amber-50' : 'text-emerald-700 bg-emerald-50';
-  return <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${color}`}>{pct.toFixed(1)}%</span>;
-}
-
-function IqsBadge({ iqs }: { iqs: number | null }) {
-  if (iqs == null) return <span className="text-stone-400 font-medium">NIL</span>;
-  const color =
-    iqs >= 85 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-    iqs >= 70 ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                'bg-red-50 text-red-700 border border-red-200';
-  return <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold tabular-nums ${color}`}>{iqs.toFixed(1)}%</span>;
-}
-
 function CsatLabelPill({ label }: { label: string | null }) {
   if (!label) return <span className="text-stone-400">—</span>;
   const color = label === 'bad' ? 'bg-red-50 text-red-600' : label === 'could_be_better' ? 'bg-amber-50 text-amber-700' : label === 'good' ? 'bg-emerald-50 text-emerald-700' : 'bg-stone-100 text-stone-500';
   return <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${color}`}>{label.replace(/_/g, ' ')}</span>;
-}
-
-function SummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="bg-white border border-stone-200 rounded-xl p-4">
-      <p className="text-xs text-stone-500 font-medium uppercase tracking-wider mb-1">{label}</p>
-      <p className="tabular-nums text-2xl font-bold text-stone-800">{value}</p>
-      {sub && <p className="text-xs text-stone-400 mt-1">{sub}</p>}
-    </div>
-  );
 }
 
 export default function QADashboard() {
@@ -117,18 +95,11 @@ export default function QADashboard() {
           <h1 className="text-2xl font-semibold text-stone-800">Quality Overview</h1>
           <p className="text-sm text-stone-500 mt-0.5">IQS scores &amp; conversation quality analysis</p>
         </div>
-        <div className="flex items-center gap-2 text-sm">
-          <label className="text-stone-500">From</label>
-          <input type="date" value={dateFrom} max={dateTo}
-            onChange={e => setDateFrom(e.target.value)}
-            className="border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-          />
-          <label className="text-stone-500">To</label>
-          <input type="date" value={dateTo} min={dateFrom} max={today}
-            onChange={e => setDateTo(e.target.value)}
-            className="border border-stone-200 rounded-lg px-2 py-1.5 text-stone-700 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
-          />
-        </div>
+        <PeriodFilter<never>
+          presets={[]}
+          value={{ period: 'custom', customFrom: dateFrom, customTo: dateTo }}
+          onChange={(v) => { setDateFrom(v.customFrom!); setDateTo(v.customTo!); }}
+        />
       </div>
 
       {error && (
@@ -144,17 +115,17 @@ export default function QADashboard() {
         </div>
       ) : s ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <SummaryCard label="Scored Conversations" value={s.scored_count?.toLocaleString() ?? '0'} sub={`of ${s.total_convs?.toLocaleString()} total`} />
-          <SummaryCard label="Avg IQS Score" value={fmt(s.avg_iqs, 1)} sub={`${s.low_iqs_count} below 60`} />
-          <SummaryCard label="Bad CSAT" value={fmt(s.bad_csat_pct, 1, '%')} sub={`${s.bad_csat_count} conversations`} />
-          <SummaryCard label="Low IQS (&lt;60)" value={s.low_iqs_count?.toLocaleString() ?? '0'} sub="needs attention" />
+          <StatCard label="Scored Conversations" value={s.scored_count?.toLocaleString() ?? '0'} sub={`of ${s.total_convs?.toLocaleString()} total`} />
+          <StatCard label="Avg IQS Score" value={fmt(s.avg_iqs, 1)} sub={`${s.low_iqs_count} below 60`} />
+          <StatCard label="Bad CSAT" value={fmt(s.bad_csat_pct, 1, '%')} sub={`${s.bad_csat_count} conversations`} />
+          <StatCard label="Low IQS (&lt;60)" value={s.low_iqs_count?.toLocaleString() ?? '0'} sub="needs attention" />
         </div>
       ) : null}
 
       {/* IQS Parameter Failures — full width with progress bars */}
       <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-stone-100">
-          <h2 className="text-sm font-semibold text-stone-700">IQS Parameter Failure Rates</h2>
+          <h2 className="card-title">IQS Parameter Failure Rates</h2>
           <p className="text-xs text-stone-400 mt-0.5">Sorted by highest failure rate. Identify coaching priorities</p>
         </div>
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
@@ -191,7 +162,7 @@ export default function QADashboard() {
       {/* Agent IQS breakdown */}
       <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
         <div className="px-4 py-3 border-b border-stone-100">
-          <h2 className="text-sm font-semibold text-stone-700">Agent IQS Breakdown</h2>
+          <h2 className="card-title">Agent IQS Breakdown</h2>
           <p className="text-xs text-stone-400 mt-0.5">Sorted by lowest average IQS score first</p>
         </div>
         <div className="overflow-x-auto">
@@ -240,7 +211,7 @@ export default function QADashboard() {
       {(data?.attention.length ?? 0) > 0 && (
         <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
           <div className="px-4 py-3 border-b border-stone-100">
-            <h2 className="text-sm font-semibold text-stone-700">Conversations Needing Attention</h2>
+            <h2 className="card-title">Conversations Needing Attention</h2>
             <p className="text-xs text-stone-400 mt-0.5">Low IQS (&lt;60) or bad CSAT. Up to 20 most recent</p>
           </div>
           <div className="overflow-x-auto">

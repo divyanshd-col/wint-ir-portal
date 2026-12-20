@@ -80,13 +80,16 @@ html { zoom: var(--ui-zoom); }
   --marker-fg:   #ffffff;
   --ink:         #1b201b;  /* primary action surface (Submit) */
   --ink-fg:      #ffffff;
+  --alt-bg: #e0f2f1; --alt-fg: #0f5f5c; --alt-bd: #b2dfdb; /* third category colour (teal), beside green and blue */
+  --chart-1: #1f7a4d; --chart-2: #2b6cb0; --chart-3: #b7791f; --chart-4: #2c7a7b;
+  --chart-5: #8a5a44; --chart-6: #667066; --chart-7: #3c443c; --chart-8: #94a3a0;
   --sunk:        #eef0ec;  /* recessed surface: filter bars, notes */
   --line:        #dde1db;
   --line-strong: #c4cac1;
   --faint:       #667066;  /* low-priority text: table heads, metadata (AA on white; reference #8a938a is 3.2:1) */
 
   /* Font stacks used by the quality pages (same in both themes). */
-  --qa-sans: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  --qa-sans: var(--font-inter), Inter, -apple-system, BlinkMacSystemFont, sans-serif;
   --qa-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --border-radius-md: 8px;
@@ -509,7 +512,7 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .csat-pill.mid { background: var(--sunk); color: var(--qa-text-2); border-color: var(--qa-border); }
 
 /* UISelect: themed replacement for native <select> (see components/quality/UISelect.tsx). */
-.ui-select-btn { width: 100%; height: 32px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-card); color: var(--qa-text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.ui-select-btn { width: 100%; height: 36px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-card); color: var(--qa-text); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .ui-select-btn:hover { background: var(--qa-fill-light); }
 .ui-select-btn.on { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
 .ui-select-btn:disabled { opacity: .5; cursor: not-allowed; }
@@ -768,3 +771,36 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .page-panel .panel-view { display: block !important; height: auto !important; min-height: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: transparent !important; }
 .page-panel .panel-bar { padding-inline: 0 !important; margin-bottom: 16px; }
 .page-panel .dup-title + div:last-child { margin-left: auto; }
+
+/* The one stat card (frame, label, number). In the components layer so a tile can still tint its number with a utility. */
+:root { --card-ink: #111111; --card-label: #6E6B66; --card-sub: #5F5C57; }
+@layer components {
+  .stat-card { background: var(--qa-card); border: 1px solid var(--qa-border-sub); border-radius: 10px; padding: 22px 24px; }
+  .stat-label { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; line-height: 16px; font-weight: 500; text-transform: uppercase; letter-spacing: .09em; color: var(--card-label); }
+  .stat-value { font-family: var(--font-newsreader), Georgia, serif; font-size: clamp(32px, 2.8vw, 42px); line-height: 1.08; font-weight: 500; letter-spacing: -.025em; font-variant-numeric: lining-nums tabular-nums; color: var(--card-ink); }
+  .stat-value-md { font-size: 30px; }  /* several numbers in one card */
+  .stat-value-sm { font-size: 22px; }  /* comparison numbers */
+  .stat-sub { font-size: 12px; line-height: 1.55; color: var(--card-sub); }
+  .card-title { font-family: var(--font-newsreader), Georgia, serif; font-size: 21px; line-height: 1.25; font-weight: 500; letter-spacing: -.012em; color: var(--card-ink); }
+}
+.stat-card :is(.text-gray-400, .text-gray-500, .text-stone-500) { color: var(--card-sub); }
+
+/* One control sheet: 36px (compact 30), radius 8, accent focus, one dropdown look. HRMS (.hrms) keeps its own kit. */
+@layer components {
+  .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--qa-border); background: var(--qa-card); color: var(--qa-text); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .ui-btn:hover { background: var(--qa-fill-light); }
+  .ui-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .ui-btn-primary, .ui-btn-primary:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
+  .ui-btn-primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .ui-btn-danger, .ui-btn-danger:hover { background: var(--fail); border-color: var(--fail); color: #fff; }
+  .ui-btn-sm { height: 30px; padding: 0 12px; font-size: 12px; }
+}
+select:not(.hrms *), input:is([type="text"], [type="search"], [type="date"], [type="number"], [type="email"], [type="password"], :not([type])):not(.hrms *) { border-radius: 8px; min-height: 36px; }
+select.text-xs:not(.hrms *), input.text-xs:not(.hrms *) { min-height: 30px; }
+select:not([multiple]):not(.hrms *) {
+  appearance: none; padding-right: 28px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23808a80' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important; background-position: right 10px center !important;
+}
+/* A borderless field (.border-0) sits inside a box that shows focus itself, so it gets no outline of its own. */
+:is(button, a, input, select, textarea):focus-visible:not(.hrms *, :is(input, textarea).border-0) { outline: 2px solid var(--accent); outline-offset: 1px; }

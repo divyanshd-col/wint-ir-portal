@@ -7,6 +7,7 @@ import {
   formatInr,
 } from '@/lib/tokens/pricing';
 import type { TokenMetricsResponse, ModelUsageMetric, FeatureUsageMetric, TimeSeriesPoint } from '@/lib/tokens/tracker';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -23,7 +24,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 
-const COLORS = ['#1f7a4d', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4', '#10b981', '#6366f1'];
+const COLORS = [1, 2, 3, 4, 5, 6, 7, 8].map(i => `var(--chart-${i})`); // tokens in globals.css / dark-theme.css
 
 export default function TokenUsageClient() {
   const [timeframe, setTimeframe] = useState<'24h' | '7d' | '30d' | 'all' | 'custom'>('30d');
@@ -92,7 +93,7 @@ export default function TokenUsageClient() {
   })) || [];
 
   return (
-    <div className="flex h-screen bg-[#f5f3ee] text-gray-900 font-sans antialiased overflow-hidden">
+    <div className="flex h-screen bg-[var(--page-bg)] text-gray-900 font-sans antialiased overflow-hidden">
       <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
         {/* Header */}
         <header className="bg-white border-b border-gray-200 px-8 py-5 shrink-0 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:sticky sm:top-0 z-10 shadow-xs">
@@ -114,7 +115,7 @@ export default function TokenUsageClient() {
               aria-label="Model"
               value={modelFilter}
               onChange={(e) => setModelFilter(e.target.value)}
-              className="bg-gray-100 hover:bg-gray-200/70 border border-gray-200 text-xs font-semibold rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30 transition"
+              className="bg-gray-100 hover:bg-gray-200/70 border border-gray-200 text-xs font-semibold rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-accent transition"
             >
               <option value="all">All Models</option>
               {options.models.map((m) => (
@@ -128,7 +129,7 @@ export default function TokenUsageClient() {
               value={featureFilter}
               onChange={(e) => setFeatureFilter(e.target.value)}
               aria-label="Feature"
-              className="bg-gray-100 hover:bg-gray-200/70 border border-gray-200 text-xs font-semibold rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30 transition"
+              className="bg-gray-100 hover:bg-gray-200/70 border border-gray-200 text-xs font-semibold rounded-xl px-3 py-2 text-gray-700 focus:outline-none focus:ring-2 focus:ring-accent transition"
             >
               <option value="all">All Features</option>
               {options.features.map((f) => (
@@ -138,38 +139,14 @@ export default function TokenUsageClient() {
               ))}
             </select>
 
-            {/* Timeframe selector pills */}
-            <div className="flex flex-wrap rounded-xl bg-gray-100 p-1 border border-gray-200 text-xs font-semibold">
-              {(
-                [
-                  { id: '24h', label: '24 Hours' },
-                  { id: '7d', label: '7 Days' },
-                  { id: '30d', label: '30 Days' },
-                  { id: 'all', label: 'All Time' },
-                  { id: 'custom', label: 'Custom' },
-                ] as const
-              ).map((tf) => (
-                <button
-                  key={tf.id}
-                  onClick={() => setTimeframe(tf.id)}
-                  className={`px-3 py-1.5 rounded-md transition-all ${
-                    timeframe === tf.id
-                      ? 'bg-white text-gray-900 shadow-xs font-bold'
-                      : 'text-gray-500 hover:text-gray-900'
-                  }`}
-                >
-                  {tf.label}
-                </button>
-              ))}
-            </div>
-
-            {timeframe === 'custom' && (
-              <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
-                <input type="date" aria-label="Start date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className="bg-gray-100 border border-gray-200 rounded-lg px-2 py-1.5 text-gray-700" />
-                to
-                <input type="date" aria-label="End date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className="bg-gray-100 border border-gray-200 rounded-lg px-2 py-1.5 text-gray-700" />
-              </div>
-            )}
+            <PeriodFilter<'24h' | '7d' | '30d' | 'all'>
+              presets={[['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days'], ['all', 'All time']]}
+              value={{ period: timeframe, customFrom: from, customTo: to }}
+              onChange={(v) => {
+                setTimeframe(v.period);
+                if (v.period === 'custom') { setFrom(v.customFrom!); setTo(v.customTo!); }
+              }}
+            />
 
             {/* Refresh Button */}
             <button
@@ -215,7 +192,7 @@ export default function TokenUsageClient() {
           {data?.summary && data.summary.topModel && data.summary.totalTokens > 0 && (
             <div className="bg-gradient-to-r from-emerald-500/10 via-emerald-500/5 to-transparent border border-emerald-200/80 rounded-2xl p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xs">
               <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-[#1f7a4d] flex items-center justify-center text-white shrink-0 shadow-sm">
+                <div className="w-10 h-10 rounded-xl bg-accent flex items-center justify-center text-accent-on shrink-0 shadow-sm">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
                   </svg>
@@ -255,10 +232,10 @@ export default function TokenUsageClient() {
           {/* 4 Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {/* Card 1: Total Token Consumption */}
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div className="stat-card flex flex-col justify-between">
               <div>
-                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Token Consumption</span>
-                <p className="tabular-nums text-2xl font-black text-gray-900 mt-1">
+                <span className="stat-label">Total Token Consumption</span>
+                <p className="stat-value mt-1">
                   {formatTokenCount(data?.summary.totalTokens || 0)}
                 </p>
               </div>
@@ -270,10 +247,10 @@ export default function TokenUsageClient() {
             </div>
 
             {/* Card 2: Estimated Total Cost */}
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div className="stat-card flex flex-col justify-between">
               <div>
-                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Estimated Total Cost</span>
-                <p className="tabular-nums text-2xl font-black text-emerald-700 mt-1">
+                <span className="stat-label">Estimated Total Cost</span>
+                <p className="stat-value !text-accent mt-1">
                   {formatUsd(data?.summary.totalCostUsd || 0)}
                 </p>
               </div>
@@ -284,10 +261,10 @@ export default function TokenUsageClient() {
             </div>
 
             {/* Card 3: Total Requests */}
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div className="stat-card flex flex-col justify-between">
               <div>
-                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total LLM Calls</span>
-                <p className="tabular-nums text-2xl font-black text-gray-900 mt-1">
+                <span className="stat-label">Total LLM Calls</span>
+                <p className="stat-value mt-1">
                   {(data?.summary.totalRequests || 0).toLocaleString()}
                 </p>
               </div>
@@ -299,10 +276,10 @@ export default function TokenUsageClient() {
             </div>
 
             {/* Card 4: Top Feature */}
-            <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
+            <div className="stat-card flex flex-col justify-between">
               <div>
-                <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Primary Workload</span>
-                <p className="text-xl font-bold text-gray-900 mt-1 truncate" title={data?.summary.topFeature}>
+                <span className="stat-label">Primary Workload</span>
+                <p className="stat-value stat-value-sm mt-1 truncate" title={data?.summary.topFeature}>
                   {data?.summary.topFeature || '—'}
                 </p>
               </div>
@@ -316,7 +293,7 @@ export default function TokenUsageClient() {
           <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-gray-900">Model Consumption &amp; Cost Breakdown</h2>
+                <h2 className="card-title">Model Consumption &amp; Cost Breakdown</h2>
                 <p className="text-xs text-gray-500">
                   Detailed comparison across input tokens, output tokens, total tokens, and computed cost
                 </p>
@@ -354,18 +331,18 @@ export default function TokenUsageClient() {
                           <div className="flex items-center gap-2">
                             <span className="font-semibold text-gray-900">{m.displayName}</span>
                             <span
-                              className={`text-[10px] uppercase font-bold px-1.5 py-0.5 rounded-sm ${
+                              className={`text-[11px] uppercase font-bold px-1.5 py-0.5 rounded-sm ${
                                 m.provider === 'anthropic'
                                   ? 'bg-amber-100 text-amber-800'
                                   : m.provider === 'pyannote'
-                                  ? 'bg-purple-100 text-purple-800'
+                                  ? 'bg-teal-100 text-teal-800'
                                   : 'bg-blue-100 text-blue-800'
                               }`}
                             >
                               {m.provider}
                             </span>
                             {idx === 0 && (
-                              <span className="text-[10px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.5 rounded-sm">
+                              <span className="text-[11px] bg-emerald-100 text-emerald-800 font-semibold px-1.5 py-0.5 rounded-sm">
                                 #1 Top
                               </span>
                             )}
@@ -385,7 +362,7 @@ export default function TokenUsageClient() {
                           <div className="flex items-center gap-2">
                             <div className="flex-1 bg-gray-100 rounded-full h-2 overflow-hidden">
                               <div
-                                className="bg-[#1f7a4d] h-full rounded-full transition-all"
+                                className="bg-accent h-full rounded-full transition-all"
                                 style={{ width: `${Math.min(100, m.sharePercent)}%` }}
                               />
                             </div>
@@ -417,7 +394,7 @@ export default function TokenUsageClient() {
             {/* Chart 1: Token Share by Model */}
             <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Token Consumption Share</h3>
+                <h3 className="card-title">Token Consumption Share</h3>
                 <p className="text-xs text-gray-500 mt-0.5">Proportional volume of tokens consumed by each model</p>
               </div>
 
@@ -462,7 +439,7 @@ export default function TokenUsageClient() {
             {/* Chart 2: Usage by Feature */}
             <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs flex flex-col justify-between">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Consumption by Feature</h3>
+                <h3 className="card-title">Consumption by Feature</h3>
                 <p className="text-xs text-gray-500 mt-0.5">Tokens utilized by Quality Scoring, Chat, Call Analysis, etc.</p>
               </div>
 
@@ -493,7 +470,7 @@ export default function TokenUsageClient() {
           <div className="bg-white rounded-2xl border border-gray-200/80 p-6 shadow-xs">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Token Consumption Trend</h3>
+                <h3 className="card-title">Token Consumption Trend</h3>
                 <p className="text-xs text-gray-500 mt-0.5">Total volume of tokens consumed over time</p>
               </div>
               <div className="text-xs text-gray-500 font-medium">
@@ -543,7 +520,7 @@ export default function TokenUsageClient() {
           <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <h3 className="text-sm font-bold text-gray-900">Recent LLM Request Activity</h3>
+                <h3 className="card-title">Recent LLM Request Activity</h3>
                 <p className="text-xs text-gray-500">The 50 most recent model calls</p>
               </div>
             </div>
@@ -605,7 +582,7 @@ export default function TokenUsageClient() {
                         </td>
                         <td className="px-6 py-2.5 text-center font-sans">
                           <span
-                            className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-bold uppercase ${
                               log.status === 'success'
                                 ? 'bg-emerald-100 text-emerald-800'
                                 : 'bg-red-100 text-red-800'

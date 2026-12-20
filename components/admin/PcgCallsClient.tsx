@@ -9,9 +9,7 @@ import PcgScorecardView from './PcgScorecardView';
 import PcgMemberAnalyticsDashboard from './PcgMemberAnalyticsDashboard';
 import PcgTeamAnalyticsDashboard from './PcgTeamAnalyticsDashboard';
 import PcgRmPerformanceDashboard from './PcgRmPerformanceDashboard';
-import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
 import CallEvalPanel from '@/components/quality/CallEvalPanel';
-import { AccountMenu } from '@/components/shell/TopBar';
 import { isSamePcgAgent, isPcgAm, isPcgTl } from '@/lib/pcg/canonical-names';
 import {
   formatPcgCallIqsScoresForPanel,
@@ -24,6 +22,7 @@ import PcgTlCallsView from './PcgTlCallsView';
 import PcgPeriodFilter, { type PcgPeriod } from './PcgPeriodFilter';
 import PcgChatQualityView from './PcgChatQualityView';
 import PcgRmHomeView from './PcgRmHomeView';
+import PcgNav from './PcgNav';
 import PcgEmailQualityView from './PcgEmailQualityView';
 import KeepAliveTab from '@/components/KeepAliveTab';
 
@@ -484,6 +483,19 @@ export default function PcgCallsClient() {
         url.searchParams.delete('disputeTab');
       }
       window.history.pushState({}, '', url.toString());
+    }
+  };
+
+  const openPerformance = () => {
+    if (isPcgAdmin) {
+      setAdminPerfSubTab('team_analytics');
+      handleTabChange('admin_team_perf');
+    } else if (isSwethaTl) {
+      setTlPerfSubTab('member_analytics');
+      handleTabChange('team_perf');
+    } else {
+      setPerfSubTab('analytics');
+      handleTabChange('my_performance');
     }
   };
 
@@ -1402,17 +1414,17 @@ export default function PcgCallsClient() {
   }, [activePersona, teamRms, rms, allKnownRms, activeCohortToggle, selectedTeamName, teamLeads]);
 
   const renderDisputesTable = () => (
-    <div className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden shadow-sm">
-      <div className="p-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-4 bg-[#FAFAFB]/60">
+    <div className="bg-white rounded-xl border border-edge overflow-hidden shadow-sm">
+      <div className="p-4 border-b border-edge flex flex-wrap items-center justify-between gap-4 bg-[#FAFAFB]/60">
         <div>
           <div className="flex items-center gap-2">
-            <h3 className="text-sm font-bold text-[#111111]">
+            <h3 className="text-sm font-bold text-content">
               {activePersona === 'agent'
                 ? (disputeTab === 'raised' ? 'My Quality Disputes Raised' : 'My Quality Disputes Reviewed')
                 : (disputeTab === 'raised' ? 'Team Quality Disputes Raised' : 'Team Quality Disputes Reviewed')}
             </h3>
           </div>
-          <p className="text-xs text-[#71717A] mt-0.5">
+          <p className="text-xs text-content-subtle mt-0.5">
             {disputeTab === 'raised'
               ? (activePersona === 'agent'
                 ? 'Track call evaluations you challenged and review decisions made by your Team Leader.'
@@ -1426,8 +1438,8 @@ export default function PcgCallsClient() {
         <div className="flex items-center gap-2 flex-wrap">
           {/* Dispute Source Filter for Admins & Team Leads */}
           {(activePersona === 'admin' || activePersona === 'tl') && (
-            <div className="inline-flex items-center p-1 bg-[#F4F4F5] rounded-xl border border-[#E4E4E7]">
-              <span className="text-[11px] font-semibold text-[#71717A] px-2">Disputes:</span>
+            <div className="inline-flex items-center p-1 bg-surface-tertiary rounded-xl border border-edge">
+              <span className="text-[11px] font-semibold text-content-subtle px-2">Disputes:</span>
               {(['all', 'rm', 'am', 'tl'] as const).map((src) => (
                 <button
                   key={src}
@@ -1435,8 +1447,8 @@ export default function PcgCallsClient() {
                   onClick={() => setDisputeSourceFilter(src)}
                   className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
                     disputeSourceFilter === src
-                      ? 'bg-white text-[#111111] shadow-sm font-bold'
-                      : 'text-[#71717A] hover:text-[#111111]'
+                      ? 'bg-white text-content shadow-sm font-bold'
+                      : 'text-content-subtle hover:text-content'
                   }`}
                 >
                   {src === 'all' ? 'All' : src === 'rm' ? 'RMs' : src === 'am' ? 'AMs' : activePersona === 'tl' ? 'TLs (My Disputes)' : 'Team Leads'}
@@ -1457,7 +1469,7 @@ export default function PcgCallsClient() {
           ) : (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#FAFAFB] border-b border-[#E4E4E7] text-[#6B6B6B] font-semibold uppercase tracking-wider">
+                <tr className="bg-surface-secondary border-b border-edge text-content-subtle font-semibold uppercase tracking-wider">
                   {activePersona !== 'agent' && <th className="py-3 px-4">Call ID</th>}
                   {activePersona !== 'agent' && <th className="py-3 px-4">RM Name</th>}
                   <th className="py-3 px-4">Category</th>
@@ -1468,7 +1480,7 @@ export default function PcgCallsClient() {
                   <th className="py-3 px-4 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0F2]">
+              <tbody className="divide-y divide-edge">
                 {disputeRaisedCalls.map((call) => {
                   const isExpanded = expandedDisputeId === call.id;
                   const isTlCall = teamLeads.some(t => isSamePcgAgent(t.tlName, call.rmName)) || isPcgTl(call.rmName);
@@ -1541,7 +1553,7 @@ export default function PcgCallsClient() {
                             if (!notif) return null;
                             return (
                               <div className="mt-1 flex items-center gap-1">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
                                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                                   </svg>
@@ -1561,10 +1573,10 @@ export default function PcgCallsClient() {
                             onClick={() => {
                               setExpandedDisputeId(isExpanded ? null : call.id);
                             }}
-                            className="px-3.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-white font-semibold transition-colors text-xs shadow-sm inline-flex items-center gap-1"
+                            className="ui-btn ui-btn-primary ui-btn-sm transition-colors inline-flex items-center gap-1"
                           >
                             <span>{isExpanded ? 'Hide' : canOverride ? 'Review & Override' : 'View Dispute'}</span>
-                            <span className="text-[10px]">{isExpanded ? '▲' : '▼'}</span>
+                            <span className="text-[11px]">{isExpanded ? '▲' : '▼'}</span>
                           </button>
                         </td>
                       </tr>
@@ -1623,7 +1635,7 @@ export default function PcgCallsClient() {
           ) : (
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#FAFAFB] border-b border-[#E4E4E7] text-[#6B6B6B] font-semibold uppercase tracking-wider">
+                <tr className="bg-surface-secondary border-b border-edge text-content-subtle font-semibold uppercase tracking-wider">
                   {activePersona !== 'agent' && <th className="py-3 px-4">Call ID</th>}
                   {activePersona !== 'agent' && <th className="py-3 px-4">RM Name</th>}
                   <th className="py-3 px-4">Category</th>
@@ -1634,7 +1646,7 @@ export default function PcgCallsClient() {
                   <th className="py-3 px-4 text-center">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F0F0F2]">
+              <tbody className="divide-y divide-edge">
                 {disputeReviewedCalls.map((call) => {
                   const isExpanded = expandedDisputeId === call.id;
                   const isTlCall = teamLeads.some(t => isSamePcgAgent(t.tlName, call.rmName)) || isPcgTl(call.rmName);
@@ -1695,7 +1707,7 @@ export default function PcgCallsClient() {
                             if (!notif) return null;
                             return (
                               <div className="mt-1 flex items-center gap-1">
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 whitespace-nowrap">
                                   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
                                   </svg>
@@ -1715,10 +1727,10 @@ export default function PcgCallsClient() {
                             onClick={() => {
                               setExpandedDisputeId(isExpanded ? null : call.id);
                             }}
-                            className="px-3.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-white font-semibold transition-colors text-xs shadow-sm inline-flex items-center gap-1"
+                            className="ui-btn ui-btn-primary ui-btn-sm transition-colors inline-flex items-center gap-1"
                           >
                             <span>{isExpanded ? 'Hide' : 'View Details'}</span>
-                            <span className="text-[10px]">{isExpanded ? '▲' : '▼'}</span>
+                            <span className="text-[11px]">{isExpanded ? '▲' : '▼'}</span>
                           </button>
                         </td>
                       </tr>
@@ -1769,363 +1781,49 @@ export default function PcgCallsClient() {
 
 
   return (
-    <div className="min-h-screen bg-[#f5f3ee] text-[#111111] flex flex-col font-sans">
-      {/* ── TOP HEADER (GLOBAL) ─────────────────────────────────────────── */}
-      <header className="bg-[var(--tb-bg)] border-b border-[var(--tb-border)] px-6 py-3.5 sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#111111] flex items-center justify-center text-white font-bold text-sm">
-            W
+    <div className="min-h-screen bg-[var(--page-bg)] text-content flex font-sans">
+      <PcgNav
+        persona={activePersona}
+        name={loggedInUserName}
+        email={session?.user?.email ?? ''}
+        role={userRole}
+        active={
+          activeTab === 'home' ? 'home'
+            : activeTab === 'quality' ? 'quality'
+            : activeTab === 'disputes_hub' || activeTab === 'disputes' ? 'disputes'
+            : activeTab === 'parameter_definitions' ? 'parameters'
+            : activeTab === 'scorecard' && isPcgAdmin ? 'scorecard'
+            : 'performance'
+        }
+        onNavigate={(key) => {
+          if (key === 'home') handleTabChange('home');
+          else if (key === 'performance') openPerformance();
+          else if (key === 'scorecard') handleTabChange('scorecard');
+          else if (key === 'quality') handleTabChange('quality');
+          else if (key === 'disputes') { setDisputeTab('raised'); handleTabChange('disputes_hub'); }
+          else handleTabChange('parameter_definitions');
+        }}
+      />
+
+      <main className="flex-1 p-6 md:p-8 overflow-y-auto min-w-0 max-w-7xl mx-auto">
+        {/* Calls, TL Calls and the analytics views have their own period control; only Disputes relies on this one. */}
+        {(activeTab === 'disputes' || (activeTab === 'disputes_hub' && disputesChannel === 'calls')) && (
+          <div className="flex justify-end mb-4">
+            <PcgPeriodFilter range={dateRange} start={customStartDate} end={customEndDate}
+              onChange={(r, from, to) => { setDateRange(r); setCustomStartDate(from); setCustomEndDate(to); setPage(1); }} />
           </div>
-          <div>
-            <h1 className="text-base font-bold text-[#111111] leading-none">PCG Analytics</h1>
-          </div>
-        </div>
-
-        {/* Global Date Selector, Workspace Switcher, User Profile */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Global Date Selector */}
-          {/* Calls and TL Calls have the period filter in the page itself, Team / Member Analytics their own period controls;
-              Scorecard, RM Performance, Security and Parameters do not use a date range. Only Disputes still relies on this one. */}
-          {(activeTab === 'disputes' || (activeTab === 'disputes_hub' && disputesChannel === 'calls')) && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-[#71717A] font-semibold">Date Range:</span>
-              <select
-                value={dateRange}
-                onChange={(e) => {
-                  setDateRange(e.target.value as any);
-                  setPage(1);
-                }}
-                className="text-xs font-semibold border border-[#E4E4E7] rounded-lg px-3 py-1.5 bg-white text-[#111111] outline-none shadow-sm cursor-pointer"
-              >
-                <option value="7d">Last 7 Days</option>
-                <option value="30d">Last 30 Days</option>
-                <option value="custom">Custom Range</option>
-              </select>
-
-              {dateRange === 'custom' && (
-                <div className="flex items-center gap-1.5 bg-white border border-[#E4E4E7] px-2 py-1 rounded-lg shadow-sm">
-                  <input
-                    type="date"
-                    value={customStartDate}
-                    onChange={(e) => {
-                      setCustomStartDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="text-xs tabular-nums font-medium bg-zinc-50 border border-[#E4E4E7] rounded px-2 py-1 text-[#111111] outline-none cursor-pointer"
-                  />
-                  <span className="text-xs text-[#71717A] font-medium">to</span>
-                  <input
-                    type="date"
-                    value={customEndDate}
-                    onChange={(e) => {
-                      setCustomEndDate(e.target.value);
-                      setPage(1);
-                    }}
-                    className="text-xs tabular-nums font-medium bg-zinc-50 border border-[#E4E4E7] rounded px-2 py-1 text-[#111111] outline-none cursor-pointer"
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          <div className="flex items-center gap-1.5 ml-2">
-            {hasUnifiedPcgHome && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('home')}
-                aria-label="Home"
-                title="Home"
-                className="w-8 h-8 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-700 cursor-pointer transition"
-              >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                  <polyline points="9 22 9 12 15 12 15 22" />
-                </svg>
-              </button>
-            )}
-            <AccountMenu
-              name={loggedInUserName}
-              email={session?.user?.email ?? ''}
-              role={userRole}
-              roleLabel={userRole === 'agent' ? 'RM' : userRole === 'tl' ? 'Team Lead' : 'Admin'}
-              showSecurity={hasUnifiedPcgHome}
-              settingsHref={isPcgAdmin ? '/settings?section=pcg-users' : undefined}
-            />
-          </div>
-        </div>
-      </header>
-
-      {hasUnifiedPcgHome && activeTab === 'home' ? (
-        <PcgRmHomeView
-          rmName={loggedInUserName || (isPcgAdmin ? 'Admin' : isSwethaTl ? 'Swetha' : 'Diya Sharma')}
-          rmEmail={loggedInUserEmail}
-          sidebarTitle={isPcgAdmin ? 'PCG ADMIN TOOLS' : isSwethaTl ? 'PCG TL TOOLS' : 'PCG RM TOOLS'}
-          onOpenAnalytics={() => {
-            if (isPcgAdmin) {
-              setAdminPerfSubTab('team_analytics');
-              handleTabChange('admin_team_perf');
-            } else if (isSwethaTl) {
-              setTlPerfSubTab('member_analytics');
-              handleTabChange('team_perf');
-            } else {
-              setPerfSubTab('analytics');
-              handleTabChange('my_performance');
-            }
-          }}
-          onOpenQuality={() => {
-            setQualityChannel(isSwethaTl || isPcgAdmin ? 'calls' : 'chats');
-            handleTabChange('quality');
-          }}
-        />
-      ) : (
-      /* ── BODY: SIDEBAR + MAIN CONTENT (EXACT CX TL REPLICATION) ───────── */
-      <div className="flex flex-1 min-h-[calc(var(--vh100)_-_65px)] bg-[#f5f3ee]">
-        {/* Left Sidebar Panel (Replicated from CX TL with Call Quality & RM Scorecard) */}
-        <aside
-          className="w-[240px] shrink-0 bg-[var(--sb-bg)] border-r border-[var(--sb-border)] py-4 select-none"
-        >
-          {/* Workspace switcher at the top of the sidebar (same spot as the CX sidebar) */}
-          {(isSuperAdmin || platformDomain === 'both') && (
-            <div className="pl-4 pr-3 pb-1">
-              <WorkspaceSwitcher />
-            </div>
-          )}
-
-          {/* Section Title */}
-          <div
-            className="quality-shell-sidebar-title"
-          >
-            {activePersona === 'admin' ? 'Admin' : activePersona === 'tl' ? 'Team Lead' : 'Agent'}
-          </div>
-
-          {hasUnifiedPcgHome ? (
-            activeTab === 'admin_team_perf' || (isPcgAdmin && activeTab === 'scorecard') ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('admin_team_perf')}
-                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'admin_team_perf' ? ' active' : ''}`}
-                >
-                  <span>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="20" x2="18" y2="10" />
-                      <line x1="12" y1="20" x2="12" y2="4" />
-                      <line x1="6" y1="20" x2="6" y2="14" />
-                    </svg>
-                  </span>
-                  <span className="quality-shell-sidebar-label">Team Performance</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('scorecard')}
-                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'scorecard' ? ' active' : ''}`}
-                >
-                  <span>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                      <polyline points="14 2 14 8 20 8" />
-                      <line x1="16" y1="13" x2="8" y2="13" />
-                      <line x1="16" y1="17" x2="8" y2="17" />
-                    </svg>
-                  </span>
-                  <span className="quality-shell-sidebar-label">Scorecard</span>
-                </button>
-              </>
-            ) : activeTab === 'my_performance' || activeTab === 'team_perf' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleTabChange(isSwethaTl ? 'team_perf' : 'my_performance')}
-                  className="quality-shell-sidebar-link quality-shell-sidebar-btn active"
-                  style={{ height: 'auto', minHeight: 38, paddingTop: 8, paddingBottom: 8, paddingRight: 12, textAlign: 'left', lineHeight: 1.25, whiteSpace: 'normal' }}
-                >
-                  <span style={{ flexShrink: 0 }}>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="18" y1="20" x2="18" y2="10" />
-                      <line x1="12" y1="20" x2="12" y2="4" />
-                      <line x1="6" y1="20" x2="6" y2="14" />
-                    </svg>
-                  </span>
-                  <span className="quality-shell-sidebar-label" style={{ whiteSpace: 'normal' }}>
-                    {isSwethaTl ? 'Team Performance & Scorecard' : 'My Performance'}
-                  </span>
-                </button>
-              </>
-            ) : (
-              <>
-                {/* 1. Quality */}
-                <button
-                  type="button"
-                  onClick={() => handleTabChange('quality')}
-                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'quality' ? ' active' : ''}`}
-                >
-                  <span>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                    </svg>
-                  </span>
-                  <span className="quality-shell-sidebar-label">Quality</span>
-                </button>
-
-                {/* 2. Disputes */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDisputeTab('raised');
-                    handleTabChange('disputes_hub');
-                  }}
-                  className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'disputes_hub' ? ' active' : ''}`}
-                >
-                  <span>
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-                      <line x1="4" y1="22" x2="4" y2="15" />
-                    </svg>
-                  </span>
-                  <span className="quality-shell-sidebar-label">Disputes</span>
-                </button>
-
-                {/* 3. Quality Parameters (TL & Admin) */}
-                {(isSwethaTl || isPcgAdmin) && (
-                  <button
-                    type="button"
-                    onClick={() => handleTabChange('parameter_definitions')}
-                    className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'parameter_definitions' ? ' active' : ''}`}
-                  >
-                    <span>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-                        <path d="M8 7h8" />
-                        <path d="M8 11h8" />
-                        <path d="M8 15h5" />
-                      </svg>
-                    </span>
-                    <span className="quality-shell-sidebar-label">Quality Parameters</span>
-                  </button>
-                )}
-              </>
-            )
-          ) : (
+        )}
+        {activeTab === 'home' ? (
+          <PcgRmHomeView
+            rmName={loggedInUserName || (isPcgAdmin ? 'Admin' : isSwethaTl ? 'Swetha' : 'Diya Sharma')}
+            onOpenAnalytics={openPerformance}
+            onOpenQuality={() => {
+              setQualityChannel(isSwethaTl || isPcgAdmin ? 'calls' : 'chats');
+              handleTabChange('quality');
+            }}
+          />
+        ) : (
           <>
-          {/* 2. Member Analytics / My Analytics Navigation Link */}
-          <button
-            type="button"
-            onClick={() => handleTabChange('member_analytics')}
-            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'member_analytics' ? ' active' : ''}`}
-          >
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-            </span>
-            <span className="quality-shell-sidebar-label">{activePersona === 'agent' ? 'My Analytics' : 'Member Analytics'}</span>
-          </button>
-
-          {/* 3c. Chat Quality Navigation Link */}
-          <button
-            type="button"
-            onClick={() => handleTabChange('chat_quality')}
-            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'chat_quality' ? ' active' : ''}`}
-          >
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-              </svg>
-            </span>
-            <span className="quality-shell-sidebar-label">Chat Quality</span>
-          </button>
-
-          {/* 3. Call Quality Navigation Link */}
-          <button
-            type="button"
-            onClick={() => handleTabChange('calls')}
-            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'calls' || activeTab === 'disputes' ? ' active' : ''}`}
-          >
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3-8.63 2 2 0 0 1 2-2.18h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z" />
-              </svg>
-            </span>
-            <span className="quality-shell-sidebar-label">Call Quality</span>
-          </button>
-
-          {/* 3d. Email Quality Navigation Link */}
-          <button
-            type="button"
-            onClick={() => handleTabChange('email_quality')}
-            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'email_quality' ? ' active' : ''}`}
-          >
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                <polyline points="22,6 12,13 2,6" />
-              </svg>
-            </span>
-            <span className="quality-shell-sidebar-label">Email Quality</span>
-          </button>
-
-          {/* 4. RM Scorecard Navigation Link */}
-          <button
-            type="button"
-            onClick={() => handleTabChange('scorecard')}
-            className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'scorecard' ? ' active' : ''}`}
-          >
-            <span>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                <polyline points="14 2 14 8 20 8" />
-                <line x1="16" y1="13" x2="8" y2="13" />
-                <line x1="16" y1="17" x2="8" y2="17" />
-                <polyline points="10 9 9 9 8 9" />
-              </svg>
-            </span>
-            <span className="quality-shell-sidebar-label">{activePersona === 'agent' ? 'My Scorecard' : 'RM Scorecard'}</span>
-          </button>
-
-          {/* 6. Quality Parameter Definitions Navigation Link (For TL) */}
-          {activePersona === 'tl' && (
-            <button
-              type="button"
-              onClick={() => handleTabChange('parameter_definitions')}
-              className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'parameter_definitions' ? ' active' : ''}`}
-            >
-              <span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-                  <path d="M8 7h8" />
-                  <path d="M8 11h8" />
-                  <path d="M8 15h5" />
-                </svg>
-              </span>
-              <span className="quality-shell-sidebar-label">Quality Parameters</span>
-            </button>
-          )}
-
-          {/* Bottom section: Security */}
-          {!hasUnifiedPcgHome && (
-          <div className="mt-4 pt-3 border-t border-[var(--sb-border)]">
-            <button
-              type="button"
-              onClick={() => handleTabChange('security')}
-              className={`quality-shell-sidebar-link quality-shell-sidebar-btn${activeTab === 'security' ? ' active' : ''}`}
-            >
-              <span>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
-              </span>
-              <span className="quality-shell-sidebar-label">Security</span>
-            </button>
-          </div>
-          )}
-          </>
-          )}
-        </aside>
-
-        {/* Main Content Area */}
-        <main className="flex-1 p-6 md:p-8 overflow-y-auto min-w-0 max-w-7xl">
           {loadingCallById && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 text-blue-800 rounded-lg text-sm flex items-center gap-2 animate-pulse">
               <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin inline-block"></span>
@@ -2148,8 +1846,8 @@ export default function PcgCallsClient() {
           )}
           {activeTab === 'admin_team_perf' && isPcgAdmin ? (
             <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
-                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+              <div className="flex items-center justify-between border-b border-edge pb-4">
+                <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                   {([
                     ['team_analytics', 'Team Analytics'],
                     ['member_analytics', 'Member Analytics'],
@@ -2232,8 +1930,8 @@ export default function PcgCallsClient() {
             </div>
           ) : activeTab === 'team_perf' && isSwethaTl ? (
             <div className="space-y-6">
-              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-4">
-                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+              <div className="flex items-center justify-between border-b border-edge pb-4">
+                <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                   {([
                     ['member_analytics', 'Member Analytics'],
                     ['scorecard', 'Scorecards'],
@@ -2302,8 +2000,8 @@ export default function PcgCallsClient() {
             </div>
           ) : activeTab === 'my_performance' && isDiyaRm ? (
             <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+              <div className="flex items-center justify-between border-b border-edge pb-3">
+                <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                   {([
                     ['scorecard', 'Scorecard'],
                     ['analytics', 'Analytics'],
@@ -2369,8 +2067,8 @@ export default function PcgCallsClient() {
             </div>
           ) : activeTab === 'quality' && hasUnifiedPcgHome && qualityChannel !== 'calls' ? (
             <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+              <div className="flex items-center justify-between border-b border-edge pb-3">
+                <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                   {([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const).map(([key, label]) => (
                     <button
                       key={key}
@@ -2412,8 +2110,8 @@ export default function PcgCallsClient() {
             </div>
           ) : activeTab === 'disputes_hub' && hasUnifiedPcgHome && disputesChannel !== 'calls' ? (
             <div className="space-y-5">
-              <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-                <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+              <div className="flex items-center justify-between border-b border-edge pb-3">
+                <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                   {([
                     ['chats', 'Chats'],
                     ['calls', 'Calls'],
@@ -2598,8 +2296,8 @@ export default function PcgCallsClient() {
           ) : (
             <div className="space-y-6">
               {hasUnifiedPcgHome && activeTab === 'quality' && (
-                <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-                  <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                <div className="flex items-center justify-between border-b border-edge pb-3">
+                  <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                     {([['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] as const).map(([key, label]) => (
                       <button
                         key={key}
@@ -2618,8 +2316,8 @@ export default function PcgCallsClient() {
                 </div>
               )}
               {hasUnifiedPcgHome && activeTab === 'disputes_hub' && (
-                <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-                  <div className="inline-flex items-center p-1 bg-white border border-[#E4E4E7] rounded-xl shadow-2xs">
+                <div className="flex items-center justify-between border-b border-edge pb-3">
+                  <div className="inline-flex items-center p-1 bg-white border border-edge rounded-xl shadow-2xs">
                     {([
                       ['chats', 'Chats'],
                       ['calls', 'Calls'],
@@ -2643,7 +2341,7 @@ export default function PcgCallsClient() {
               )}
               {/* Call Quality View Header / Switcher: Evaluated Calls / Disputes Raised / Disputes Reviewed */}
               {(!hasUnifiedPcgHome || activeTab === 'disputes_hub') && (
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-[#E4E4E7]">
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-edge">
                 <div className="flex items-center gap-2">
                   {/* 1. Evaluated Calls */}
                   {!hasUnifiedPcgHome && (
@@ -2655,12 +2353,12 @@ export default function PcgCallsClient() {
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                       activeTab === 'calls'
                         ? 'bg-zinc-900 text-white font-bold shadow-sm'
-                        : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-[#E4E4E7]'
+                        : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-edge'
                     }`}
                   >
                     <span>Evaluated Calls</span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                         activeTab === 'calls'
                           ? 'bg-zinc-700 text-white'
                           : 'bg-zinc-100 text-zinc-700'
@@ -2684,17 +2382,17 @@ export default function PcgCallsClient() {
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                       (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'raised'
                         ? 'bg-zinc-900 text-white font-bold shadow-sm'
-                        : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-[#E4E4E7]'
+                        : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-edge'
                     }`}
                   >
                     <span>Disputes Raised</span>
                     {disputeRaisedCalls.length > 0 ? (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white animate-pulse">
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-white animate-pulse">
                         {disputeRaisedCalls.length}
                       </span>
                     ) : (
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                           (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'raised'
                             ? 'bg-zinc-700 text-white'
                             : 'bg-zinc-100 text-zinc-700'
@@ -2718,12 +2416,12 @@ export default function PcgCallsClient() {
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${
                       (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'reviewed'
                         ? 'bg-zinc-900 text-white font-bold shadow-sm'
-                        : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-[#E4E4E7]'
+                        : 'bg-white text-zinc-700 hover:bg-zinc-100 border border-edge'
                     }`}
                   >
                     <span>Disputes Reviewed</span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
                         (activeTab === 'disputes' || activeTab === 'disputes_hub') && disputeTab === 'reviewed'
                           ? 'bg-zinc-700 text-white'
                           : 'bg-zinc-100 text-zinc-700'
@@ -2740,17 +2438,17 @@ export default function PcgCallsClient() {
                 <div className="space-y-6">
                   {/* Persona Header for Disputes - Only for Admin */}
                   {activePersona === 'admin' && (
-                    <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-[#E4E4E7]">
+                    <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-xl border border-edge">
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-zinc-100 text-zinc-700">
                             Executive Console
                           </span>
-                          <h2 className="text-lg font-bold text-[#111111]">
+                          <h2 className="text-lg font-bold text-content">
                             Organization Disputes Console
                           </h2>
                         </div>
-                        <p className="text-xs text-[#71717A] mt-1">
+                        <p className="text-xs text-content-subtle mt-1">
                           Review agent disputes challenging AI scores, audit audio evidence and transcript turns, and submit binding override decisions.
                         </p>
                       </div>
@@ -2763,7 +2461,7 @@ export default function PcgCallsClient() {
                   {/* ── 2. TOP METRIC CARDS ────────────────────────────────────────────── */}
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                      <span className="text-[11px] font-bold text-[#71717A] uppercase tracking-wider">
+                      <span className="text-[11px] font-bold text-content-subtle uppercase tracking-wider">
                         {activePersona === 'agent'
                           ? 'My Call Quality Overview'
                           : activePersona === 'tl'
@@ -2781,9 +2479,9 @@ export default function PcgCallsClient() {
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       {/* Card 1: Quality Score / IQS */}
-                      <div className="bg-white p-4 rounded-xl border border-[#E4E4E7]">
+                      <div className="stat-card">
                         <div className="flex items-center justify-between">
-                          <p className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+                          <p className="stat-label">
                             {activePersona === 'agent'
                               ? 'My Quality Score'
                               : activePersona === 'tl'
@@ -2796,18 +2494,18 @@ export default function PcgCallsClient() {
                                       ? 'Team Avg IQS'
                                       : 'Org Avg IQS'}
                           </p>
-                          <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
+                          <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
                             {activeDateInfo.short}
                           </span>
                         </div>
                         <div className="flex items-baseline gap-2 mt-1">
-                          <span className="text-2xl font-bold tabular-nums text-[#111111]">
+                          <span className="stat-value">
                             {activePersona === 'agent'
                               ? (rmQualityScore ? `${rmQualityScore}%` : '—')
                               : (summary?.avgIqs != null ? `${summary.avgIqs}%` : '—')}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#71717A] mt-1">
+                        <p className="text-[11px] text-content-subtle mt-1">
                           {activePersona === 'admin'
                             ? `100% AI Automated audits · ${activeDateInfo.datesOnly}`
                             : activeDateInfo.datesOnly}
@@ -2815,24 +2513,24 @@ export default function PcgCallsClient() {
                       </div>
 
                       {/* Card 2: RM Pickup Rate */}
-                      <div className="bg-white p-4 rounded-xl border border-[#E4E4E7]">
+                      <div className="stat-card">
                         <div className="flex items-center justify-between">
-                          <p className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+                          <p className="stat-label">
                             RM Pickup Rate
                           </p>
-                          <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
+                          <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded">
                             {activeDateInfo.short}
                           </span>
                         </div>
                         <div className="flex items-baseline gap-2 mt-1">
-                          <span className="text-2xl font-bold tabular-nums text-[#111111]">
+                          <span className="stat-value">
                             {activePersona === 'agent'
                               ? rmCalculatedPickupRate
                               : (summary?.rmPickupRate ?? 100)}%
                           </span>
-                          <span className="text-xs text-[#71717A]">pickup</span>
+                          <span className="text-xs text-content-subtle">pickup</span>
                         </div>
-                        <p className="text-[11px] text-[#71717A] mt-1">
+                        <p className="text-[11px] text-content-subtle mt-1">
                           {activePersona === 'agent'
                             ? `${rmClientAnsweredCalls} valid client calls answered by RM · ${rmClientUnansweredByRm} valid client calls unanswered by RM`
                             : `${summary?.clientAnsweredCalls ?? 0} valid client calls answered by RM · ${summary?.clientUnansweredByRm ?? 0} valid client calls unanswered by RM`}
@@ -2840,35 +2538,35 @@ export default function PcgCallsClient() {
                       </div>
 
                       {/* Card 3: Off-Hours & Weekend Responsiveness */}
-                      <div className="bg-white p-4 rounded-xl border border-[#E4E4E7]">
+                      <div className="stat-card">
                         <div className="flex items-center justify-between">
-                          <p className="text-[11px] font-semibold text-[#71717A] uppercase tracking-wider">
+                          <p className="stat-label">
                             Off-Hours & Weekends
                           </p>
-                          <span className="text-[10px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded" title="Mon–Fri before 10am / after 7pm & all day Sat/Sun">
+                          <span className="text-[11px] font-semibold text-zinc-500 bg-zinc-100 px-1.5 py-0.5 rounded" title="Mon–Fri before 10am / after 7pm & all day Sat/Sun">
                             Off-Hours
                           </span>
                         </div>
                         <div className="flex items-baseline gap-2 mt-1">
                           {(activePersona === 'agent' ? rmOffHoursClientTotal : (summary?.offHoursClientTotal ?? 0)) > 0 ? (
                             <>
-                              <span className="text-2xl font-bold tabular-nums text-[#111111]">
+                              <span className="stat-value">
                                 {activePersona === 'agent'
                                   ? rmOffHoursPickupRate
                                   : (summary?.offHoursPickupRate ?? 0)}%
                               </span>
-                              <span className="text-xs text-[#71717A]">answered</span>
+                              <span className="text-xs text-content-subtle">answered</span>
                             </>
                           ) : (
                             <>
-                              <span className="text-2xl font-bold tabular-nums text-[#71717A]">
+                              <span className="stat-value text-content-subtle">
                                 —
                               </span>
-                              <span className="text-xs text-[#71717A]">no calls</span>
+                              <span className="text-xs text-content-subtle">no calls</span>
                             </>
                           )}
                         </div>
-                        <p className="text-[11px] text-[#71717A] mt-1">
+                        <p className="text-[11px] text-content-subtle mt-1">
                           {(activePersona === 'agent' ? rmOffHoursClientTotal : (summary?.offHoursClientTotal ?? 0)) > 0
                             ? (activePersona === 'agent'
                               ? `${rmOffHoursClientAnswered} of ${rmOffHoursClientTotal} valid client calls answered`
@@ -2895,7 +2593,7 @@ export default function PcgCallsClient() {
                               <div className="flex items-center gap-2">
 
                                 <h3 className="text-sm font-bold text-gray-900">Overall Team Leadership Analytics</h3>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-300">
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-300">
                                   Active Category View
                                 </span>
                               </div>
@@ -2950,19 +2648,19 @@ export default function PcgCallsClient() {
 
                                     <div className="grid grid-cols-4 gap-2 text-center pt-1 border-t border-zinc-200">
                                       <div className="bg-white p-2 rounded-lg border border-zinc-100">
-                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block">Total Calls</span>
+                                        <span className="text-[11px] uppercase font-bold text-zinc-400 block">Total Calls</span>
                                         <span className="text-sm font-bold tabular-nums text-zinc-900">{tl.totalCalls}</span>
                                       </div>
                                       <div className="bg-white p-2 rounded-lg border border-zinc-100">
-                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block">RM Pickup</span>
+                                        <span className="text-[11px] uppercase font-bold text-zinc-400 block">RM Pickup</span>
                                         <span className="text-sm font-bold tabular-nums text-zinc-900">{tl.rmPickupRate ?? tl.clientPickupRate ?? tl.connectRate}%</span>
                                       </div>
                                       <div className="bg-white p-2 rounded-lg border border-zinc-100">
-                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block">Off-Hours</span>
+                                        <span className="text-[11px] uppercase font-bold text-zinc-400 block">Off-Hours</span>
                                         <span className="text-sm font-bold tabular-nums text-zinc-900">{tl.offHoursPickupRate != null ? `${tl.offHoursPickupRate}%` : '—'}</span>
                                       </div>
                                       <div className="bg-white p-2 rounded-lg border border-zinc-100">
-                                        <span className="text-[10px] uppercase font-bold text-zinc-400 block">&lt;85% Attn</span>
+                                        <span className="text-[11px] uppercase font-bold text-zinc-400 block">&lt;85% Attn</span>
                                         <span className="text-sm font-bold tabular-nums text-zinc-900">
                                           {tl.callsUnder85}
                                         </span>
@@ -2970,7 +2668,7 @@ export default function PcgCallsClient() {
                                     </div>
 
                                     <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                                      <span className="text-[10px] text-zinc-400 font-semibold uppercase">Team RMs:</span>
+                                      <span className="text-[11px] text-zinc-400 font-semibold uppercase">Team RMs:</span>
                                       {tl.rms.map((rm) => (
                                         <button
                                           key={rm}
@@ -2996,7 +2694,7 @@ export default function PcgCallsClient() {
                               <div className="flex items-center gap-2">
 
                                 <h3 className="text-sm font-bold text-gray-900">Team-Wide RM Performance Grid</h3>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-300">
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-300">
                                   Active Category View
                                 </span>
                               </div>
@@ -3060,7 +2758,7 @@ export default function PcgCallsClient() {
                                           <p className="font-bold text-sm text-zinc-900 group-hover:text-zinc-700 transition-colors truncate">
                                             {rm.rmName}
                                           </p>
-                                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 shrink-0">
+                                          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 shrink-0">
                                             Team {tlAssignment}
                                           </span>
                                         </div>
@@ -3079,15 +2777,15 @@ export default function PcgCallsClient() {
 
                       {/* 3. Team Coaching Insights (Dedicated Admin Section) */}
                       {selectedCategory === 'ai_coaching_insights' && (
-                        <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden p-6 space-y-6 animate-in fade-in duration-200">
+                        <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden p-6 space-y-6 animate-in fade-in duration-200">
                           {/* Header */}
-                          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#F0F0F2] pb-4">
+                          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--qa-border-sub)] pb-4">
                             <div>
                               <div className="flex items-center gap-2.5">
                                 <h3 className="text-base font-bold text-gray-900">
                                   Team Coaching Insights
                                 </h3>
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-300">
+                                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-800 border border-zinc-300">
                                   100% Team Coverage
                                 </span>
                               </div>
@@ -3108,38 +2806,38 @@ export default function PcgCallsClient() {
                             <div className="space-y-6">
                               {/* Diagnostic KPI Cards */}
                               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                                <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50/50 space-y-1.5">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 block">
+                                <div className="stat-card space-y-1.5">
+                                  <span className="stat-label block">
                                     Team Members Coached
                                   </span>
-                                  <div className="text-2xl font-bold tabular-nums text-gray-900">
+                                  <div className="stat-value">
                                     {new Set(calls.filter(c => c.aiCoachingTip).map(c => c.rmName)).size} RMs
                                   </div>
                                 </div>
 
-                                <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50/50 space-y-1.5">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block">
+                                <div className="stat-card space-y-1.5">
+                                  <span className="stat-label block">
                                     Total AI Coaching Insights
                                   </span>
-                                  <div className="text-2xl font-bold tabular-nums text-gray-900">
+                                  <div className="stat-value">
                                     {calls.filter(c => c.aiCoachingTip).length} Insights
                                   </div>
                                 </div>
 
-                                <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50/50 space-y-1.5">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 block">
+                                <div className="stat-card space-y-1.5">
+                                  <span className="stat-label block">
                                     Calls Under 85%
                                   </span>
-                                  <div className="text-2xl font-bold tabular-nums text-zinc-900">
+                                  <div className="stat-value">
                                     {calls.filter(c => c.iqsScore != null && c.iqsScore < 85).length} Calls
                                   </div>
                                 </div>
 
-                                <div className="p-4 rounded-xl border border-zinc-200 bg-zinc-50/50 space-y-1.5">
-                                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 block">
+                                <div className="stat-card space-y-1.5">
+                                  <span className="stat-label block">
                                     Compliance Flags
                                   </span>
-                                  <div className="text-2xl font-bold tabular-nums text-zinc-900">
+                                  <div className="stat-value">
                                     {calls.filter(c => c.gates?.status === 'FAIL').length} Flags
                                   </div>
                                 </div>
@@ -3152,10 +2850,10 @@ export default function PcgCallsClient() {
                                 </h4>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                   {calls.filter(c => c.aiCoachingTip).slice(0, 6).map((call) => (
-                                    <div key={call.id} className="p-4 rounded-xl border border-[#E4E4E7] bg-white space-y-2">
+                                    <div key={call.id} className="p-4 rounded-xl border border-edge bg-white space-y-2">
                                       <div className="flex items-center justify-between">
                                         <span className="font-bold text-xs text-gray-900">{call.rmName}</span>
-                                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-zinc-100 text-zinc-700">
+                                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-zinc-100 text-zinc-700">
                                           {call.category}
                                         </span>
                                       </div>
@@ -3186,18 +2884,18 @@ export default function PcgCallsClient() {
 
 
                   {/* ── 4. CATEGORY FILTER PILLS ────────────────────────────────────────── */}
-                  <div className="flex flex-col gap-2 bg-white p-3 rounded-xl border border-[#E4E4E7]">
+                  <div className="flex flex-col gap-2 bg-white p-3 rounded-xl border border-edge">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-[#71717A] font-semibold mr-1">Call Category:</span>
+                        <span className="text-xs text-content-subtle font-semibold mr-1">Call Category:</span>
                         <button
                           onClick={() => {
                             setSelectedCategory('all');
                             setPage(1);
                           }}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${selectedCategory === 'all'
-                            ? 'bg-[#111111] text-white shadow-sm'
-                            : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                            ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                            : 'bg-surface-tertiary text-content-subtle hover:text-content'
                             }`}
                         >
                           All Evaluated ({summary?.evaluatedCalls ?? summary?.answeredCalls ?? totalCallsCount})
@@ -3208,8 +2906,8 @@ export default function PcgCallsClient() {
                             setPage(1);
                           }}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${selectedCategory === '13_pitching'
-                            ? 'bg-[#111111] text-white shadow-sm'
-                            : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                            ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                            : 'bg-surface-tertiary text-content-subtle hover:text-content'
                             }`}
                         >
                           13% Club / Pitching {summary?.categoryCounts?.pitching ? `(${summary.categoryCounts.pitching})` : ''}
@@ -3220,8 +2918,8 @@ export default function PcgCallsClient() {
                             setPage(1);
                           }}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${selectedCategory === 'upselling'
-                            ? 'bg-[#111111] text-white shadow-sm'
-                            : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                            ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                            : 'bg-surface-tertiary text-content-subtle hover:text-content'
                             }`}
                         >
                           Upselling Calls {summary?.categoryCounts?.upselling ? `(${summary.categoryCounts.upselling})` : ''}
@@ -3232,8 +2930,8 @@ export default function PcgCallsClient() {
                             setPage(1);
                           }}
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${selectedCategory === 'support'
-                            ? 'bg-[#111111] text-white shadow-sm'
-                            : 'bg-[#F4F4F5] text-[#71717A] hover:text-[#111111]'
+                            ? 'bg-[var(--ink)] text-[var(--ink-fg)] shadow-sm'
+                            : 'bg-surface-tertiary text-content-subtle hover:text-content'
                             }`}
                         >
                           General / Support {summary?.categoryCounts?.support ? `(${summary.categoryCounts.support})` : ''}
@@ -3251,7 +2949,7 @@ export default function PcgCallsClient() {
                           <span className={`w-1.5 h-1.5 rounded-full ${selectedCategory === 'sop_breached' ? 'bg-white' : 'bg-red-600'}`}></span>
                           <span>SOP Breached</span>
                           {summary?.categoryCounts?.sopBreached != null && summary.categoryCounts.sopBreached > 0 && (
-                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${selectedCategory === 'sop_breached' ? 'bg-red-900 text-white' : 'bg-red-200 text-red-900'}`}>
+                            <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-bold ${selectedCategory === 'sop_breached' ? 'bg-red-900 text-white' : 'bg-red-200 text-red-900'}`}>
                               {summary.categoryCounts.sopBreached}
                             </span>
                           )}
@@ -3272,7 +2970,7 @@ export default function PcgCallsClient() {
                         >
                           <span>Excluded Calls</span>
                           {summary?.categoryCounts?.excluded != null && (
-                            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${['excluded', 'hiring', 'telemarketing', 'delivery_logistics', 'wrong_number', 'internal_personal'].includes(selectedCategory) ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-900'}`}>
+                            <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-bold ${['excluded', 'hiring', 'telemarketing', 'delivery_logistics', 'wrong_number', 'internal_personal'].includes(selectedCategory) ? 'bg-amber-700 text-white' : 'bg-amber-200 text-amber-900'}`}>
                               {summary.categoryCounts.excluded}
                             </span>
                           )}
@@ -3326,11 +3024,11 @@ export default function PcgCallsClient() {
 
                   {/* ── 6. CALLS AUDIT LIST ────────────────────────────────────────────── */}
                   {selectedCategory !== 'ai_coaching_insights' && (
-                    <div id="pcg-calls-table" className="bg-white rounded-xl border border-[#E4E4E7] overflow-hidden">
+                    <div id="pcg-calls-table" className="bg-white rounded-xl border border-edge overflow-hidden">
 
-                      <div className="p-4 border-b border-[#E4E4E7] flex flex-wrap items-center justify-between gap-3">
+                      <div className="p-4 border-b border-edge flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h3 className="text-sm font-bold text-[#111111]">
+                          <h3 className="text-sm font-bold text-content">
                             {['excluded', 'hiring', 'telemarketing', 'delivery_logistics', 'wrong_number', 'internal_personal'].includes(selectedCategory)
                               ? 'Excluded Non-Client Calls (Zero IQS Penalty)'
                               : activePersona === 'agent'
@@ -3355,7 +3053,7 @@ export default function PcgCallsClient() {
                                 className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer border ${
                                   showMyCallsOnly
                                     ? 'bg-zinc-900 text-white border-zinc-900 shadow-2xs font-bold'
-                                    : 'bg-white text-zinc-700 border-[#E4E4E7] hover:bg-zinc-50 hover:text-zinc-900 shadow-2xs'
+                                    : 'bg-white text-zinc-700 border-edge hover:bg-zinc-50 hover:text-zinc-900 shadow-2xs'
                                 }`}
                               >
                                 My calls
@@ -3363,7 +3061,7 @@ export default function PcgCallsClient() {
 
                               {!showMyCallsOnly && (
                                 <div className="flex items-center gap-1.5">
-                                  <span className="text-xs text-[#71717A] font-medium">Team Member:</span>
+                                  <span className="text-xs text-content-subtle font-medium">Team Member:</span>
                                   <select
                                     id="table-agent-filter"
                                     value={selectedRmName}
@@ -3371,7 +3069,7 @@ export default function PcgCallsClient() {
                                       setSelectedRmName(e.target.value);
                                       setPage(1);
                                     }}
-                                    className="text-xs font-semibold border border-[#E4E4E7] rounded-lg px-2.5 py-1.5 bg-zinc-50 text-gray-800 outline-none shadow-2xs focus:border-[#111111] cursor-pointer"
+                                    className="text-xs font-semibold border border-edge rounded-lg px-2.5 py-1.5 bg-zinc-50 text-gray-800 outline-none shadow-2xs focus:border-[var(--ink)] cursor-pointer"
                                   >
                                     <option value="all">All Team Members</option>
                                     {availableRmsForTable.map((r: { name: string; count: number }) => (
@@ -3412,8 +3110,8 @@ export default function PcgCallsClient() {
                                   }
                                 }}
                                 className={`w-24 text-xs border rounded-lg px-3 py-1.5 outline-none shadow-2xs bg-white text-zinc-900 placeholder:text-zinc-400 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${minIqsFilter !== ''
-                                  ? 'border-[#111111] ring-1 ring-[#111111]'
-                                  : 'border-[#E4E4E7] focus:border-[#111111]'
+                                  ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]'
+                                  : 'border-edge focus:border-[var(--ink)]'
                                   }`}
                               />
 
@@ -3441,8 +3139,8 @@ export default function PcgCallsClient() {
                                   }
                                 }}
                                 className={`w-24 text-xs border rounded-lg px-3 py-1.5 outline-none shadow-2xs bg-white text-zinc-900 placeholder:text-zinc-400 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none ${maxIqsFilter !== ''
-                                  ? 'border-[#111111] ring-1 ring-[#111111]'
-                                  : 'border-[#E4E4E7] focus:border-[#111111]'
+                                  ? 'border-[var(--ink)] ring-1 ring-[var(--ink)]'
+                                  : 'border-edge focus:border-[var(--ink)]'
                                   }`}
                               />
 
@@ -3469,7 +3167,7 @@ export default function PcgCallsClient() {
                                   setSearchQuery(e.target.value);
                                   setPage(1);
                                 }}
-                                className="text-xs border border-[#E4E4E7] rounded-lg px-3 py-1.5 w-52 outline-none focus:border-[#111111] shadow-2xs bg-white"
+                                className="text-xs border border-edge rounded-lg px-3 py-1.5 w-52 outline-none focus:border-[var(--ink)] shadow-2xs bg-white"
                               />
                             </>
                           )}
@@ -3484,7 +3182,7 @@ export default function PcgCallsClient() {
                         <div className="overflow-x-auto">
                           <table className="w-full text-left border-collapse text-xs">
                             <thead>
-                              <tr className="bg-[#FAFAFB] border-b border-[#E4E4E7] text-[#6B6B6B] font-semibold uppercase tracking-wider">
+                              <tr className="bg-surface-secondary border-b border-edge text-content-subtle font-semibold uppercase tracking-wider">
                                 {activePersona !== 'agent' && <th className="py-3 px-4">{activeCohortToggle === 'tl' ? 'Team Lead' : activeCohortToggle === 'rm' ? 'RM Name' : activeCohortToggle === 'team' ? 'Team / RM' : 'Caller / RM'}</th>}
                                 <th className="py-3 px-4">{['excluded', 'hiring', 'telemarketing', 'delivery_logistics', 'wrong_number', 'internal_personal'].includes(selectedCategory) ? 'Caller / Contact' : 'Client Name'}</th>
                                 <th className="py-3 px-4">Call Category</th>
@@ -3493,7 +3191,7 @@ export default function PcgCallsClient() {
                                 <th className="py-3 px-4 text-center">Action</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-[#F0F0F2]">
+                            <tbody className="divide-y divide-edge">
                               {displayedEvaluatedCalls.map((call) => {
                                 const isExpanded = expandedCallId === call.id;
                                 return (
@@ -3510,7 +3208,7 @@ export default function PcgCallsClient() {
                                           <div className="flex items-center gap-1.5">
                                             <span>{call.rmName}</span>
                                             {['tanisha mittal', 'swetha', 'sravanthi', 'dheeraj bhojwani', 'saiyam rastogi'].some(t => t.toLowerCase() === call.rmName?.toLowerCase()) && (
-                                              <span className="text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
+                                              <span className="text-[11px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
                                                 TL
                                               </span>
                                             )}
@@ -3543,7 +3241,7 @@ export default function PcgCallsClient() {
                                           {call.secondaryCategories && call.secondaryCategories.length > 0 && (
                                             <span
                                               title={call.aiCategoryReasoning || `Also discussed: ${call.secondaryCategories.join(', ')}`}
-                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-2xs"
+                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200 shadow-2xs"
                                             >
                                               <span className="font-bold text-zinc-500">+</span>
                                               <span>{call.secondaryCategories.join(', ')}</span>
@@ -3580,10 +3278,10 @@ export default function PcgCallsClient() {
                                           onClick={() => {
                                             setExpandedCallId(isExpanded ? null : call.id);
                                           }}
-                                          className="px-3 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-white font-semibold transition-colors text-xs shadow-sm inline-flex items-center gap-1.5"
+                                          className="ui-btn ui-btn-primary ui-btn-sm transition-colors inline-flex items-center gap-1.5"
                                         >
                                           <span>{isExpanded ? 'Hide' : (activePersona === 'tl' && !showMyCallsOnly) ? 'Review' : 'View Details'}</span>
-                                          <span className="text-[10px] opacity-70">
+                                          <span className="text-[11px] opacity-70">
                                             {isExpanded ? '▲' : '▼'}
                                           </span>
                                         </button>
@@ -3712,22 +3410,22 @@ export default function PcgCallsClient() {
 
                       {/* Pagination Controls */}
                       {totalPages > 1 && (
-                        <div className="p-3.5 border-t border-[#E4E4E7] bg-[#FAFAFB] flex items-center justify-between">
+                        <div className="p-3.5 border-t border-edge bg-surface-secondary flex items-center justify-between">
                           <button
                             disabled={page <= 1}
                             onClick={() => setPage((p) => Math.max(1, p - 1))}
-                            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E4E4E7] bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+                            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-edge bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
                           >
                             ← Previous
                           </button>
-                          <span className="text-xs text-[#71717A]">
+                          <span className="text-xs text-content-subtle">
                             Page <span className="font-semibold text-zinc-900">{page}</span> of{' '}
                             <span className="font-semibold text-zinc-900">{totalPages}</span>
                           </span>
                           <button
                             disabled={page >= totalPages}
                             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#E4E4E7] bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
+                            className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-edge bg-white text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
                           >
                             Next →
                           </button>
@@ -3739,13 +3437,13 @@ export default function PcgCallsClient() {
               )}
             </div>
           )}
-        </main>
-      </div>
-      )}
+          </>
+        )}
+      </main>
 
       {/* ── SLIDE-OVER CALL VIEW & EVALUATION DRAWER ───────────────────────── */}
       {activeCallAudit && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-sm">
           <div className="w-full max-w-5xl xl:max-w-6xl bg-[#f8fafc] h-full shadow-2xl flex flex-col overflow-y-auto p-4 animate-in slide-in-from-right duration-200">
             {activeCallAudit.isAnswered ? (
               <CallEvalPanel

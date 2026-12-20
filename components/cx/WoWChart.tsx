@@ -1,108 +1,56 @@
 'use client';
 
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ReferenceLine,
-  ResponsiveContainer,
-} from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer } from 'recharts';
 
-interface WoWDataPoint {
-  week_start: string;
-  qa: number | null;
-  csat: number | null;
-  volume: number | null;
-  in_progress?: boolean;
+export interface TrendMetric {
+  key: string;
+  label: string;
+  domain: [number, number | 'auto'];
+  format: (v: number) => string;
+  /** Axis tick text, when the full tooltip format is too long. */
+  tick?: (v: number) => string;
 }
 
 interface WoWChartProps {
-  data: WoWDataPoint[];
-  metrics: ('qa' | 'csat' | 'volume')[];
+  data: ({ week: string } & Record<string, unknown>)[];
+  metrics: TrendMetric[];
+  /** `week` value of the week that has not finished yet. */
+  inProgressWeek?: string;
 }
 
-const METRIC_COLORS = {
-  qa:     '#3b82f6', // blue
-  csat:   '#10b981', // emerald
-  volume: '#f59e0b', // amber
-};
-
-const METRIC_LABELS = {
-  qa:     'QA Score',
-  csat:   'CSAT',
-  volume: 'Volume',
-};
-
-function formatWeek(weekStart: string): string {
+export function formatWeek(weekStart: string): string {
   const d = new Date(weekStart);
   return d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-export default function WoWChart({ data, metrics }: WoWChartProps) {
-  const inProgressWeek = data.find(d => d.in_progress)?.week_start;
-
-  const formatted = data.map(d => ({
-    ...d,
-    week: formatWeek(d.week_start),
-  }));
-
+/** One small chart per metric over the same weeks: different units never share a Y axis. */
+export default function WoWChart({ data, metrics, inProgressWeek }: WoWChartProps) {
+  const tickStyle = { fill: 'var(--qa-text-2)', fontSize: 11 };
   return (
-    <div className="w-full">
-      <ResponsiveContainer width="100%" height={240}>
-        <LineChart data={formatted} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#ffffff12" />
-          <XAxis
-            dataKey="week"
-            tick={{ fill: 'var(--qa-text-2)', fontSize: 11 }}
-            axisLine={{ stroke: '#ffffff15' }}
-            tickLine={false}
-          />
-          <YAxis
-            tick={{ fill: 'var(--qa-text-2)', fontSize: 11 }}
-            axisLine={false}
-            tickLine={false}
-            width={36}
-          />
-          <Tooltip
-            contentStyle={{ background: '#1e1e1e', border: '1px solid #ffffff20', borderRadius: 8, fontSize: 12 }}
-            labelStyle={{ color: 'var(--qa-text-3)' }}
-            itemStyle={{ color: 'var(--qa-border)' }}
-            formatter={(value: any, name: any) => {
-              if (value === null || value === undefined) return ['—', name ?? ''];
-              return [typeof value === 'number' ? value.toFixed(2) : value, name ?? ''];
-            }}
-          />
-          <Legend
-            wrapperStyle={{ fontSize: 12, color: 'var(--qa-text-3)', paddingTop: 8 }}
-          />
-          {inProgressWeek && (
-            <ReferenceLine
-              x={formatWeek(inProgressWeek)}
-              stroke="#6366f1"
-              strokeDasharray="4 4"
-              label={{ value: 'In progress', position: 'top', fill: '#818cf8', fontSize: 10 }}
-            />
-          )}
-          {metrics.map(m => (
-            <Line
-              key={m}
-              type="monotone"
-              dataKey={m}
-              name={METRIC_LABELS[m]}
-              stroke={METRIC_COLORS[m]}
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 5 }}
-              connectNulls={false}
-              strokeDasharray={m === 'qa' && inProgressWeek ? undefined : undefined}
-            />
-          ))}
-        </LineChart>
-      </ResponsiveContainer>
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
+      {metrics.map(m => (
+        <div key={m.key} className="min-w-0">
+          <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)', marginBottom: 4 }}>{m.label}</div>
+          <ResponsiveContainer width="100%" height={180}>
+            <LineChart data={data} margin={{ top: 16, right: 32, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--qa-border)" />
+              <XAxis dataKey="week" tick={tickStyle} axisLine={{ stroke: 'var(--qa-border)' }} tickLine={false} />
+              <YAxis domain={m.domain} tickFormatter={m.tick ?? m.format} tick={tickStyle} axisLine={false} tickLine={false} width={48} />
+              <Tooltip
+                contentStyle={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, fontSize: 12 }}
+                labelStyle={{ color: 'var(--qa-text-2)' }}
+                itemStyle={{ color: 'var(--qa-text)' }}
+                formatter={(value: any) => [typeof value === 'number' ? m.format(value) : '—', m.label]}
+              />
+              {inProgressWeek && (
+                <ReferenceLine x={inProgressWeek} stroke="var(--qa-text-3)" strokeDasharray="4 4"
+                  label={{ value: 'In progress', position: 'top', fill: 'var(--qa-text-3)', fontSize: 10 }} />
+              )}
+              <Line type="monotone" dataKey={m.key} name={m.label} stroke="var(--accent)" strokeWidth={2} dot={{ r: 2 }} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,8 @@
 'use client';
 
+import TicketLinkButton from '@/components/quality/TicketLinkButton';
+import { ExpandToggle, ExpandBackdrop } from '@/components/quality/PanelExpand';
+import { renderContentWithLinks } from '@/components/quality/TranscriptBubbles';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import {
@@ -11,8 +14,9 @@ import {
 import { resolveParamCell } from '@/lib/param-keys';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import { COMPLIANCE_GATES_LIST, resolveChatGateData as resolveGateData, type GateParamState } from '@/components/quality/CxEmailSharedBlocks';
-import { renderWithAttachments } from '@/components/quality/attachments';
 import { isActivityEvent } from '@/components/quality/transcript-events';
+import ScoreRing from '@/components/quality/ScoreRing';
+import { maskText, renderMasked } from '@/components/quality/mask';
 
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -23,7 +27,7 @@ interface ChallengedParam {
 }
 
 interface TranscriptMsg {
-  role: 'user' | 'assistant' | 'bot' | 'system';
+  role: 'user' | 'assistant' | 'bot' | 'system' | 'note';
   content: string;
   timestamp?: string;
 }
@@ -78,28 +82,6 @@ function normalizeParams(raw: Record<string, any> | null, paramOrder: string[], 
     out[pascal] = { score: sc, reasoning: cell.comment ?? cell.reasoning ?? '' };
   }
   return out;
-}
-
-function ScoreRing({ score }: { score: number | null }) {
-  const val = score ?? 0;
-  const r = 27;
-  const circ = 2 * Math.PI * r; // ≈ 169.6
-  const offset = circ - (val / 100) * circ;
-  return (
-    <svg width={64} height={64}>
-      <circle cx={32} cy={32} r={r} stroke="var(--qa-border)" strokeWidth={5} fill="none" />
-      <circle
-        cx={32} cy={32} r={r} stroke="#2D2D31" strokeWidth={5} fill="none"
-        strokeLinecap="round"
-        strokeDasharray={circ}
-        strokeDashoffset={offset}
-        transform="rotate(-90 32 32)"
-      />
-      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={18} fontWeight={700} fill="#111111" fontFamily={SANS}>
-        {score !== null ? val : '—'}
-      </text>
-    </svg>
-  );
 }
 
 export default function IRScorePanel({
@@ -163,6 +145,7 @@ export default function IRScorePanel({
   const [disputeDone, setDisputeDone] = useState(false);
   const [error, setError] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     setActiveTab('agent');
@@ -175,7 +158,7 @@ export default function IRScorePanel({
       .then(d => {
         const raw: any[] = d.timedMessages ?? d.messages ?? d.transcript ?? [];
         const msgs: TranscriptMsg[] = Array.isArray(raw) ? raw.map(m => ({
-          role: m.role ?? (isActivityEvent(m.sender, m.content ?? m.text) ? 'system' : m.sender === 'user' ? 'user' : m.sender === 'bot' ? 'bot' : 'assistant'),
+          role: /^(private|internal) note$/i.test(m.sender ?? '') ? 'note' : m.role ?? (isActivityEvent(m.sender, m.content ?? m.text) ? 'system' : m.sender === 'user' ? 'user' : m.sender === 'bot' ? 'bot' : 'assistant'),
           content: m.content ?? m.text ?? '',
           timestamp: m.timestamp,
         })) : [];
@@ -240,22 +223,106 @@ export default function IRScorePanel({
 
   return (
     <tr style={{ background: 'var(--qa-gray-50)' }}>
-      <td colSpan={colSpan} style={{ padding: '0 16px 16px' }}>
-        <div style={{
-          display: 'flex', height: 520,
-          border: '1px solid var(--qa-border)', borderRadius: 8,
-          background: '#FFFFFF', overflow: 'hidden',
-        }}>
-          {/* ── Left panel ── */}
-          <div style={{
-            // Wider param column, shrinking back to 400 when space is tight so
-            // the transcript pane stays readable.
-            width: 496, minWidth: 400, flexShrink: 1, borderRight: '1px solid var(--qa-border)',
-            display: 'flex', flexDirection: 'column',
-          }}>
+      <td colSpan={colSpan} className="eval-panel-cell" style={{ padding: '0 16px 16px', maxWidth: 0 }}>
+        {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
+        <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={{ border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)' }}>
+          {/* ── Left: transcript (same layout as the call panel) ── */}
+          <div className="eval-pane">
+            <div style={{ height: 52, padding: '0 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>Transcript</span>
+              <TicketLinkButton id={chatId} label={`Chat ${chatId}`} />
+              <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
+            </div>
+
+            {/* Transcript */}
+            <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
+              {txLoading ? (
+                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>Loading transcript…</div>
+              ) : transcript.length === 0 ? (
+                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>No transcript available</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                  {transcript.map((msg, i) => {
+                    const isAgent = msg.role === 'assistant' || msg.role === 'bot';
+                    const isUser = msg.role === 'user';
+                    const isSystem = msg.role === 'system';
+
+                    const formatTs = (ts?: string) => {
+                      if (!ts) return '';
+                      const d = new Date(ts);
+                      if (isNaN(d.getTime())) return String(ts);
+                      return d.toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true,
+                      });
+                    };
+
+                    // Private notes: collapsed and secrets masked, as in the QA chat view
+                    if (msg.role === 'note') {
+                      return (
+                        <details key={i} className="eval-note">
+                          <summary>
+                            <span style={{ flexShrink: 0 }}>Robylon AI note{msg.timestamp ? ' · ' + formatTs(msg.timestamp) : ''}</span>
+                            <span className="preview">{maskText(msg.content)}</span>
+                          </summary>
+                          <pre>{renderMasked(msg.content)}</pre>
+                        </details>
+                      );
+                    }
+
+                    if (isSystem) {
+                      const systemTime = msg.timestamp
+                        ? '  •  ' + formatTs(msg.timestamp)
+                        : '';
+                      return (
+                        <div key={i} style={{ marginTop: i === 0 ? 0 : 8 }}>
+                          <div style={{
+                            background: 'var(--qa-gray-50)', border: '1px solid var(--qa-border-sub)', borderRadius: 8,
+                            fontSize: 12, fontStyle: 'italic', color: 'var(--qa-text-2)',
+                            textAlign: 'center', padding: '8px 14px', lineHeight: 1.5,
+                          }}>
+                            {msg.content}{systemTime}
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const timeStr = msg.timestamp ? formatTs(msg.timestamp) : '';
+                    const roleLabel = isUser ? 'INVESTOR' : msg.role === 'assistant' ? 'IR EXECUTIVE' : 'BOT';
+
+                    return (
+                      <div key={i} style={{ marginTop: i === 0 ? 0 : 8, display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-start' : 'flex-end' }}>
+                        <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginBottom: 4 }}>
+                          {roleLabel}{timeStr ? ` · ${timeStr}` : ''}
+                        </div>
+                        <div style={{
+                          background: isUser ? 'var(--tx-cust-bg)' : 'var(--tx-agent-bg)',
+                          color: isUser ? 'var(--tx-cust-fg)' : 'var(--tx-agent-fg)',
+                          padding: '10px 14px', borderRadius: 18,
+                          fontSize: 13, lineHeight: 1.5, maxWidth: '76%', overflowWrap: 'anywhere',
+                        }}>
+                          {renderContentWithLinks(maskText(msg.content), !isUser)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* ── Right: score and parameters ── */}
+          <div className="eval-pane">
             {/* Header */}
-            <div style={{ padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <div style={{
+              padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0,
+              display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1, minWidth: 200 }}>
                 <ScoreRing score={displayedScore} />
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>{agentName || '—'}</div>
@@ -265,7 +332,124 @@ export default function IRScorePanel({
                   </div>
                 </div>
               </div>
+
+              {/* Dispute actions */}
+              {mode === 'evaluated' && !disputeDone && !disputing && !hideRaiseDisputeButton && (
+                <button
+                  style={{
+                    height: 32, padding: '0 16px', borderRadius: 8,
+                    background: '#FFFFFF', border: '1px solid var(--qa-border)',
+                    fontSize: 13, fontWeight: 500, color: 'var(--qa-text)', cursor: 'pointer', fontFamily: SANS,
+                  }}
+                  onClick={startDisputing}
+                >
+                  Raise Dispute
+                </button>
+              )}
+              {mode === 'evaluated' && disputeDone && (
+                <span style={{ fontSize: 13, color: 'var(--qa-text-3)' }}>Dispute raised</span>
+              )}
+              {mode === 'pending' && (
+                <span style={{ fontSize: 13, color: 'var(--qa-text-3)' }}>{pendingStatusLabel}</span>
+              )}
+              {mode === 'reviewed' && (
+                <span style={{ fontSize: 13, color: 'var(--qa-text-3)' }}>{reviewedOutcome}{reviewedBy ? ` by ${reviewedBy}` : ''}</span>
+              )}
+
+              {error && !disputing && <span style={{ fontSize: 12, color: '#DC2626' }}>{error}</span>}
+
+              {/* Close */}
+              <button
+                style={{
+                  width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 8,
+                  background: '#FFFFFF', color: 'var(--qa-text-2)', cursor: 'pointer',
+                  fontSize: 16, lineHeight: 1,
+                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  fontFamily: SANS,
+                }}
+                onClick={onClose}
+              >
+                ×
+              </button>
             </div>
+
+            {/* QA Review / Resolution Banner */}
+            {(mode === 'reviewed' || reviewNote) && (
+              <div style={{
+                margin: '12px 16px',
+                padding: '10px 14px',
+                borderRadius: 8,
+                background: isRejected ? '#fef2f2' : '#f0fdf4',
+                border: `1px solid ${isRejected ? '#fecaca' : '#bbf7d0'}`,
+                fontSize: 12,
+                color: isRejected ? '#991b1b' : '#166534',
+                flexShrink: 0,
+              }}>
+                <div style={{ fontWeight: 600, marginBottom: reviewNote ? 4 : 0 }}>
+                  QA Review: {reviewedOutcome}{reviewedBy ? ` by ${reviewedBy}` : ''}{reviewedAt ? ` · ${new Date(reviewedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}
+                  {originalScore != null && displayedScore != null && originalScore !== displayedScore && (
+                    <span style={{ marginLeft: 8, fontWeight: 500, color: 'var(--qa-text-2, #6B6B6B)' }}>
+                      (Score revised: <span style={{ textDecoration: 'line-through' }}>{originalScore}</span> → <strong style={{ color: '#166534' }}>{displayedScore}</strong>)
+                    </span>
+                  )}
+                </div>
+                {reviewNote && <div style={{ color: isRejected ? '#7f1d1d' : '#14532d', lineHeight: 1.4 }}>{reviewNote}</div>}
+              </div>
+            )}
+
+            {/* Dispute compose area */}
+            {mode === 'evaluated' && disputing && (
+              <div style={{
+                flexShrink: 0, padding: '14px 16px',
+                borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)',
+              }}>
+                <div style={{ fontSize: 13, color: 'var(--qa-text-2)', marginBottom: 8 }}>Reason for dispute</div>
+                <textarea
+                  ref={textareaRef}
+                  style={{
+                    width: '100%', height: 80, border: '1px solid var(--qa-border)', borderRadius: 8,
+                    padding: '8px 10px', fontFamily: SANS, fontSize: 13, lineHeight: 1.5,
+                    color: 'var(--qa-text)', resize: 'none', outline: 'none', background: '#FFFFFF',
+                    boxSizing: 'border-box',
+                  }}
+                  placeholder="Describe what you think is incorrect and why (required)"
+                  value={sharedNote}
+                  onChange={e => setSharedNote(e.target.value)}
+                  onFocus={e => { e.target.style.borderColor = '#111111'; }}
+                  onBlur={e => { e.target.style.borderColor = 'var(--qa-border)'; }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+                  {error && <span style={{ fontSize: 12, color: '#DC2626' }}>{error}</span>}
+                  {disputing && (
+                    <>
+                      <button
+                        style={{
+                          height: 32, padding: '0 16px', borderRadius: 8,
+                          background: '#FFFFFF', border: '1px solid var(--qa-border)',
+                          fontSize: 13, fontWeight: 500, color: 'var(--qa-text)', cursor: 'pointer', fontFamily: SANS,
+                        }}
+                        onClick={cancelDisputing}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        style={{
+                          height: 32, padding: '0 16px', borderRadius: 8,
+                          background: '#111111', border: '1px solid #111111',
+                          fontSize: 13, fontWeight: 500, color: '#fff',
+                          cursor: canSubmit ? 'pointer' : 'default', fontFamily: SANS,
+                          opacity: canSubmit ? 1 : 0.4,
+                        }}
+                        onClick={submitDispute}
+                        disabled={!canSubmit || submitting}
+                      >
+                        {submitting ? 'Submitting…' : 'Submit Dispute'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Tab header */}
             <div style={{
@@ -278,9 +462,9 @@ export default function IRScorePanel({
                   onClick={() => setActiveTab('agent')}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'agent' ? '#111111' : 'var(--qa-text-3)',
+                    color: activeTab === 'agent' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'agent' ? '2px solid #111111' : '2px solid transparent',
+                    borderBottom: activeTab === 'agent' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
@@ -291,9 +475,9 @@ export default function IRScorePanel({
                   onClick={() => setActiveTab('bot')}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'bot' ? '#111111' : 'var(--qa-text-3)',
+                    color: activeTab === 'bot' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'bot' ? '2px solid #111111' : '2px solid transparent',
+                    borderBottom: activeTab === 'bot' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
@@ -312,7 +496,7 @@ export default function IRScorePanel({
                 fontSize: 12, color: '#1d4ed8', background: '#eff6ff', border: '1px solid #bfdbfe',
                 borderRadius: 6, padding: '8px 12px', margin: '4px 16px 8px', flexShrink: 0,
               }}>
-                Select parameter(s) to challenge on the left, then write your reason on the right.
+                Select the parameter(s) to challenge below, and write your reason above.
               </div>
             )}
 
@@ -517,7 +701,7 @@ export default function IRScorePanel({
                     borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)',
                     cursor: disputing ? 'pointer' : 'default',
                     background: isPicked ? 'var(--qa-gray-50)' : 'transparent',
-                    boxShadow: isPicked ? 'inset 3px 0 0 #2D2D31' : 'none',
+                    boxShadow: isPicked ? 'inset 3px 0 0 var(--qa-gray-700)' : 'none',
                     transition: 'background 0.1s',
                   };
 
@@ -635,199 +819,6 @@ export default function IRScorePanel({
                 </div>
                 )}
               </div>
-            </div>
-          </div>
-
-          {/* ── Right panel ── */}
-          <div style={{ flex: 1, minWidth: 360, display: 'flex', flexDirection: 'column' }}>
-            {/* Header */}
-            <div style={{
-              padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0,
-              display: 'flex', alignItems: 'center', gap: 8,
-            }}>
-              <div style={{ flex: 1 }} />
-
-              {/* Dispute actions */}
-              {mode === 'evaluated' && !disputeDone && !disputing && !hideRaiseDisputeButton && (
-                <button
-                  style={{
-                    height: 32, padding: '0 16px', borderRadius: 8,
-                    background: '#FFFFFF', border: '1px solid var(--qa-border)',
-                    fontSize: 13, fontWeight: 500, color: 'var(--qa-text)', cursor: 'pointer', fontFamily: SANS,
-                  }}
-                  onClick={startDisputing}
-                >
-                  Raise Dispute
-                </button>
-              )}
-              {mode === 'evaluated' && disputing && (
-                <>
-                  <button
-                    style={{
-                      height: 32, padding: '0 16px', borderRadius: 8,
-                      background: '#FFFFFF', border: '1px solid var(--qa-border)',
-                      fontSize: 13, fontWeight: 500, color: 'var(--qa-text)', cursor: 'pointer', fontFamily: SANS,
-                    }}
-                    onClick={cancelDisputing}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    style={{
-                      height: 32, padding: '0 16px', borderRadius: 8,
-                      background: '#111111', border: '1px solid #111111',
-                      fontSize: 13, fontWeight: 500, color: '#fff',
-                      cursor: canSubmit ? 'pointer' : 'default', fontFamily: SANS,
-                      opacity: canSubmit ? 1 : 0.4,
-                    }}
-                    onClick={submitDispute}
-                    disabled={!canSubmit || submitting}
-                  >
-                    {submitting ? 'Submitting…' : 'Submit Dispute'}
-                  </button>
-                </>
-              )}
-              {mode === 'evaluated' && disputeDone && (
-                <span style={{ fontSize: 13, color: 'var(--qa-text-3)' }}>Dispute raised</span>
-              )}
-              {mode === 'pending' && (
-                <span style={{ fontSize: 13, color: 'var(--qa-text-3)' }}>{pendingStatusLabel}</span>
-              )}
-              {mode === 'reviewed' && (
-                <span style={{ fontSize: 13, color: 'var(--qa-text-3)' }}>{reviewedOutcome}{reviewedBy ? ` by ${reviewedBy}` : ''}</span>
-              )}
-
-              {error && <span style={{ fontSize: 12, color: '#DC2626' }}>{error}</span>}
-
-              {/* Close */}
-              <button
-                style={{
-                  width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 8,
-                  background: '#FFFFFF', color: 'var(--qa-text-2)', cursor: 'pointer',
-                  fontSize: 16, lineHeight: 1,
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  fontFamily: SANS,
-                }}
-                onClick={onClose}
-              >
-                ×
-              </button>
-            </div>
-
-            {/* QA Review / Resolution Banner */}
-            {(mode === 'reviewed' || reviewNote) && (
-              <div style={{
-                margin: '12px 16px',
-                padding: '10px 14px',
-                borderRadius: 8,
-                background: isRejected ? '#fef2f2' : '#f0fdf4',
-                border: `1px solid ${isRejected ? '#fecaca' : '#bbf7d0'}`,
-                fontSize: 12,
-                color: isRejected ? '#991b1b' : '#166534',
-                flexShrink: 0,
-              }}>
-                <div style={{ fontWeight: 600, marginBottom: reviewNote ? 4 : 0 }}>
-                  QA Review: {reviewedOutcome}{reviewedBy ? ` by ${reviewedBy}` : ''}{reviewedAt ? ` · ${new Date(reviewedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}` : ''}
-                  {originalScore != null && displayedScore != null && originalScore !== displayedScore && (
-                    <span style={{ marginLeft: 8, fontWeight: 500, color: 'var(--qa-text-2, #6B6B6B)' }}>
-                      (Score revised: <span style={{ textDecoration: 'line-through' }}>{originalScore}</span> → <strong style={{ color: '#166534' }}>{displayedScore}</strong>)
-                    </span>
-                  )}
-                </div>
-                {reviewNote && <div style={{ color: isRejected ? '#7f1d1d' : '#14532d', lineHeight: 1.4 }}>{reviewNote}</div>}
-              </div>
-            )}
-
-            {/* Dispute compose area */}
-            {mode === 'evaluated' && disputing && (
-              <div style={{
-                flexShrink: 0, padding: '14px 16px',
-                borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)',
-              }}>
-                <div style={{ fontSize: 13, color: 'var(--qa-text-2)', marginBottom: 8 }}>Reason for dispute</div>
-                <textarea
-                  ref={textareaRef}
-                  style={{
-                    width: '100%', height: 80, border: '1px solid var(--qa-border)', borderRadius: 8,
-                    padding: '8px 10px', fontFamily: SANS, fontSize: 13, lineHeight: 1.5,
-                    color: 'var(--qa-text)', resize: 'none', outline: 'none', background: '#FFFFFF',
-                    boxSizing: 'border-box',
-                  }}
-                  placeholder="Describe what you think is incorrect and why (required)"
-                  value={sharedNote}
-                  onChange={e => setSharedNote(e.target.value)}
-                  onFocus={e => { e.target.style.borderColor = '#111111'; }}
-                  onBlur={e => { e.target.style.borderColor = 'var(--qa-border)'; }}
-                />
-              </div>
-            )}
-
-            {/* Transcript */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', background: '#FFFFFF' }}>
-              {txLoading ? (
-                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>Loading transcript…</div>
-              ) : transcript.length === 0 ? (
-                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>No transcript available</div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                  {transcript.map((msg, i) => {
-                    const isAgent = msg.role === 'assistant' || msg.role === 'bot';
-                    const isUser = msg.role === 'user';
-                    const isSystem = msg.role === 'system';
-
-                    const formatTs = (ts?: string) => {
-                      if (!ts) return '';
-                      const d = new Date(ts);
-                      if (isNaN(d.getTime())) return String(ts);
-                      return d.toLocaleString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                        hour12: true,
-                      });
-                    };
-
-                    if (isSystem) {
-                      const systemTime = msg.timestamp
-                        ? '  •  ' + formatTs(msg.timestamp)
-                        : '';
-                      return (
-                        <div key={i} style={{ marginTop: i === 0 ? 0 : 8 }}>
-                          <div style={{
-                            background: 'var(--qa-gray-50)', border: '1px solid var(--qa-border-sub)', borderRadius: 8,
-                            fontSize: 12, fontStyle: 'italic', color: 'var(--qa-text-2)',
-                            textAlign: 'center', padding: '8px 14px', lineHeight: 1.5,
-                          }}>
-                            {msg.content}{systemTime}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    const timeStr = msg.timestamp ? formatTs(msg.timestamp) : '';
-                    const roleLabel = isUser ? 'User' : isAgent ? 'Agent' : 'Bot';
-
-                    return (
-                      <div key={i} style={{ marginTop: i === 0 ? 0 : 8, display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-start' : 'flex-end' }}>
-                        <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginBottom: 4 }}>
-                          {roleLabel}{timeStr ? ` · ${timeStr}` : ''}
-                        </div>
-                        <div style={{
-                          background: isUser ? '#FFFFFF' : isAgent ? '#2D2D31' : 'var(--qa-fill-light)',
-                          color: isUser ? '#111111' : isAgent ? '#fff' : '#111111',
-                          border: isUser ? '1px solid var(--qa-border)' : 'none',
-                          padding: '10px 14px', borderRadius: 8,
-                          fontSize: 13, lineHeight: 1.5, maxWidth: '76%',
-                        }}>
-                          {renderWithAttachments(msg.content)}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </div>
           </div>
         </div>

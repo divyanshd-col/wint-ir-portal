@@ -71,7 +71,7 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
 
   function badge(e: CatalogEntry) {
     if (e.missing) return <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg">No separate prompt</span>;
-    if (e.field) return <span className="text-xs font-semibold text-[#1f7a4d] bg-green-50 border border-green-200 px-2 py-0.5 rounded-lg">{EDITING_ENABLED ? 'Editable' : 'View only'}</span>;
+    if (e.field) return <span className="text-xs font-semibold text-accent bg-green-50 border border-green-200 px-2 py-0.5 rounded-lg">{EDITING_ENABLED ? 'Editable' : 'View only'}</span>;
     return <span className="text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-lg">Hardcoded · read-only</span>;
   }
 
@@ -80,7 +80,7 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
   const current = (c: string) => selected[c] ?? visible(c)[0]?.id;
 
   function dot(e: CatalogEntry) {
-    const cls = e.missing ? 'bg-amber-400' : e.field ? 'bg-[#1f7a4d]' : 'bg-gray-300';
+    const cls = e.missing ? 'bg-amber-400' : e.field ? 'bg-accent' : 'bg-gray-300';
     return <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cls}`} aria-hidden />;
   }
 
@@ -109,7 +109,7 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
                     {rows.map(e => (
                       <li key={e.id}>
                         <button onClick={() => setSelected(m => ({ ...m, [c.id]: e.id }))} aria-current={current(c.id) === e.id}
-                          className={`w-full flex gap-2 text-left px-3 py-2 rounded-lg text-sm transition ${current(c.id) === e.id ? 'bg-green-50 text-[#1f7a4d] font-semibold' : 'text-gray-600 hover:bg-gray-100'}`}>
+                          className={`w-full flex gap-2 text-left px-3 py-2 rounded-lg text-sm transition ${current(c.id) === e.id ? 'bg-green-50 text-accent font-semibold' : 'text-gray-600 hover:bg-gray-100'}`}>
                           {dot(e)}<span className="leading-snug">{e.title}</span>
                         </button>
                       </li>
@@ -119,7 +119,7 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
               );
             })}
             <p className="px-3 text-[11px] text-gray-400 leading-relaxed">
-              <span className="inline-block h-2 w-2 rounded-full bg-[#1f7a4d] mr-1" />{EDITING_ENABLED ? 'Editable' : 'In Settings'}
+              <span className="inline-block h-2 w-2 rounded-full bg-accent mr-1" />{EDITING_ENABLED ? 'Editable' : 'In Settings'}
               <span className="inline-block h-2 w-2 rounded-full bg-gray-300 ml-3 mr-1" />Hardcoded
               <span className="inline-block h-2 w-2 rounded-full bg-amber-400 ml-3 mr-1" />No prompt
             </p>

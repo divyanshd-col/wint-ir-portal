@@ -79,11 +79,10 @@ export async function middleware(req: NextRequest) {
   const isAdmin = token.isAdmin || role === 'admin';
   const isSuperAdmin = Boolean(token.isSuperAdmin);
   const platformDomain = (token.platformDomain as string) || 'cx';
-  const cookieDomain = req.cookies.get('wint_active_domain')?.value;
-
-  // Resolve active domain profile (Super Admins can switch; others are fixed to their domain)
+  // Resolve active domain profile (Super Admins can switch; others are fixed to their domain). Read from the session token,
+  // the same value the screens use: a separate cookie outlived sign-out and sent people to PCG while the switcher said CX.
   const activeDomain: 'cx' | 'pcg' = (isSuperAdmin || platformDomain === 'both')
-    ? (cookieDomain === 'pcg' ? 'pcg' : 'cx')
+    ? (token.activeDomain === 'pcg' ? 'pcg' : 'cx')
     : (platformDomain === 'pcg' ? 'pcg' : 'cx');
 
   const isPcgRoute = pathname.startsWith('/admin/pcg-calls') || pathname.startsWith('/pcg');

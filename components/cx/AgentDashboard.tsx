@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import MetricCard from './MetricCard';
-import WoWChart from './WoWChart';
+import WoWChart, { formatWeek, type TrendMetric } from './WoWChart';
 
 interface PerformancePoint {
   week_start: string;
@@ -41,6 +41,12 @@ function formatWeekLabel(weekStart: string, inProgress: boolean): string {
   const label = d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return inProgress ? `${label} (In progress)` : label;
 }
+
+const TREND_METRICS: TrendMetric[] = [
+  { key: 'qa',     label: 'QA Score',         domain: [0, 100],    format: v => `${v.toFixed(1)}%`, tick: v => `${v}%` },
+  { key: 'csat',   label: 'CSAT',             domain: [1, 5],      format: v => `${v.toFixed(2)} / 5`, tick: v => `${v}` },
+  { key: 'volume', label: 'Tickets Resolved', domain: [0, 'auto'], format: v => `${Math.round(v)}` },
+];
 
 export default function AgentDashboard() {
   const currentWeek = getWeekStart();
@@ -84,12 +90,12 @@ export default function AgentDashboard() {
   const wowDelta = currentPoint?.wow_delta ?? null;
 
   const chartData = performance.map(p => ({
-    week_start: p.week_start,
+    week: formatWeek(p.week_start),
     qa: p.qa_score,
     csat: p.csat_avg,
     volume: p.volume,
-    in_progress: p.in_progress,
   }));
+  const inProgressPoint = performance.find(p => p.in_progress);
 
   const missingMetrics = top3?.my_metrics_used && top3.my_metrics_used.length < 3
     ? ['qa', 'csat', 'volume'].filter(m => !top3.my_metrics_used.includes(m))
@@ -99,11 +105,12 @@ export default function AgentDashboard() {
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-white">My Performance</h1>
+        <h1 className="text-2xl font-semibold text-stone-900">My Performance</h1>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setSelectedWeek(addWeeks(selectedWeek, -1))}
-            className="p-1.5 rounded-lg bg-white/5 hover:bg-stone-100 text-stone-400 hover:text-white transition"
+            aria-label="Previous week"
+            className="p-1.5 rounded-lg bg-white border border-stone-200 hover:bg-stone-100 text-stone-500 transition"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M10 12L6 8l4-4"/>
@@ -114,8 +121,9 @@ export default function AgentDashboard() {
           </span>
           <button
             onClick={() => canGoNext && setSelectedWeek(addWeeks(selectedWeek, 1))}
+            aria-label="Next week"
             disabled={!canGoNext}
-            className="p-1.5 rounded-lg bg-white/5 hover:bg-stone-100 text-stone-400 hover:text-white transition disabled:opacity-30 disabled:cursor-not-allowed"
+            className="p-1.5 rounded-lg bg-white border border-stone-200 hover:bg-stone-100 text-stone-500 transition disabled:opacity-30 disabled:cursor-not-allowed"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
               <path d="M6 4l4 4-4 4"/>
@@ -125,7 +133,7 @@ export default function AgentDashboard() {
       </div>
 
       {error && (
-        <div className="bg-red-900/20 border border-red-500/30 rounded-lg p-3 text-red-400 text-sm">{error}</div>
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-red-700 text-sm">{error}</div>
       )}
 
       {/* Metric cards */}
@@ -161,32 +169,32 @@ export default function AgentDashboard() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="space-y-4">
         {/* Chart */}
-        <div className="lg:col-span-2 bg-white border border-stone-200 rounded-xl p-4">
-          <h2 className="text-sm font-medium text-stone-400 mb-4">Week-over-Week Trend</h2>
+        <div className="bg-white border border-stone-200 rounded-xl p-4">
+          <h2 className="card-title mb-4">Week-over-Week Trend</h2>
           {chartData.length > 0 ? (
-            <WoWChart data={chartData} metrics={['qa', 'csat', 'volume']} />
+            <WoWChart data={chartData} metrics={TREND_METRICS} inProgressWeek={inProgressPoint && formatWeek(inProgressPoint.week_start)} />
           ) : (
-            <p className="text-stone-400 text-sm text-center py-8">No trend data available</p>
+            <p className="text-stone-500 text-sm text-center py-8">No trend data available</p>
           )}
         </div>
 
         {/* Leaderboard */}
         <div className="bg-white border border-stone-200 rounded-xl p-4">
-          <h2 className="text-sm font-medium text-stone-400 mb-4">Top Performers</h2>
+          <h2 className="card-title mb-4">Top Performers</h2>
           {loading ? (
             <div className="space-y-2">
-              {[0, 1, 2].map(i => <div key={i} className="h-8 bg-white/5 rounded animate-pulse" />)}
+              {[0, 1, 2].map(i => <div key={i} className="h-8 bg-stone-100 rounded animate-pulse" />)}
             </div>
           ) : top3 && top3.top3.length > 0 ? (
             <div className="space-y-2">
               {top3.top3.map(entry => (
-                <div key={entry.rank} className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/5">
-                  <span className="text-stone-400 text-sm font-medium">
+                <div key={entry.rank} className="flex items-center justify-between px-3 py-2 rounded-lg bg-stone-50">
+                  <span className="text-stone-500 text-sm font-medium">
                     #{entry.rank}
                   </span>
-                  <span className="text-white text-sm tabular-nums font-semibold">
+                  <span className="text-stone-900 text-sm tabular-nums font-semibold">
                     {entry.composite_score.toFixed(2)}
                   </span>
                 </div>
@@ -195,16 +203,16 @@ export default function AgentDashboard() {
               <div className="mt-3 pt-3 border-t border-stone-200">
                 {top3.my_rank !== null ? (
                   <div className="flex items-center justify-between">
-                    <span className="text-stone-400 text-sm">Your rank</span>
-                    <span className="text-white text-sm font-semibold tabular-nums">
+                    <span className="text-stone-500 text-sm">Your rank</span>
+                    <span className="text-stone-900 text-sm font-semibold tabular-nums">
                       #{top3.my_rank} · {top3.my_composite_score?.toFixed(2) ?? '—'}
                     </span>
                   </div>
                 ) : (
-                  <p className="text-stone-400 text-sm text-center">Not ranked this week</p>
+                  <p className="text-stone-500 text-sm text-center">Not ranked this week</p>
                 )}
                 {missingMetrics.length > 0 && (
-                  <p className="text-stone-400 text-xs mt-1.5">
+                  <p className="text-stone-500 text-xs mt-1.5">
                     Score based on: {top3.my_metrics_used.join(', ') || 'none'}
                     {' '}(missing: {missingMetrics.join(', ')})
                   </p>
@@ -212,7 +220,7 @@ export default function AgentDashboard() {
               </div>
             </div>
           ) : (
-            <p className="text-stone-400 text-sm text-center py-4">No rankings available</p>
+            <p className="text-stone-500 text-sm text-center py-4">No rankings available</p>
           )}
         </div>
       </div>
