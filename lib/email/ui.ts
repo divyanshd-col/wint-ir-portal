@@ -120,3 +120,15 @@ export function formatEmailDateTime(iso: string | null | undefined): { date: str
   const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   return { date, time, full: `${date}, ${time}` };
 }
+
+/** Raw logo links and "[image: Wint]" placeholders left in plain-text signatures. "[Image: https://…]" stays: it becomes a chip. */
+export const stripLogoUrls = (text: string): string => text
+  .replace(/(?<!image:\s{0,3})[<\[]?https?:\/\/[^\s<>\]]*logo[^\s<>\]]*\.(?:svg|png|jpe?g|gif)[>\]]?/gi, '')
+  .replace(/\[image:(?!\s*https?:)[^\]]*\]/gi, '')
+  .replace(/\n{3,}/g, '\n\n');
+
+const LEGAL = /(\*?Copyright[\s\S]{0,300}?The information in this email is provided[\s\S]*?investment decision\.\*?|\*?The information in this email is provided[\s\S]*?investment decision\.\*?|\*?Please note that internet communications cannot be guaranteed[^\n]*)/i;
+
+/** A plain-text body cut around its legal boilerplate, which is shown small and muted. */
+export const legalSegments = (text: string): { text: string; legal: boolean }[] =>
+  text.split(LEGAL).map((part, i) => ({ text: part, legal: i % 2 === 1 })).filter(s => s.text);

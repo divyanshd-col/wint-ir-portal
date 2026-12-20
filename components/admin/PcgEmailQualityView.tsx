@@ -7,6 +7,7 @@ import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { intentLabel } from '@/lib/email/ui';
 import { isPcgAm, isPcgTl, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
 import type { PcgEmailEvaluation } from '@/app/api/admin/pcg-emails/route';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface Props {
   activePersona: 'admin' | 'tl' | 'agent';
@@ -788,7 +789,7 @@ export default function PcgEmailQualityView({
               {loading ? (
                 <tr>
                   <td colSpan={tableColSpan} className="py-8 text-center text-slate-400">
-                    Loading PCG email evaluations...
+                    <Skeleton label="Loading PCG email evaluations" />
                   </td>
                 </tr>
               ) : displayedEmails.length === 0 ? (

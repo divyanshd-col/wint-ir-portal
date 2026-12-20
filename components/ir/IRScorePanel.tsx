@@ -2,7 +2,7 @@
 
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { ExpandToggle, ExpandBackdrop } from '@/components/quality/PanelExpand';
-import { renderContentWithLinks } from '@/components/quality/TranscriptBubbles';
+import TranscriptStream, { SystemNotesToggle } from '@/components/quality/TranscriptBubbles';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import {
@@ -14,9 +14,10 @@ import {
 import { resolveParamCell } from '@/lib/param-keys';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import { COMPLIANCE_GATES_LIST, resolveChatGateData as resolveGateData, type GateParamState } from '@/components/quality/CxEmailSharedBlocks';
-import { isActivityEvent } from '@/components/quality/transcript-events';
+import type { TxMessage } from '@/components/quality/transcript-events';
 import ScoreRing from '@/components/quality/ScoreRing';
-import { maskText, renderMasked } from '@/components/quality/mask';
+import Skeleton from '@/components/shell/Skeleton';
+import { holdPage } from '@/components/quality/holdPage';
 
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -24,12 +25,6 @@ const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Aria
 interface ChallengedParam {
   param: string;
   note: string;
-}
-
-interface TranscriptMsg {
-  role: 'user' | 'assistant' | 'bot' | 'system' | 'note';
-  content: string;
-  timestamp?: string;
 }
 
 interface IRScorePanelProps {
@@ -42,6 +37,8 @@ interface IRScorePanelProps {
   gates?: any;
   mode: 'evaluated' | 'pending' | 'reviewed';
   challengedParams?: ChallengedParam[];
+  /** The dispute conversation. It gets its own tab beside the parameters, and opens on it. */
+  thread?: React.ReactNode;
   agentNote?: string;
   reviewNote?: string;
   reviewedBy?: string;
@@ -87,9 +84,11 @@ function normalizeParams(raw: Record<string, any> | null, paramOrder: string[], 
 export default function IRScorePanel({
   chatId, agentName, iqsScore, botIqsScore, closedAt, parameters, gates, mode,
   challengedParams = [], agentNote, reviewNote, reviewedBy, flaggedAt, reviewedAt, colSpan, flagId,
-  originalScore, initialDisputing = false, hideRaiseDisputeButton = false, onClose, onDisputeRaised, flagStatus,
+  originalScore, initialDisputing = false, hideRaiseDisputeButton = false, onClose, onDisputeRaised, flagStatus, thread,
 }: IRScorePanelProps) {
   const [activeTab, setActiveTab] = useState<'agent' | 'bot'>('agent');
+  const [onThread, setOnThread] = useState(true);
+  const threadOpen = !!thread && onThread;
   const isV4 = isV4Evaluation(parameters);
   const activeParamOrder = activeTab === 'bot'
     ? BOT_PARAM_ORDER
@@ -114,7 +113,8 @@ export default function IRScorePanel({
   })();
   const displayedScore = currentScore ?? fallbackScore;
 
-  const [transcript, setTranscript] = useState<TranscriptMsg[]>([]);
+  const [transcript, setTranscript] = useState<TxMessage[]>([]);
+  const [showSystem, setShowSystem] = useState(false);
   const [txLoading, setTxLoading] = useState(true);
   const [isComplianceOpen, setIsComplianceOpen] = useState(false);
   const [isParametersOpen, setIsParametersOpen] = useState(Boolean(initialDisputing));
@@ -157,12 +157,7 @@ export default function IRScorePanel({
       .then(r => r.json())
       .then(d => {
         const raw: any[] = d.timedMessages ?? d.messages ?? d.transcript ?? [];
-        const msgs: TranscriptMsg[] = Array.isArray(raw) ? raw.map(m => ({
-          role: /^(private|internal) note$/i.test(m.sender ?? '') ? 'note' : m.role ?? (isActivityEvent(m.sender, m.content ?? m.text) ? 'system' : m.sender === 'user' ? 'user' : m.sender === 'bot' ? 'bot' : 'assistant'),
-          content: m.content ?? m.text ?? '',
-          timestamp: m.timestamp,
-        })) : [];
-        setTranscript(msgs);
+        setTranscript(Array.isArray(raw) ? raw.map(m => ({ ...m, sender: m.sender ?? m.role ?? '', content: m.content ?? m.text ?? '' })) : []);
       })
       .catch(() => {})
       .finally(() => setTxLoading(false));
@@ -222,95 +217,27 @@ export default function IRScorePanel({
   const reviewedOutcome = isRejected ? 'Rejected' : 'Accepted';
 
   return (
-    <tr style={{ background: 'var(--qa-gray-50)' }}>
+    <tr ref={holdPage} style={{ background: 'var(--qa-gray-50)' }}>
       <td colSpan={colSpan} className="eval-panel-cell" style={{ padding: '0 16px 16px', maxWidth: 0 }}>
         {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
         <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={{ border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)' }}>
           {/* ── Left: transcript (same layout as the call panel) ── */}
           <div className="eval-pane">
-            <div style={{ height: 52, padding: '0 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+            <div style={{ minHeight: 52, padding: '8px 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', flexShrink: 0 }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>Transcript</span>
               <TicketLinkButton id={chatId} label={`Chat ${chatId}`} />
+              <SystemNotesToggle messages={transcript} on={showSystem} onToggle={() => setShowSystem(v => !v)} />
               <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
             </div>
 
             {/* Transcript */}
             <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
               {txLoading ? (
-                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>Loading transcript…</div>
+                <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}><Skeleton label="Loading transcript" /></div>
               ) : transcript.length === 0 ? (
                 <div style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, marginTop: 40 }}>No transcript available</div>
               ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                  {transcript.map((msg, i) => {
-                    const isAgent = msg.role === 'assistant' || msg.role === 'bot';
-                    const isUser = msg.role === 'user';
-                    const isSystem = msg.role === 'system';
-
-                    const formatTs = (ts?: string) => {
-                      if (!ts) return '';
-                      const d = new Date(ts);
-                      if (isNaN(d.getTime())) return String(ts);
-                      return d.toLocaleString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        year: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                        hour12: true,
-                      });
-                    };
-
-                    // Private notes: collapsed and secrets masked, as in the QA chat view
-                    if (msg.role === 'note') {
-                      return (
-                        <details key={i} className="eval-note">
-                          <summary>
-                            <span style={{ flexShrink: 0 }}>Robylon AI note{msg.timestamp ? ' · ' + formatTs(msg.timestamp) : ''}</span>
-                            <span className="preview">{maskText(msg.content)}</span>
-                          </summary>
-                          <pre>{renderMasked(msg.content)}</pre>
-                        </details>
-                      );
-                    }
-
-                    if (isSystem) {
-                      const systemTime = msg.timestamp
-                        ? '  •  ' + formatTs(msg.timestamp)
-                        : '';
-                      return (
-                        <div key={i} style={{ marginTop: i === 0 ? 0 : 8 }}>
-                          <div style={{
-                            background: 'var(--qa-gray-50)', border: '1px solid var(--qa-border-sub)', borderRadius: 8,
-                            fontSize: 12, fontStyle: 'italic', color: 'var(--qa-text-2)',
-                            textAlign: 'center', padding: '8px 14px', lineHeight: 1.5,
-                          }}>
-                            {msg.content}{systemTime}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    const timeStr = msg.timestamp ? formatTs(msg.timestamp) : '';
-                    const roleLabel = isUser ? 'INVESTOR' : msg.role === 'assistant' ? 'IR EXECUTIVE' : 'BOT';
-
-                    return (
-                      <div key={i} style={{ marginTop: i === 0 ? 0 : 8, display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-start' : 'flex-end' }}>
-                        <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginBottom: 4 }}>
-                          {roleLabel}{timeStr ? ` · ${timeStr}` : ''}
-                        </div>
-                        <div style={{
-                          background: isUser ? 'var(--tx-cust-bg)' : 'var(--tx-agent-bg)',
-                          color: isUser ? 'var(--tx-cust-fg)' : 'var(--tx-agent-fg)',
-                          padding: '10px 14px', borderRadius: 18,
-                          fontSize: 13, lineHeight: 1.5, maxWidth: '76%', overflowWrap: 'anywhere',
-                        }}>
-                          {renderContentWithLinks(maskText(msg.content), !isUser)}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <TranscriptStream messages={transcript} showSystem={showSystem} />
               )}
             </div>
           </div>
@@ -459,12 +386,12 @@ export default function IRScorePanel({
               <div style={{ display: 'flex', gap: 16 }}>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('agent')}
+                  onClick={() => { setActiveTab('agent'); setOnThread(false); }}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'agent' ? 'var(--qa-text)' : 'var(--qa-text-3)',
+                    color: !threadOpen && activeTab === 'agent' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'agent' ? '2px solid var(--qa-text)' : '2px solid transparent',
+                    borderBottom: !threadOpen && activeTab === 'agent' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
@@ -472,17 +399,32 @@ export default function IRScorePanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('bot')}
+                  onClick={() => { setActiveTab('bot'); setOnThread(false); }}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'bot' ? 'var(--qa-text)' : 'var(--qa-text-3)',
+                    color: !threadOpen && activeTab === 'bot' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'bot' ? '2px solid var(--qa-text)' : '2px solid transparent',
+                    borderBottom: !threadOpen && activeTab === 'bot' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
                   Bot Parameters
                 </button>
+                {thread && (
+                  <button
+                    type="button"
+                    onClick={() => setOnThread(true)}
+                    style={{
+                      fontSize: 12, fontWeight: 600, paddingBottom: 8,
+                      color: threadOpen ? 'var(--qa-text)' : 'var(--qa-text-3)',
+                      borderTop: 'none', borderLeft: 'none', borderRight: 'none',
+                      borderBottom: threadOpen ? '2px solid var(--qa-text)' : '2px solid transparent',
+                      background: 'none', cursor: 'pointer', fontFamily: SANS,
+                    }}
+                  >
+                    Dispute
+                  </button>
+                )}
               </div>
               {disputing && (
                 <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 600, paddingBottom: 8 }}>
@@ -504,6 +446,8 @@ export default function IRScorePanel({
 
             {/* Compliance Gates + Collapsible Parameters */}
             <div style={{ flex: 1, overflowY: 'auto' }}>
+              {thread && <div className="eval-thread" hidden={!threadOpen}>{thread}</div>}
+              <div hidden={threadOpen}>
               {/* Compliance Gates (collapsible, hidden by default) */}
               <div
                 style={{
@@ -818,6 +762,7 @@ export default function IRScorePanel({
             })()}
                 </div>
                 )}
+              </div>
               </div>
             </div>
           </div>

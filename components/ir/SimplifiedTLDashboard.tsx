@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import ViewHeader from '@/components/ir/ViewHeader';
+import ViewHeader, { useChatsOnSidebarClick } from '@/components/ir/ViewHeader';
 import QualityChatsPage from '@/components/tl/QualityChatsPage';
 import TLQualityCallsPage from '@/components/tl/TLQualityCallsPage';
 import TLEmailQualityPage from '@/components/tl/TLEmailQualityPage';
@@ -41,16 +41,16 @@ export default function SimplifiedTLDashboard({
 
   // Section 2: Disputes channel toggles: Chats, Calls, Emails
   const [disputeChannel, setDisputeChannel] = useState<'chats' | 'calls' | 'emails'>(
-    queryChannel && ['chats', 'calls', 'emails'].includes(queryChannel)
+    urlSection === 'disputes' && queryChannel && ['chats', 'calls', 'emails'].includes(queryChannel)
       ? queryChannel
       : 'chats'
   );
 
-  // Section 3: Quality channel toggles: Calls, Chats, Emails
+  // Section 3: Quality channel toggles: Chats, Calls, Emails
   const [qualityChannel, setQualityChannel] = useState<'calls' | 'chats' | 'emails'>(
-    queryChannel && ['calls', 'chats', 'emails'].includes(queryChannel)
+    urlSection === 'quality' && queryChannel && ['calls', 'chats', 'emails'].includes(queryChannel)
       ? queryChannel
-      : 'calls'
+      : 'chats'
   );
 
   // The sidebar (components/tl/TLNav.tsx) changes ?section=. A popup over this page (MCP) changes the path instead,
@@ -63,6 +63,7 @@ export default function SimplifiedTLDashboard({
   // Deferred: on first load this effect runs before Next starts tracking history, and rewriting the entry then wipes
   // Next's state, which leaves popups stuck open and Back doing nothing.
   const query = searchParams.toString();
+  useChatsOnSidebarClick(onPage, query, () => { setQualityChannel('chats'); setDisputeChannel('chats'); });
   useEffect(() => {
     if (!onPage) return;
     const tab = section === 'performance' ? `sub=${perfSubTab}` : `channel=${section === 'quality' ? qualityChannel : disputeChannel}`;

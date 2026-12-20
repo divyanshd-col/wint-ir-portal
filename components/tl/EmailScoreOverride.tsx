@@ -2,39 +2,30 @@
 
 import React, { useState } from 'react';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
+import OverrideSwitch from '@/components/quality/OverrideSwitch';
 import { normalizeParamScoreValue, type EvaluationParameterConfig, type ParameterScoreValue } from '@/lib/email/context-builder';
 
 /**
- * A TL correcting the AI's parameter scores on an evaluated email. Shows the read-only breakdown (children) until
- * "Override scores" is pressed. Only the changed scores are sent; the server recomputes the IQS.
+ * A TL correcting the AI's parameter scores on an evaluated email. `children` draws the Parameters card with the
+ * override switch on it and, while the switch is on, the editor in place of the read-only rows.
+ * Only the changed scores are sent; the server recomputes the IQS.
  */
 export default function EmailScoreOverride({ messageId, parameterScores, emailParams, onSaved, children }: {
   messageId: string;
   parameterScores?: Record<string, any> | null;
   emailParams: EvaluationParameterConfig[];
   onSaved: () => void;
-  children: React.ReactNode;
+  children: (card: { headerRight: React.ReactNode; editor: React.ReactNode }) => React.ReactNode;
 }) {
   const [changes, setChanges] = useState<Record<string, ParameterScoreValue> | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const btn: React.CSSProperties = { height: 28, padding: '0 10px', borderRadius: 6, fontFamily: 'inherit', fontSize: 12, fontWeight: 500, border: '1px solid var(--qa-border)', background: 'var(--qa-card)', color: 'var(--qa-text)', cursor: 'pointer' };
-
-  if (!changes) {
-    return (
-      <>
-        {children}
-        <button type="button" onClick={() => setChanges({})} style={{ ...btn, alignSelf: 'flex-start' }}>Override scores</button>
-      </>
-    );
-  }
-
   // Older evaluations store some parameters under an alias.
   const stored = (map: Record<string, any> | null | undefined, def: EvaluationParameterConfig) =>
     [def.key, ...(def.aliases ?? [])].map(k => map?.[k]).find(v => v !== undefined);
   const original = (def: EvaluationParameterConfig) => normalizeParamScoreValue(stored(parameterScores, def));
-  const changed = Object.fromEntries(emailParams.filter(d => d.key in changes && changes[d.key] !== original(d)).map(d => [d.key, changes[d.key]]));
+  const changed = Object.fromEntries(emailParams.filter(d => changes && d.key in changes && changes[d.key] !== original(d)).map(d => [d.key, changes?.[d.key]]));
   const nothing = Object.keys(changed).length === 0;
 
   async function save() {
@@ -57,7 +48,7 @@ export default function EmailScoreOverride({ messageId, parameterScores, emailPa
     }
   }
 
-  return (
+  const editor = changes && (
     <>
       <div style={{ border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', overflow: 'hidden' }}>
         {emailParams.map((def, i) => (
@@ -74,13 +65,15 @@ export default function EmailScoreOverride({ messageId, parameterScores, emailPa
           />
         ))}
       </div>
-      {error && <div role="alert" style={{ fontSize: 12, color: '#991b1b' }}>{error}</div>}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="button" onClick={save} disabled={nothing || saving} style={{ ...btn, opacity: nothing || saving ? 0.45 : 1, cursor: nothing || saving ? 'not-allowed' : 'pointer' }}>
-          {saving ? 'Saving…' : 'Save override'}
-        </button>
-        <button type="button" onClick={() => { setChanges(null); setError(''); }} disabled={saving} style={btn}>Cancel</button>
-      </div>
+      {error && <div role="alert" style={{ fontSize: 12, color: 'var(--fail)' }}>{error}</div>}
+      <button type="button" className="ui-btn ui-btn-sm" onClick={save} disabled={nothing || saving} style={{ alignSelf: 'flex-start' }}>
+        {saving ? 'Saving…' : 'Save override'}
+      </button>
     </>
   );
+
+  return children({
+    headerRight: <OverrideSwitch on={!!changes} disabled={saving} onChange={on => { setChanges(on ? {} : null); setError(''); }} />,
+    editor,
+  });
 }

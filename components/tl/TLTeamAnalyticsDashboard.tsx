@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
 import PeriodFilter from '@/components/quality/PeriodFilter';
+import Skeleton from '@/components/shell/Skeleton';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -87,8 +88,8 @@ function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: str
 function StatCardSkeleton() {
   return (
     <div className="stat-card">
-      <div style={{ width: 80, height: 12, background: 'var(--qa-fill-med)', borderRadius: 4, marginBottom: 12 }} />
-      <div style={{ width: 120, height: 36, background: 'var(--qa-fill-med)', borderRadius: 4 }} />
+      <div className="animate-pulse motion-reduce:animate-none" style={{ width: 80, height: 12, background: 'var(--qa-fill-med)', borderRadius: 4, marginBottom: 12 }} />
+      <div className="animate-pulse motion-reduce:animate-none" style={{ width: 120, height: 36, background: 'var(--qa-fill-med)', borderRadius: 4 }} />
     </div>
   );
 }
@@ -108,7 +109,7 @@ function ParamRow({ p }: { p: ParamData }) {
         {p.weight}%
       </span>
       <span style={{ flex: 1, height: 6, background: 'var(--qa-fill-med)', borderRadius: 999, position: 'relative' }}>
-        <span style={{ display: 'block', height: '100%', width: `${team}%`, background: 'var(--qa-gray-700)', borderRadius: 999 }} />
+        <span className="motion-bar" style={{ display: 'block', height: '100%', width: `${team}%`, background: 'var(--qa-gray-700)', borderRadius: 999 }} />
         {p.cx_score != null && (
           <span
             style={{ position: 'absolute', top: -4, left: `${cx}%`, width: 0, height: 14, borderLeft: '2px dashed var(--qa-text-2)', transform: 'translateX(-1px)' }}
@@ -126,7 +127,7 @@ function ParamRow({ p }: { p: ParamData }) {
 function EmptyChannelState({ channel }: { channel: Channel }) {
   return (
     <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13 }}>
-      {channel === 'emails' ? 'Email data is coming soon.' : 'No data available for this channel in the selected period.'}
+      No data available for this channel in the selected period.
     </div>
   );
 }
@@ -368,7 +369,7 @@ export default function TLTeamAnalyticsDashboard({
                     [0,1,2,3].map(i => (
                       <tr key={i}>
                         <td style={td} colSpan={6}>
-                          <div style={{ height: 14, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%', animation: 'pulse 1.5s ease-in-out infinite' }} />
+                          <div style={{ height: 14, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%', }} className="animate-pulse motion-reduce:animate-none" />
                         </td>
                       </tr>
                     ))
@@ -406,9 +407,7 @@ export default function TLTeamAnalyticsDashboard({
               </div>
               <div style={{ overflowX: 'auto' }}>
                 {loading ? (
-                  <div style={{ padding: '32px 20px', color: 'var(--qa-text-3)', fontSize: 13 }}>Loading…</div>
-                ) : breakdownCh === 'emails' ? (
-                  <EmptyChannelState channel="emails" />
+                  <div style={{ padding: '32px 20px', color: 'var(--qa-text-3)', fontSize: 13 }}><Skeleton /></div>
                 ) : !data?.agents.length ? (
                   <EmptyChannelState channel={breakdownCh} />
                 ) : (

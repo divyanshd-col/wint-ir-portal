@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import TimeAgo from '../TimeAgo';
+import Skeleton from '@/components/shell/Skeleton';
 
 export interface PcgUser {
   userId: number;
@@ -590,7 +591,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
                         {menuFor === u.userId && (
                           <>
                             <div className="fixed inset-0 z-40" onClick={() => setMenuFor(null)} />
-                            <div className="absolute right-4 top-11 z-50 w-44 bg-white rounded-xl border border-gray-200 shadow-lg py-1 text-left">
+                            <div className="motion-pop absolute right-4 top-11 z-50 w-44 bg-white rounded-xl border border-gray-200 shadow-lg py-1 text-left">
                               <button
                                 onClick={() => openEditModal(u)}
                                 className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition"
@@ -631,7 +632,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
             </table>
             {filteredUsers.length === 0 && (
               <p className="text-sm text-gray-400 text-center py-10">
-                {loadingUsers ? 'Loading…' : 'No users match your filters.'}
+                {loadingUsers ? <Skeleton label="Loading users" /> : 'No users match your filters.'}
               </p>
             )}
           </div>
@@ -736,7 +737,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
               </table>
               {filteredTls.length === 0 && (
                 <p className="text-sm text-gray-400 text-center py-8">
-                  {loadingUsers ? 'Loading…' : 'No team leads found.'}
+                  {loadingUsers ? <Skeleton label="Loading users" /> : 'No team leads found.'}
                 </p>
               )}
             </div>
@@ -809,7 +810,7 @@ export default function PcgUsersManager({ showToast, isSuperAdmin = false }: Pcg
               </table>
               {filteredRms.length === 0 && (
                 <p className="text-sm text-gray-400 text-center py-10">
-                  {loadingUsers ? 'Loading…' : 'No relationship managers found.'}
+                  {loadingUsers ? <Skeleton label="Loading users" /> : 'No relationship managers found.'}
                 </p>
               )}
             </div>

@@ -14,6 +14,7 @@ import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import { isJunkDisposition } from '@/lib/quality';
 import * as T from '@/components/quality/tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -447,7 +448,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                 {loadingEntries ? (
                   <tr>
                     <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      Loading team evaluated calls…
+                      <Skeleton label="Loading team evaluated calls" />
                     </td>
                   </tr>
                 ) : entries.length === 0 ? (
@@ -579,7 +580,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                 {loadingPending ? (
                   <tr>
                     <td colSpan={7} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      Loading raised call disputes…
+                      <Skeleton label="Loading raised call disputes" />
                     </td>
                   </tr>
                 ) : filteredPendingDisputes.length === 0 ? (
@@ -629,9 +630,19 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                           </td>
                         </tr>
 
-                        {isOpen && !(ownerTl && dispute.raisedByRole !== 'tl') && (
-                          <tr>
-                            <td colSpan={7} style={{ padding: '12px 20px', textAlign: 'right', background: 'var(--qa-gray-50)' }}>
+                        {isOpen && (
+                          <CallEvalPanel
+                            callId={callKey}
+                            chatId={dispute.chatId}
+                            agentName={dispute.agentName}
+                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
+                            calledAt={dispute.closedAt || dispute.raisedAt}
+                            disposition={dispute.disposition}
+                            gates={dispute.gates || dispute.parameters?.gates}
+                            iqsScores={dispute.parameters || {}}
+                            mode={ownerTl && dispute.raisedByRole !== 'tl' ? 'resolve' : 'view'}
+                            disputeActions={!(ownerTl && dispute.raisedByRole !== 'tl') ? (
+                              <div style={{ textAlign: 'right' }}>
                               <div style={{ display: 'inline-flex', gap: 6 }}>
                                 <button
                                   onClick={() => handleForwardToQA(dispute.flagId)}
@@ -666,20 +677,8 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                                   Resolve
                                 </button>
                               </div>
-                            </td>
-                          </tr>
-                        )}
-                        {isOpen && (
-                          <CallEvalPanel
-                            callId={callKey}
-                            chatId={dispute.chatId}
-                            agentName={dispute.agentName}
-                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
-                            calledAt={dispute.closedAt || dispute.raisedAt}
-                            disposition={dispute.disposition}
-                            gates={dispute.gates || dispute.parameters?.gates}
-                            iqsScores={dispute.parameters || {}}
-                            mode={ownerTl && dispute.raisedByRole !== 'tl' ? 'resolve' : 'view'}
+                              </div>
+                            ) : undefined}
                             dispute={dispute}
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}
@@ -760,7 +759,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                 {loadingReviewed ? (
                   <tr>
                     <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      Loading reviewed call disputes…
+                      <Skeleton label="Loading reviewed call disputes" />
                     </td>
                   </tr>
                 ) : filteredReviewedDisputes.length === 0 ? (

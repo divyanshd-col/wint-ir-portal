@@ -43,7 +43,7 @@ html { zoom: var(--ui-zoom); }
   --bubble-self-fg:  var(--ink-fg);
   /* chat/call transcript pills (match Robylon): customer grey, agent/bot blue, private note beige */
   --tx-cust-bg: #F0F0F2;  --tx-cust-fg: #20242C;
-  --tx-agent-bg: #5878D2; --tx-agent-fg: #FFFFFF;
+  --tx-agent-bg: #007AFF; --tx-agent-fg: #FFFFFF;
   --tx-note-bg: #EEEBE4;  --tx-note-bd: #C9B78A; --tx-note-fg: #2B2A26; --tx-note-label: #8A6A16;
 
   /* ── Design system tokens ─────────────────────────────────────────── */
@@ -121,6 +121,36 @@ table { font-variant-numeric: tabular-nums; }
 @keyframes enter-fade { from { opacity: 0; } }
 @keyframes enter-from-right { from { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .animate-in.slide-in-from-right { animation-name: enter-fade; } }
+
+/* Motion: fade, translate and scale only, and only for people who have not asked for less of it.
+   `translate` and `scale`, not `transform`, so centring transforms are left alone. :where() lets any class override.
+   Dialogs need nothing extra if they use the bg-black/45 backdrop; .motion-pop / -scrim / -toast are for the rest. */
+:where(button:not(.hrms *), a:not(.hrms *)) { transition: background-color .15s, border-color .15s, color .15s, scale .1s; }
+@media (prefers-reduced-motion: no-preference) {
+  /* rows, when data lands */
+  table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table, .hrms table)) > tbody > tr { animation: enter-fade .2s ease-out; }
+  /* rows of cards land one after another; the delays must follow the shorthand */
+  .stat-card, .motion-stagger > * { animation: enter-fade .2s ease-out backwards; }
+  :where(.stat-card, .motion-stagger > *):nth-child(2) { animation-delay: 40ms; }
+  :where(.stat-card, .motion-stagger > *):nth-child(3) { animation-delay: 80ms; }
+  :where(.stat-card, .motion-stagger > *):nth-child(4) { animation-delay: 120ms; }
+  :where(.stat-card, .motion-stagger > *):nth-child(n+5) { animation-delay: 160ms; }
+  /* score rings and bars fill once */
+  .motion-ring { animation: enter-ring .4s cubic-bezier(.16, 1, .3, 1); }
+  .motion-bar { animation: enter-bar .4s cubic-bezier(.16, 1, .3, 1); transform-origin: left; }
+  /* menus and popovers */
+  .fm-menu, .fm-sub, .ui-select-menu, .topbar-menu, .ws-menu, .tl-panel-notif, .motion-pop { animation: enter-pop .15s cubic-bezier(.16, 1, .3, 1); }
+  /* dialogs: the backdrop fades and its panel rises; side drawers slide in */
+  .fixed.inset-0.bg-black\/45, .eval-backdrop, .motion-scrim { animation: enter-fade .2s ease-out; }
+  :where(.fixed.inset-0.bg-black\/45, .motion-scrim) > *, .route-modal-panel, .motion-toast, .motion-message { animation: enter-rise .2s cubic-bezier(.16, 1, .3, 1) backwards; }
+  :where(.fixed.inset-0.bg-black\/45.justify-end) > * { animation-name: enter-from-right; }
+  /* press; full-width rows and menu items stay put */
+  :where(button:not(:disabled, .w-full, .fm-row, [role="menuitem"], .hrms button)):active { scale: .98; }
+}
+@keyframes enter-ring { from { stroke-dashoffset: var(--ring-from); } }
+@keyframes enter-bar { from { scale: 0 1; } }
+@keyframes enter-pop { from { opacity: 0; translate: 0 4px; } }
+@keyframes enter-rise { from { opacity: 0; translate: 0 8px; } }
 
 /* ── Data tables: one header look ──
    Compact grey uppercase row with a hairline under it, and a roomy centred message when a table is empty.
@@ -329,8 +359,24 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 
 /* Email bodies in the quality review panels: tight like chat transcripts, no dangling space after the last paragraph. */
 .email-html-body { overflow-wrap: anywhere; }
+/* Customer history under an e-mail: stacked rows, so it never scrolls sideways in the narrow left pane. */
+.email-hist { border-bottom: 1px solid var(--qa-border-sub); font-size: 12px; }
+.email-hist:last-child { border-bottom: 0; }
+.email-hist.current { background: var(--pass-soft); }
+.email-hist-head { display: flex; align-items: flex-start; gap: 8px; padding: 8px 12px; }
+.email-hist-toggle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: var(--qa-text); }
+.email-hist-meta { font-size: 11px; color: var(--qa-text-3); }
+.email-hist-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.email-hist-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+.email-hist-iqs { font-family: var(--qa-mono); font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; }
+.email-hist-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 12px 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.email-hist-msg { background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 8px; padding: 10px 12px; min-width: 0; }
 .email-html-body p, .email-html-body div { margin-top: 0; margin-bottom: 0.6em; }
 .email-html-body > :last-child { margin-bottom: 0; }
+/* Signatures pasted from editors carry grey highlight boxes, floats and resize cursors. */
+.email-html-body :is(span, a, font, p, div) { background-color: transparent !important; }
+.email-html-body img { max-width: 100%; height: auto; cursor: auto !important; }
+.email-legal, .email-html-body [data-legal], .email-html-body [data-legal] * { font-size: 11px !important; line-height: 1.5; color: var(--qa-text-3) !important; }
 
 /* Internal notes highlighting for emails (matches chat amber theme, tight paragraphs, clickable wrapped links) */
 .email-internal-note-content { overflow-wrap: anywhere; }
@@ -351,12 +397,13 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 /* ── Evaluation panel (Chat Evaluation reference) ─────────────────────────────
    Transcript left (wider, full height), scoring right. Both stack below 980px; gate rows go single-column below 560px.
    Green = pass, red = breach, blue only for focus. Colours come from the shared tokens, so both themes follow. */
-.eval-wrap { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); height: clamp(560px, calc(var(--vh100) - 140px), 1000px); overflow: hidden; }
+.eval-wrap { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); height: clamp(560px, calc(var(--vh100) - 160px), 1000px); overflow: hidden; }
 .eval-pane { min-width: 0; display: flex; flex-direction: column; overflow: hidden; container-type: inline-size; }
 .eval-pane + .eval-pane { border-left: 1px solid var(--line); }
 
 .eval-chip { font-size: 11px; font-weight: 700; letter-spacing: .08em; border-radius: 6px; padding: 3px 8px; white-space: nowrap; }
 .eval-chip.pass { background: var(--pass-soft); color: var(--pass); }
+.eval-chip-disputed { background: var(--sunk); border: 1px solid var(--line-strong); color: var(--qa-text); letter-spacing: .02em; }
 .eval-chip.fail { background: var(--fail); color: var(--qa-card); }
 
 .eval-gates { margin: 12px 16px; border: 1px solid var(--qa-border); border-radius: 10px; padding: 14px; background: var(--qa-card); }
@@ -414,17 +461,118 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .eval-note pre { margin: 0; padding: 4px 12px 10px 28px; font-family: ui-monospace, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; color: var(--tx-note-fg); }
 .eval-mask { padding: 0 4px; border-radius: 3px; background: var(--line); color: var(--qa-text-2); }
 
+/* Chat transcript (components/quality/TranscriptBubbles.tsx): the investor left, our side right. The agent is the
+   one being scored, so only their bubble is solid; the bot's is outlined and system records stay quiet. */
+.tx-stream { display: flex; flex-direction: column; flex-shrink: 0; min-width: 0; }
+.tx-day { display: flex; align-items: center; gap: 10px; margin-top: 16px; font-size: 11px; color: var(--qa-text-3); }
+.tx-day:first-child { margin-top: 0; }
+.tx-day::before, .tx-day::after { content: ""; flex: 1; border-top: 1px solid var(--qa-border); }
+.tx-event { margin-top: 10px; text-align: center; font-size: 11px; color: var(--qa-text-3); overflow-wrap: anywhere; }
+.tx-msg { display: flex; flex-direction: column; align-items: flex-end; margin-top: 3px; min-width: 0; }
+.tx-msg.tx-first { margin-top: 14px; }
+.tx-msg.tx-investor { align-items: flex-start; }
+.tx-who { font-size: 11px; color: var(--qa-text-3); margin-bottom: 4px; }
+.tx-text { max-width: 76%; padding: 9px 14px; border: 1px solid transparent; border-radius: 16px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tx-investor .tx-text { background: var(--tx-cust-bg); color: var(--tx-cust-fg); }
+.tx-agent .tx-text { background: var(--tx-agent-bg); color: var(--tx-agent-fg); }
+.tx-bot .tx-text { background: var(--qa-card); border-color: var(--qa-border); color: var(--qa-text); }
+.tx-text a:not(.attachment-chip) { color: var(--color-text-info); text-decoration: underline; }
+.tx-agent .tx-text a:not(.attachment-chip) { color: inherit; }
+.tx-data { display: flex; flex-direction: column; align-items: inherit; max-width: 76%; margin-bottom: 4px; font-size: 11px; color: var(--qa-text-3); }
+.tx-data summary { cursor: pointer; }
+.tx-data pre { max-height: 220px; overflow: auto; margin: 4px 0 0; padding: 8px 10px; border: 1px solid var(--qa-border); border-radius: 8px; font-family: ui-monospace, monospace; font-size: 11.5px; white-space: pre-wrap; word-break: break-all; }
+/* Thin, faint scrollbars everywhere except HRMS, which keeps its own kit (a class that hides its own bar still wins). */
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar { width: 6px; height: 6px; }
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar-track,
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar-corner { background: transparent; }
+:where(html:not(:has(.hrms)), body :not(.hrms, .hrms *))::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+@supports not selector(::-webkit-scrollbar) {
+  :where(html:not(:has(.hrms)), body :not(.hrms, .hrms *)) { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  .hrms { scrollbar-color: auto; }
+}
+/* Call player and script transcript (components/quality/CallPlayback.tsx). */
+.cp { flex: 1; min-height: 0; display: flex; flex-direction: column; outline: none; }
+.eval-wrap.has-player { grid-template-rows: auto minmax(0, 1fr); }
+.cp-slot { grid-column: 1 / -1; min-width: 0; }
+.cp-player { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--qa-border); outline: none; }
+.cp-row { display: flex; align-items: center; gap: 8px; }
+.cp-row > input[type="search"] { flex: 1; max-width: 360px; }
+.cp-icon { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: 8px; background: none; color: var(--qa-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.cp-icon:hover, .cp-icon[aria-expanded="true"] { background: var(--sunk); color: var(--qa-text); }
+.cp-play { color: var(--qa-text); border: 1px solid var(--qa-border); border-radius: 50%; }
+.cp-rate { font-family: var(--qa-mono); }
+.cp-time { font-family: var(--qa-mono); font-size: 12px; white-space: nowrap; color: var(--qa-text-2); }
+.cp-count { font-size: 11px; color: var(--qa-text-3); }
+.cp-track { position: relative; flex: 1; min-width: 0; height: 24px; margin: 0 6px; }
+.cp-track:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.cp-rail { position: absolute; left: 0; right: 0; top: 9px; height: 6px; overflow: hidden; border-radius: 3px; background: var(--sunk); }
+.cp-rail i { position: absolute; top: 0; bottom: 0; left: 0; background: var(--tx-agent-bg); }
+.cp-rail s { position: absolute; top: 0; bottom: 0; background: var(--qa-card); border-inline: 1px solid var(--line-strong); }
+.cp-track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; appearance: none; cursor: pointer; }
+.cp-track input::-webkit-slider-thumb { appearance: none; width: 1px; height: 24px; }
+.cp-mark { position: absolute; top: 6px; width: 12px; height: 12px; margin-left: -6px; padding: 0; border: 2px solid var(--qa-card); border-radius: 50%; background: var(--qa-text-3); cursor: pointer; }
+.cp-mark.lost { background: var(--fail); }
+.cp-menu { position: relative; }
+.cp-pop { position: absolute; right: 0; top: 36px; z-index: 20; display: flex; flex-direction: column; gap: 2px; min-width: 200px; padding: 6px; border: 1px solid var(--qa-border); border-radius: 10px; background: var(--qa-card); box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.cp-pop[hidden] { display: none; }
+.cp-pop > a, .cp-pop > button, .cp-pop > label, .cp-pop > span { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--qa-text); font: inherit; font-size: 12.5px; text-align: left; text-decoration: none; cursor: pointer; }
+.cp-pop > a:hover, .cp-pop > button:hover, .cp-pop > label:hover { background: var(--sunk); }
+.cp-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.cp-script { display: flex; flex-direction: column; gap: 2px; }
+/* A call inside a chat transcript (components/CallTranscriptCard.tsx) keeps its own capped scroll. */
+.call-embed .cp-scroll { max-height: 480px; }
+/* The dispute tab in the right pane (EvalPanel, IRScorePanel). */
+.eval-thread { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
+.eval-thread[hidden] { display: none; }
+[data-padded] > .eval-thread { padding: 0; }
+.eval-rtabs { display: flex; flex-shrink: 0; gap: 4px; padding: 8px 16px 0; border-bottom: 1px solid var(--qa-border); }
+/* The first tab's content keeps the pane's own spacing. */
+.eval-tabbody { display: contents; }
+.eval-tabbody[hidden] { display: none; }
+.cp-turn { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; padding: 7px 8px; border-radius: 8px; }
+.cp-turn.now { background: var(--sunk); }
+.cp-turn.sop { background: var(--fail-soft); }
+.cp-turn p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--qa-text); overflow-wrap: anywhere; }
+.cp-at { align-self: start; padding: 1px 0; border: 0; background: none; text-align: left; font-family: var(--qa-mono); font-size: 11px; color: var(--qa-text-3); cursor: pointer; }
+.cp-at:hover:enabled { color: var(--accent); text-decoration: underline; }
+.cp-who { display: flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; color: var(--qa-text-3); }
+.cp-who.agent { color: color-mix(in srgb, var(--tx-agent-bg) 75%, var(--qa-text)); }
+.cp-switch { padding: 0 6px; border: 1px solid var(--qa-border); border-radius: 4px; background: var(--qa-card); color: var(--qa-text-2); font-size: 11px; cursor: pointer; }
+.cp-trigger { font-size: 11px; font-weight: 700; color: var(--fail); }
+.cp-say { cursor: pointer; border-radius: 3px; }
+.cp-say:hover { text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; }
+.cp-say.now { text-decoration: underline; text-decoration-color: var(--tx-agent-bg); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.cp-more { padding: 0; border: 0; background: none; font: inherit; font-size: 11px; color: var(--qa-text-3); cursor: pointer; }
+.cp-more:hover { color: var(--accent); }
+.cp-aside { margin-top: 2px; font-size: 12px; color: var(--qa-text-2); cursor: pointer; }
+.cp-note { padding: 4px 8px 4px 58px; font-size: 11px; color: var(--qa-text-3); }
+.cp-note.lost { color: var(--fail); }
+.cp-turn mark, .cp-aside mark { padding: 0 1px; border-radius: 3px; background: color-mix(in srgb, var(--marker) 40%, transparent); color: inherit; }
+.cp-jumps { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.cp-jumps button { padding: 0; border: 0; background: none; color: var(--accent); font-family: var(--qa-mono); font-size: 11px; cursor: pointer; }
+.cp-jumps button:hover { text-decoration: underline; }
+.sr-row { padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.sr-row.challenged { padding: 9px 10px; border: 1px solid var(--marker); border-radius: 8px; background: var(--sunk); }
+.sr-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.sr-name { display: inline; padding: 0; border: 0; background: none; text-align: left; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--qa-text); }
+button.sr-name { cursor: pointer; }
+.sr-name small { font-size: 11px; color: var(--qa-text-3); }
+.sr-name svg { display: inline-block; margin-left: 4px; vertical-align: 0; color: var(--qa-text-3); }
+.sr-side { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-shrink: 0; }
+.sr-score { font-size: 12px; color: var(--qa-text-2); }
+
 /* Expanded (modal) chat/call transcript + score card */
 .eval-backdrop { position: fixed; inset: 0; z-index: 999; background: rgba(15, 18, 25, .55); }
-.eval-wrap.is-expanded { --ez: 1.12; --tz: calc(var(--ui-zoom) * var(--ez)); /* total zoom: page zoom x modal zoom, so vw/vh must be divided by it */
-  zoom: var(--ez); position: fixed; z-index: 1000; margin: 0 !important; max-width: none !important;
+.eval-wrap.is-expanded { --tz: var(--ui-zoom); /* page zoom, so vw/vh must be divided by it */
+  position: fixed; z-index: 1000; margin: 0 !important; max-width: none !important;
   top: calc(3vh / var(--tz)); left: calc(3vw / var(--tz)); width: calc(94vw / var(--tz)) !important; height: calc(94vh / var(--tz));
   box-shadow: 0 24px 80px rgba(0, 0, 0, .35); background: var(--qa-card); }
-.eval-wrap.is-expanded .eval-note { font-size: 13px; }
+.eval-wrap.is-expanded .tx-text { max-width: min(76%, 620px); }
 
 @media (max-width: 980px) {
   .eval-panel-cell { overflow: visible !important; }
   .eval-wrap { grid-template-columns: minmax(0, 1fr); height: auto; overflow: visible; }
+  .eval-wrap.has-player { grid-template-rows: none; }
   .eval-pane { overflow: visible; }
   .eval-pane + .eval-pane { border-left: 0; border-top: 1px solid var(--line); }
   .eval-scroll-t { max-height: 440px; }
@@ -752,14 +900,15 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .page-head { position: sticky; top: 0; z-index: 20; padding: 18px 24px 0; background: var(--qa-card); border-radius: 14px 14px 0 0; }
 .page-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; min-height: 36px; }
 .page-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--qa-text); }
-.page-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
+.page-tabs { display: flex; gap: 4px; min-width: 0; overflow: auto hidden; }
 .page-head-tabs { margin-top: 8px; border-bottom: 1px solid var(--qa-border); }
 .page-head-tabs button { height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--qa-text-2); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .page-head-tabs button[aria-pressed="true"] { border-bottom-color: var(--qa-text); color: var(--qa-text); font-weight: 600; }
 /* Tabs on the filter row sit on its bottom line. */
 .qfilters.has-tabs { padding-top: 0; padding-bottom: 0; }
 .qfilters.has-tabs > :not(.page-tabs) { margin-block: 10px; }
-.qfilters.has-tabs .page-tabs button { height: 52px !important; margin-bottom: -1px !important; }
+.qfilters.has-tabs .page-tabs { margin-bottom: -1px; }
+.qfilters.has-tabs .page-tabs button { height: 52px !important; }
 /* Inside the panel the queue is not a second card. */
 .page-panel div:has(> .qfilters), .page-panel div:has(> div > .qfilters) { border: 0 !important; border-radius: 0 !important; }
 .page-panel .qfilters.plain { padding-inline: 0; background: transparent; border-radius: 0; }

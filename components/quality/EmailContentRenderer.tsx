@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { maskText, renderMasked } from './mask';
 import { renderWithAttachments, attachmentsToHtml } from './attachments';
-import { trimEmailBody } from '@/lib/email/ui';
+import { trimEmailBody, stripLogoUrls, legalSegments } from '@/lib/email/ui';
 
 /**
  * Strips HTML tags and decodes common HTML entities for plain-text previews and snippets.
@@ -49,10 +49,9 @@ export function splitQuotedReply(text: string): { main: string; quoted: string }
 
 /** Quoted history arrives with its ">" markers flattened onto one line; give every quoted line its own row again. */
 export function formatQuoted(q: string): string {
-  return q
+  return stripLogoUrls(q)
     .replace(/<([^<>\s@]+@[^<>\s]+)>/g, '\u27E8$1\u27E9') // keep "<name@mail.com>" intact
     .replace(/<https?:\/\/[^>\s]+>/gi, '') // strip raw <https://...> logo/link URLs
-    .replace(/\[image:\s*(?!https?:\/\/)[^\]]+\]/gi, '') // strip "[image: Wint]" placeholders (keep "[Image: https://...]")
     .replace(/\s*(?:>\s*)+/g, '\n')
     .replace(/(\d+\.)\s*\n\s*/g, '$1 ') // keep "1. KYC Form" on one line
     .replace(/The information in this email is provided for informational purposes only[\s\S]*?investment decision\./gi, '')
@@ -104,6 +103,11 @@ export function sanitizeEmailHtml(html?: string | null): string {
     .replace(/<embed\b[^<]*(?:(?!<\/embed>)<[^<]*)*<\/embed>/gi, '')
     .replace(/on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/href\s*=\s*["']javascript:[^"']*["']/gi, 'href="#"');
+
+  // Remote images load only when scrolled to, and the host learns nothing about the page showing them.
+  clean = clean.replace(/<img\b/gi, '<img loading="lazy" decoding="async" referrerpolicy="no-referrer"');
+  // Mark the block that opens the legal disclaimer, so it reads the same as in a plain-text e-mail.
+  clean = clean.replace(/<(p|div|td)\b([^>]*)>(?=(?:\s|&nbsp;|<(?!\/?(?:p|div|td)\b)[^>]*>)*The information in this email)/gi, '<$1 data-legal$2>');
 
   clean = clean.replace(/<a\s+(?:[^>]*?\s+)?href="([^"]*)"/gi, (match, href) => {
     return `<a href="${href}" target="_blank" rel="noopener noreferrer"`;
@@ -162,7 +166,9 @@ export default function EmailMessageView({
         ...style,
       }}
     >
-      {renderWithAttachments(parts.main)}
+      {legalSegments(stripLogoUrls(parts.main)).map((s, i) => s.legal
+        ? <span key={i} className="email-legal">{s.text.replace(/\*/g, '')}</span>
+        : <React.Fragment key={i}>{renderWithAttachments(s.text)}</React.Fragment>)}
       {parts.quoted && (
         <>
           <div>
@@ -444,8 +450,6 @@ export function CustomerEmailThreadCard({
       {isExpanded ? (
         <div style={{
           padding: '12px 16px',
-          maxHeight: 280,
-          overflowY: 'auto',
           fontSize: 13,
           lineHeight: 1.6,
           color: 'var(--qa-text, #111111)',
@@ -629,6 +633,8 @@ export function InternalNotesBlock({ notes, style }: InternalNotesBlockProps) {
 // ─── Customer History Panel Component ─────────────────────────────────────────
 
 import TicketLinkButton from './TicketLinkButton';
+import { iqsTheme } from '@/lib/quality';
+import Skeleton from '@/components/shell/Skeleton';
 
 export interface HistoryEntry {
   id: string;
@@ -736,18 +742,9 @@ export function EmailHistoryPanel({
             </span>
           )}
           {history.length > 0 && (
-            <div style={{ display: 'inline-flex', gap: 4, marginLeft: 4 }}>
-              {emailCount > 0 && (
-                <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', fontWeight: 600 }}>
-                  {emailCount} Email{emailCount === 1 ? '' : 's'}
-                </span>
-              )}
-              {chatCount > 0 && (
-                <span style={{ fontSize: 10, padding: '1px 6px', borderRadius: 4, background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0', fontWeight: 600 }}>
-                  {chatCount} Chat{chatCount === 1 ? '' : 's'}
-                </span>
-              )}
-            </div>
+            <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>
+              · {[emailCount && `${emailCount} email${emailCount === 1 ? '' : 's'}`, chatCount && `${chatCount} chat${chatCount === 1 ? '' : 's'}`].filter(Boolean).join(', ')}
+            </span>
           )}
         </div>
         {onClose && (
@@ -770,182 +767,69 @@ export function EmailHistoryPanel({
         )}
       </div>
 
-      <div style={{ maxHeight: 280, overflowY: 'auto' }}>
+      {/* One scroll for the whole list: rows stack instead of running sideways, and opened messages grow in place. */}
+      <div style={{ maxHeight: 420, overflowY: 'auto' }}>
         {loading ? (
-          <div style={{ padding: '20px', textAlign: 'center', fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)' }}>
-            Loading previous customer interactions &amp; threads…
+          <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: 'var(--qa-text-3)' }}>
+            <Skeleton label="Loading previous customer interactions and threads" />
           </div>
         ) : history.length === 0 ? (
-          <div style={{ padding: '20px', textAlign: 'center', fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)' }}>
+          <div style={{ padding: 20, textAlign: 'center', fontSize: 12, color: 'var(--qa-text-3)' }}>
             No prior conversation history found for this customer.
           </div>
-        ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-            <thead>
-              <tr style={{ background: 'var(--qa-gray-50, #FAFAFB)', borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)' }}>
-                {['', 'Date', 'Channel', 'ID', 'Agent', 'Subject / Summary', 'IQS', 'Status / CSAT'].map(h => (
-                  <th
-                    key={h}
-                    style={{
-                      padding: '6px 12px',
-                      textAlign: 'left',
-                      color: 'var(--qa-text-3, #A1A1AA)',
-                      fontWeight: 500,
-                      fontSize: 10,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
-                      whiteSpace: 'nowrap',
-                    }}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {history.map((h, i) => {
-                const isExpanded = expandedId === h.id;
-                const isCurrent = Boolean(
-                  (currentMessageId && h.messageId === currentMessageId) ||
-                  (!currentMessageId && ticketId && (h.ticketId === ticketId || h.id === ticketId))
-                );
+        ) : history.map((h, i) => {
+          const isExpanded = expandedId === h.id;
+          const isCurrent = Boolean(
+            (currentMessageId && h.messageId === currentMessageId) ||
+            (!currentMessageId && ticketId && (h.ticketId === ticketId || h.id === ticketId))
+          );
+          const theme = h.iqs != null ? iqsTheme(h.iqs) : null;
+          return (
+            <div key={`${h.id}_${i}`} className={`email-hist${isCurrent ? ' current' : ''}`}>
+              <div className="email-hist-head">
+                <button type="button" className="email-hist-toggle" aria-expanded={isExpanded} onClick={() => setExpandedId(isExpanded ? null : h.id)}>
+                  <span className="email-hist-meta">
+                    {isExpanded ? '▼' : '▶'} {h.date || '—'} · {h.channel === 'email' ? 'Email' : 'Chat'} · {h.agentName}
+                  </span>
+                  <span className="email-hist-subject">{h.subject || h.disposition || 'Support Ticket'}</span>
+                  <span className="email-hist-meta">{h.status || h.csat || 'Completed'}{isCurrent ? ' · Current' : ''}</span>
+                </button>
+                <div className="email-hist-side">
+                  {theme && <span className="email-hist-iqs" style={{ color: theme.text, background: theme.bg }}>{h.iqs}</span>}
+                  <TicketLinkButton
+                    id={h.chatId || h.ticketId || h.id}
+                    label={h.chatId && /^\d+$/.test(h.chatId.trim()) ? h.chatId : `${(h.chatId || h.ticketId || h.id).slice(0, 8)}…`}
+                  />
+                </div>
+              </div>
 
-                return (
-                  <React.Fragment key={`${h.id}_${i}`}>
-                    <tr
-                      onClick={() => setExpandedId(isExpanded ? null : h.id)}
-                      style={{
-                        borderBottom: '1px solid var(--qa-border-sub, #F0F0F2)',
-                        background: isCurrent
-                          ? '#f0fdf4'
-                          : isExpanded
-                          ? 'var(--qa-fill-light, #FAFAFB)'
-                          : i % 2 === 0
-                          ? 'transparent'
-                          : 'var(--qa-fill-light, #FAFAFB)',
-                        cursor: 'pointer',
-                        transition: 'background 0.15s',
-                      }}
-                      title="Click to view message snippet and details"
-                    >
-                      <td style={{ padding: '7px 8px 7px 12px', width: 16, color: 'var(--qa-text-3, #A1A1AA)', fontSize: 10, textAlign: 'center' }}>
-                        {isExpanded ? '▼' : '▶'}
-                      </td>
-                      <td style={{ padding: '7px 12px', color: 'var(--qa-text-2, #6B6B6B)', whiteSpace: 'nowrap' }}>
-                        {h.date || '—'}
-                      </td>
-                      <td style={{ padding: '7px 12px', whiteSpace: 'nowrap' }}>
-                        <span
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 600,
-                            padding: '1px 6px',
-                            borderRadius: 4,
-                            textTransform: 'uppercase',
-                            background: h.channel === 'email' ? '#eff6ff' : '#f0fdf4',
-                            color: h.channel === 'email' ? '#1d4ed8' : '#15803d',
-                            border: `1px solid ${h.channel === 'email' ? '#bfdbfe' : '#bbf7d0'}`,
-                          }}
-                        >
-                          {h.channel}
-                        </span>
-                      </td>
-                      <td style={{ padding: '7px 12px', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <TicketLinkButton
-                            id={h.chatId || h.ticketId || h.id}
-                            label={h.chatId && /^\d+$/.test(h.chatId.trim()) ? h.chatId : `${(h.chatId || h.ticketId || h.id).slice(0, 8)}…`}
-                          />
-                          {isCurrent && (
-                            <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: '#dcfce7', color: '#166534', border: '1px solid #86efac' }}>
-                              Current
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td style={{ padding: '7px 12px', color: 'var(--qa-text, #111111)', fontWeight: 500, whiteSpace: 'nowrap' }}>
-                        {h.agentName}
-                      </td>
-                      <td style={{ padding: '7px 12px', color: 'var(--qa-text-2, #6B6B6B)', maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {h.subject || h.disposition || 'Support Ticket'}
-                      </td>
-                      <td style={{ padding: '7px 12px' }}>
-                        {h.iqs != null ? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              minWidth: 32,
-                              height: 20,
-                              borderRadius: 4,
-                              fontSize: 11,
-                              fontWeight: 600,
-                              fontFamily: 'ui-monospace, monospace',
-                              background: h.iqs >= 85 ? '#f0fdf4' : h.iqs >= 70 ? '#fefce8' : '#fef2f2',
-                              color: h.iqs >= 85 ? '#166534' : h.iqs >= 70 ? '#854d0e' : '#991b1b',
-                              border: `1px solid ${h.iqs >= 85 ? '#bbf7d0' : h.iqs >= 70 ? '#fef08a' : '#fecaca'}`,
-                            }}
-                          >
-                            {h.iqs}
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--qa-text-3, #A1A1AA)' }}>—</span>
-                        )}
-                      </td>
-                      <td style={{ padding: '7px 12px', whiteSpace: 'nowrap', color: 'var(--qa-text-2, #6B6B6B)' }}>
-                        {h.status || h.csat || 'Completed'}
-                      </td>
-                    </tr>
-
-                    {/* Expanded Detail Drawer */}
-                    {isExpanded && (
-                      <tr style={{ background: 'var(--qa-fill-light, #FAFAFB)', borderBottom: '1px solid var(--qa-border, #E4E4E7)' }}>
-                        <td colSpan={8} style={{ padding: '10px 14px 14px 34px' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                            {h.customerMessage && (
-                              <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 6, padding: '10px 12px' }}>
-                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 4 }}>
-                                  Customer Query
-                                </div>
-                                <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--qa-text, #111111)', whiteSpace: 'pre-wrap', maxHeight: 120, overflowY: 'auto' }}>
-                                  {stripHtml(h.customerMessage)}
-                                </div>
-                              </div>
-                            )}
-
-                            {h.internalNotes && h.internalNotes.length > 0 && (
-                              <InternalNotesBlock notes={h.internalNotes} />
-                            )}
-
-                            {h.agentReply && (
-                              <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 6, padding: '10px 12px' }}>
-                                <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 4 }}>
-                                  Agent Reply ({h.agentName})
-                                </div>
-                                <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--qa-text, #111111)', maxHeight: 150, overflowY: 'auto' }}>
-                                  <EmailMessageView content={h.agentReply} />
-                                </div>
-                              </div>
-                            )}
-
-                            {!h.customerMessage && !h.agentReply && (
-                              <div style={{ fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)', fontStyle: 'italic' }}>
-                                {h.channel === 'chat'
-                                  ? `Chat interaction with ${h.agentName || 'Agent'}. Click the Ticket ID above to view the full Robylon chat transcript.`
-                                  : 'No message preview stored for this interaction.'}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+              {isExpanded && (
+                <div className="email-hist-body">
+                  {h.customerMessage && (
+                    <div className="email-hist-msg">
+                      <div className="stat-label">Customer</div>
+                      <EmailMessageView content={h.customerMessage} />
+                    </div>
+                  )}
+                  {h.internalNotes && h.internalNotes.length > 0 && <InternalNotesBlock notes={h.internalNotes} />}
+                  {h.agentReply && (
+                    <div className="email-hist-msg">
+                      <div className="stat-label">Reply · {h.agentName}</div>
+                      <EmailMessageView content={h.agentReply} />
+                    </div>
+                  )}
+                  {!h.customerMessage && !h.agentReply && (
+                    <div style={{ color: 'var(--qa-text-3)', fontStyle: 'italic' }}>
+                      {h.channel === 'chat'
+                        ? `Chat with ${h.agentName || 'Agent'}. Open the ticket ID above for the full Robylon transcript.`
+                        : 'No message preview stored for this interaction.'}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

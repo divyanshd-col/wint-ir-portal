@@ -6,6 +6,8 @@ import { getAgentNamesByTL } from '@/lib/robylon/db';
 import { readConfig } from '@/lib/config';
 import { PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateWeightedOverallIQS } from '@/lib/quality';
 import { PASCAL_TO_DB, ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
+import { resolveEmailParameters } from '@/lib/email/context-builder';
+import { emailPassRates } from '@/lib/email/pass-rates';
 
 // Canonical v4 parameter definitions, derived from lib/quality.ts so this route can
 // never drift from the rubric again (the previous hand-copied list was v3-keyed and
@@ -203,6 +205,7 @@ export async function GET(req: NextRequest) {
     [teamEmailRow],
     [cxEmailRow],
     agentEmailRows,
+    emailParamRows,
   ] = await Promise.all([
     query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
       SELECT ${CHAT_SUMMARY_SELECT}
@@ -378,9 +381,32 @@ export async function GET(req: NextRequest) {
         AND LOWER(TRIM(e.agent_name)) = ANY($3::text[])
       GROUP BY LOWER(TRIM(e.agent_name))
     `, [dateFrom, dateTo, lowerAgentNames])),
+    // One row per agent and parameter, every team: team and CX rates are summed from these.
+    safeEmailQuery(query<{ agent_key: string; param_key: string; points: number; scored: number }>(`
+      SELECT
+        LOWER(TRIM(e.agent_name)) AS agent_key,
+        p.key AS param_key,
+        SUM(CASE WHEN LOWER(p.val) IN ('yes','pass') THEN 1 WHEN LOWER(p.val) IN ('half','partial') THEN 0.5 ELSE 0 END)::float AS points,
+        COUNT(*)::int AS scored
+      FROM email_reply_evaluations e
+      LEFT JOIN email_conversations c ON c.id = e.ticket_id
+      CROSS JOIN LATERAL jsonb_each_text(
+        CASE WHEN jsonb_typeof(e.parameter_scores) = 'object' THEN e.parameter_scores ELSE '{}'::jsonb END
+      ) AS p(key, val)
+      WHERE e.sent_at::date >= $1::date AND e.sent_at::date <= $2::date
+        AND (c.intent_l1 IS NULL OR c.intent_l1 NOT ILIKE '%junk%')
+        AND LOWER(p.val) IN ('yes','pass','half','partial','no','fail')
+      GROUP BY 1, 2
+    `, [dateFrom, dateTo])),
   ]);
 
   const emailByAgent = Object.fromEntries(agentEmailRows.map(a => [a.agent_key, a]));
+
+  const teamKeys = new Set(lowerAgentNames);
+  const cxEmailPM = emailPassRates(emailParamRows);
+  const teamEmailPM = emailPassRates(emailParamRows.filter(r => teamKeys.has(r.agent_key)));
+  const emailDefs = resolveEmailParameters(config?.emailRubric)
+    .map(p => ({ key: p.key, label: p.name, weight: p.defaultWeight }));
 
   // ── Build response ────────────────────────────────────────────────────────────
 
@@ -416,7 +442,7 @@ export async function GET(req: NextRequest) {
   const chatByAgent = Object.fromEntries(agentChatRows.map(a => [a.agent_name, a]));
   const callByAgent = Object.fromEntries(agentCallRows.map(a => [a.agent_name, a]));
 
-  const seenInData = new Set([...agentChatRows.map(a => a.agent_name), ...agentCallRows.map(a => a.agent_name)]);
+  const seenInData = new Set([...agentChatRows.map(a => a.agent_name), ...agentCallRows.map(a => a.agent_name), ...agentNames.filter(n => emailByAgent[n.trim().toLowerCase()])]);
   const allAgents = role === 'tl'
     ? agentNames.filter(n => seenInData.has(n) || true)
     : Array.from(seenInData).sort();
@@ -440,11 +466,11 @@ export async function GET(req: NextRequest) {
       csat_pct: emailByAgent[name.trim().toLowerCase()]?.csat_pct ?? null,
       iqs:      emailByAgent[name.trim().toLowerCase()]?.iqs ?? null,
       volume:   emailByAgent[name.trim().toLowerCase()]?.volume ?? 0,
-      params:   {},
+      params:   emailPassRates(emailParamRows.filter(r => r.agent_key === name.trim().toLowerCase())),
     },
   }));
 
-  const paramDefs = (defs: typeof PARAM_DEFS, teamPM: Record<string, number | null>, cxPM: Record<string, number | null>) =>
+  const paramDefs = (defs: { key: string; label: string; weight: number }[], teamPM: Record<string, number | null>, cxPM: Record<string, number | null>) =>
     defs.map(p => ({ ...p, team_score: teamPM[p.key] ?? null, cx_score: cxPM[p.key] ?? null }));
 
   const teamChatWeightedIqs = calculateWeightedOverallIQS(teamChatPM, 'human', { roundDecimals: 1 }) ?? (teamChatRow?.iqs ?? null);
@@ -471,7 +497,7 @@ export async function GET(req: NextRequest) {
       emails: {
         team: { csat_pct: teamEmailRow?.csat_pct ?? null, iqs: teamEmailRow?.iqs ?? null, volume: teamEmailRow?.volume ?? 0 },
         cx:   { csat_pct: cxEmailRow?.csat_pct ?? null,   iqs: cxEmailRow?.iqs ?? null,   volume: cxEmailRow?.volume ?? 0 },
-        params: [],
+        params: paramDefs(emailDefs, teamEmailPM, cxEmailPM),
       },
     },
   });

@@ -7,6 +7,7 @@ import type { CallToReviewRow } from '@/app/api/cx/qa/calls-to-review/route';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from './sort';
 import * as T from './tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface Props {
   leadingFilter?: React.ReactNode;
@@ -259,7 +260,7 @@ export default function CallEvalTable({ leadingFilter, dispositions, onCountChan
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={8} style={{ ...td, textAlign: 'center' }}>Loading…</td></tr>
+              <tr><td colSpan={8} style={{ ...td, textAlign: 'center' }}><Skeleton /></td></tr>
             ) : sortedCalls.length === 0 ? (
               <tr><td colSpan={8} style={{ ...td, textAlign: 'center' }}>No calls pending review</td></tr>
             ) : (
