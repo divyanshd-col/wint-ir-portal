@@ -3,8 +3,8 @@
 import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import DateRangePicker from '@/components/quality/DateRangePicker';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -65,14 +65,14 @@ function ChannelSeg({ value, onChange, channels = ['chats', 'calls', 'emails'] }
 
 function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: string; cxValue: string }) {
   return (
-    <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 20 }}>
+    <div className="stat-card">
       <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 12 }}>
         {label}
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)' }}>Team</span>
-          <span className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, color: 'var(--qa-text)', lineHeight: 1 }}>{teamValue}</span>
+          <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, color: 'var(--qa-text)', lineHeight: 1 }}>{teamValue}</span>
         </div>
         <div style={{ width: 1, background: 'var(--qa-border)', alignSelf: 'stretch', marginBottom: 3 }} />
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, paddingBottom: 3 }}>
@@ -86,7 +86,7 @@ function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: str
 
 function StatCardSkeleton() {
   return (
-    <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 20 }}>
+    <div className="stat-card">
       <div style={{ width: 80, height: 12, background: 'var(--qa-fill-med)', borderRadius: 4, marginBottom: 12 }} />
       <div style={{ width: 120, height: 36, background: 'var(--qa-fill-med)', borderRadius: 4 }} />
     </div>
@@ -151,7 +151,6 @@ export default function TLTeamAnalyticsDashboard({
   const [period,  setPeriod]                = useState<Period>('30');
   const [customFrom, setCustomFrom]         = useState('');
   const [customTo,   setCustomTo]           = useState('');
-  const [showPicker, setShowPicker]         = useState(false);
   const [activeTab, setActiveTab]           = useState<'summary' | 'breakdown'>('summary');
   const [breakdownCh, setBreakdownCh]       = useState<Channel>('chats');
   const [selectedTL, setSelectedTL]         = useState<string>('');
@@ -204,7 +203,6 @@ export default function TLTeamAnalyticsDashboard({
     setCustomFrom(from);
     setCustomTo(to);
     setPeriod('custom');
-    setShowPicker(false);
   }
 
   // Current channel summary (for stat cards + params)
@@ -283,38 +281,11 @@ export default function TLTeamAnalyticsDashboard({
         </div>
 
         {/* Time range */}
-        <div style={{ position: 'relative' }}>
-          <div style={{
-            display: 'inline-flex', border: '1px solid var(--qa-border)',
-            borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)',
-          }}>
-            {(['7', '30', 'custom'] as const).map(p => (
-              <button key={p} onClick={() => {
-                if (p === 'custom') { setShowPicker(true); return; }
-                setPeriod(p);
-                setCustomFrom('');
-                setCustomTo('');
-                setShowPicker(false);
-              }} style={{
-                height: 32, padding: '0 14px', background: period === p ? 'var(--qa-text)' : 'transparent',
-                border: 0, borderRight: '1px solid var(--qa-border)', fontSize: 13,
-                color: period === p ? '#fff' : 'var(--qa-text-2)', cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-                {p === '7' ? '7 days' : p === '30' ? '30 days' : period === 'custom' && customFrom ? `${fmtDateDisplay(customFrom)} – ${fmtDateDisplay(customTo)}` : 'Custom range'}
-              </button>
-            ))}
-          </div>
-
-          {showPicker && (
-            <DateRangePicker
-              onApply={applyCustom}
-              onCancel={() => {
-                setShowPicker(false);
-                if (period === 'custom' && !customFrom) setPeriod('30');
-              }}
-            />
-          )}
-        </div>
+        <PeriodFilter
+          showAll={false}
+          value={{ period, customFrom, customTo }}
+          onChange={v => v.period === 'custom' ? applyCustom(v.customFrom!, v.customTo!) : (setPeriod(v.period), setCustomFrom(''), setCustomTo(''))}
+        />
       </div>
 
       {error && (

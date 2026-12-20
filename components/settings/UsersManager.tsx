@@ -80,7 +80,7 @@ export default function UsersManager({
 }: UsersManagerProps) {
   const [tab, setTab] = useState<'users' | 'teams' | 'qa' | 'skills'>('users');
 
-  const inputCls = 'border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30';
+  const inputCls = 'border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-accent';
 
   // ── QA disposition config (owned here — powers the QA Dispositions tab) ───────
   const [qaMap, setQaMap] = useState<{ email: string; dispositions: string[] }[]>([]);
@@ -378,7 +378,7 @@ export default function UsersManager({
         {tab === 'users' && (
           <button
             onClick={() => { resetInviteForm(); setInviteOpen(true); }}
-            className="shrink-0 px-4 py-2.5 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] transition"
+            className="ui-btn ui-btn-primary shrink-0 transition"
           >
             + Invite User
           </button>
@@ -436,7 +436,7 @@ export default function UsersManager({
                           <div className="min-w-0">
                             <div className="font-semibold text-gray-900 truncate flex items-center gap-1.5">
                               {u.agentName || u.name || <span className="text-gray-400 font-normal italic">No name</span>}
-                              {u.dormant && <span className="text-[10px] font-medium text-amber-500" title="No login in 60+ days">dormant</span>}
+                              {u.dormant && <span className="text-[11px] font-medium text-amber-500" title="No login in 60+ days">dormant</span>}
                             </div>
                             <div className="text-xs text-gray-400 truncate">{u.email}</div>
                           </div>
@@ -586,7 +586,7 @@ export default function UsersManager({
               <div className="flex items-center gap-2">
                 <button onClick={() => setPendingAssignments({})} className="text-xs text-amber-600 hover:underline font-medium">Discard</button>
                 <button onClick={saveAssignments} disabled={savingAssignments}
-                  className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                  className="ui-btn ui-btn-primary transition">
                   {savingAssignments ? 'Saving…' : 'Save Assignments'}
                 </button>
               </div>
@@ -611,7 +611,7 @@ export default function UsersManager({
               <button
                 onClick={() => { if (!newQAEmail.trim()) return; openQAEditor(newQAEmail.trim()); setNewQAEmail(''); }}
                 disabled={!newQAEmail.trim()}
-                className="px-4 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-40 transition">
+                className="ui-btn ui-btn-primary transition">
                 + Add / Edit
               </button>
             </div>
@@ -646,7 +646,7 @@ export default function UsersManager({
                           )}
                         </td>
                         <td className="px-4 py-3 text-right align-top">
-                          <button onClick={() => openQAEditor(entry.email)} className="text-xs text-[#1f7a4d] hover:underline font-semibold">Edit</button>
+                          <button onClick={() => openQAEditor(entry.email)} className="text-xs text-accent hover:underline font-semibold">Edit</button>
                         </td>
                       </tr>
                       {editingQA === entry.email && (
@@ -695,7 +695,7 @@ export default function UsersManager({
 
       {/* ── Invite modal ── */}
       {inviteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !inviting && setInviteOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onClick={() => !inviting && setInviteOpen(false)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4" onClick={e => e.stopPropagation()}>
             <div>
               <h3 className="text-base font-bold text-gray-900">Invite user</h3>
@@ -719,9 +719,9 @@ export default function UsersManager({
             {inviteError && <p className="text-xs text-red-500">{inviteError}</p>}
             <div className="flex items-center justify-end gap-2 pt-1">
               <button onClick={() => setInviteOpen(false)} disabled={inviting}
-                className="px-4 py-2 text-sm font-medium text-gray-500 hover:text-gray-800 rounded-xl disabled:opacity-50 transition">Cancel</button>
+                className="ui-btn transition">Cancel</button>
               <button onClick={submitInvite} disabled={inviting || !inviteEmail.trim() || !inviteName.trim()}
-                className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                className="ui-btn ui-btn-primary transition">
                 {inviting ? 'Sending…' : 'Send Invite'}
               </button>
             </div>
@@ -731,7 +731,7 @@ export default function UsersManager({
 
       {/* ── Edit panel ── */}
       {editUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !savingEdit && setEditUser(null)}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4" onClick={() => !savingEdit && setEditUser(null)}>
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4" onClick={e => e.stopPropagation()}>
             <div>
               <h3 className="text-base font-bold text-gray-900">Edit user</h3>
@@ -763,9 +763,9 @@ export default function UsersManager({
 
             <div className="flex items-center justify-end gap-2 pt-1">
               <button onClick={() => setEditUser(null)} disabled={savingEdit}
-                className="px-4 py-2 text-sm font-medium text-gray-500 hover:text-gray-800 rounded-xl disabled:opacity-50 transition">Cancel</button>
+                className="ui-btn transition">Cancel</button>
               <button onClick={saveEdit} disabled={savingEdit || !editName.trim() || !editEmail.trim()}
-                className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                className="ui-btn ui-btn-primary transition">
                 {savingEdit ? 'Saving…' : 'Save changes'}
               </button>
             </div>
@@ -817,10 +817,10 @@ function DispositionPicker({
       )}
       <div className="flex items-center gap-3">
         <button onClick={onSave} disabled={saving}
-          className="px-4 py-1.5 bg-[#1f7a4d] text-white rounded-lg text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+          className="ui-btn ui-btn-primary transition">
           {saving ? 'Saving…' : 'Save'}
         </button>
-        <button onClick={onCancel} className="px-4 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition">Cancel</button>
+        <button onClick={onCancel} className="ui-btn transition">Cancel</button>
         <span className="text-xs text-gray-400">{selected.length} selected</span>
       </div>
     </div>

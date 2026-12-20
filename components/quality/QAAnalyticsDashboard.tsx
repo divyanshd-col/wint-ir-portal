@@ -4,7 +4,7 @@ import PendingReviewCard from './PendingReviewCard';
 import IQSRingCard from './IQSRingCard';
 import DispositionTreeTable from './DispositionTreeTable';
 import WoWTrendChart from './WoWTrendChart';
-import DateRangePicker from './DateRangePicker';
+import PeriodFilter from './PeriodFilter';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -14,12 +14,10 @@ export interface DispositionRow {
   pct:            number | null;
   csatChat:       number | null;
   csatCall:       number | null;
-  csatEmail:      null;
   aiChatCsat:     number | null;
   pctDeflected:   number | null;
   iqsChat:        number | null;
   iqsCall:        number | null;
-  iqsEmail:       null;
   resolutionSecs: number | null;
   children: SubDispositionRow[];
 }
@@ -30,17 +28,15 @@ export interface SubDispositionRow {
   pct:            number | null;
   csatChat:       number | null;
   csatCall:       number | null;
-  csatEmail:      null;
   aiChatCsat:     number | null;
   pctDeflected:   number | null;
   iqsChat:        number | null;
   iqsCall:        number | null;
-  iqsEmail:       null;
   resolutionSecs: number | null;
 }
 
 export interface AnalyticsData {
-  pending: { total: number; chats: number; calls: number; emails: number };
+  pending: { total: number; chats: number; calls: number };
   iqs:     { chat: number | null; call: number | null; email: number | null };
   byDisposition: DispositionRow[];
 }
@@ -59,7 +55,6 @@ export default function QAAnalyticsDashboard() {
   const [customTo, setCustomTo] = useState(() => {
     try { return sessionStorage.getItem('qa_custom_to') || ''; } catch { return ''; }
   });
-  const [showPicker, setShowPicker] = useState(false);
 
   useEffect(() => {
     try {
@@ -103,13 +98,6 @@ export default function QAAnalyticsDashboard() {
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
-  function applyCustom(from: string, to: string) {
-    setCustomFrom(from);
-    setCustomTo(to);
-    setPeriod('custom');
-    setShowPicker(false);
-  }
-
   const allDispositions = (data?.byDisposition ?? []).map(d => d.disposition);
 
   return (
@@ -118,39 +106,14 @@ export default function QAAnalyticsDashboard() {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
         <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>Analytics</h1>
 
-        <div style={{ position: 'relative' }}>
-          {/* Time range buttons */}
-          <div style={{
-            display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8,
-            overflow: 'hidden', background: 'var(--qa-card)',
-          }}>
-            {(['7', '30'] as Period[]).map(p => (
-              <button key={p} onClick={() => { setPeriod(p); setShowPicker(false); }} style={{
-                height: 32, padding: '0 14px', background: period === p ? 'var(--qa-text)' : 'transparent',
-                border: 0, borderRight: '1px solid var(--qa-border)',
-                fontSize: 13, color: period === p ? 'var(--qa-on-text)' : 'var(--qa-text-2)',
-                cursor: 'pointer', fontFamily: 'inherit',
-              }}>
-                {p} days
-              </button>
-            ))}
-            <button onClick={() => setShowPicker(v => !v)} style={{
-              height: 32, padding: '0 14px', background: period === 'custom' ? 'var(--qa-text)' : 'transparent',
-              border: 0, fontSize: 13,
-              color: period === 'custom' ? 'var(--qa-on-text)' : 'var(--qa-text-2)',
-              cursor: 'pointer', fontFamily: 'inherit',
-            }}>
-              Custom range
-            </button>
-          </div>
-
-          {showPicker && (
-            <DateRangePicker
-              onApply={applyCustom}
-              onCancel={() => setShowPicker(false)}
-            />
-          )}
-        </div>
+        <PeriodFilter
+          showAll={false}
+          value={{ period, customFrom, customTo }}
+          onChange={v => {
+            if (v.period === 'custom') { setCustomFrom(v.customFrom ?? ''); setCustomTo(v.customTo ?? ''); }
+            setPeriod(v.period as Period);
+          }}
+        />
       </div>
 
       {/* ── Error ───────────────────────────────────────────────────── */}
@@ -181,23 +144,12 @@ export default function QAAnalyticsDashboard() {
           </span>
         </div>
 
-        <div style={{ marginBottom: 16 }}>
-          <DispositionTreeTable
-            mode="csat"
-            rows={data?.byDisposition ?? []}
-            loading={loading}
-            periodLabel={periodLabel}
-          />
-        </div>
-
         <DispositionTreeTable
-          mode="iqs"
           rows={data?.byDisposition ?? []}
           loading={loading}
           periodLabel={periodLabel}
           totalChatIQS={data?.iqs?.chat}
           totalCallIQS={data?.iqs?.call}
-          totalEmailIQS={data?.iqs?.email}
         />
       </section>
 

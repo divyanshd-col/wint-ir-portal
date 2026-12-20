@@ -6,7 +6,6 @@ import ViewHeader from '@/components/ir/ViewHeader';
 import ChatEvaluationPage from '@/components/quality/ChatEvaluationPage';
 import CallEvaluationPage from '@/components/quality/CallEvaluationPage';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
-import DateRangePicker from '@/components/quality/DateRangePicker';
 import AiAccuracyTable from '@/components/quality/AiAccuracyTable';
 import KeepAliveTab from '@/components/KeepAliveTab';
 import QAAnalyticsDashboard from '@/components/quality/QAAnalyticsDashboard';
@@ -15,6 +14,7 @@ import TLTeamAnalyticsDashboard from '@/components/tl/TLTeamAnalyticsDashboard';
 import MemberAnalyticsDashboard from '@/components/tl/MemberAnalyticsDashboard';
 import CxIrPerformanceDashboard from '@/components/cx/CxIrPerformanceDashboard';
 import AgentReportsClient from '@/components/ir/AgentReportsClient';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 // ── Icons (Clean Monochrome) ──────────────────────────────────────────────────
 
@@ -167,7 +167,6 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
   const [period, setPeriod] = useState<Period>('7');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [showPicker, setShowPicker] = useState(false);
 
   function fmtDateDisplay(iso: string) {
     if (!iso) return '';
@@ -176,21 +175,15 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
   }
 
   const handlePeriod = (p: Period) => {
-    if (p === 'custom') {
-      setShowPicker(true);
-      return;
-    }
     setPeriod(p);
     setCustomFrom('');
     setCustomTo('');
-    setShowPicker(false);
   };
 
   const handleCustomApply = (from: string, to: string) => {
     setCustomFrom(from);
     setCustomTo(to);
     setPeriod('custom');
-    setShowPicker(false);
   };
 
   // Analytics API data state
@@ -271,9 +264,9 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {/* 1. Chats Pending */}
-                    <div className="rounded-2xl border border-gray-200 bg-gray-50/50 p-5 flex flex-col justify-between hover:bg-gray-50 transition">
+                    <div className="stat-card flex flex-col justify-between hover:bg-gray-50 transition">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="stat-label flex items-center gap-1.5">
                           <ChatBubbleIcon />
                           <span>Chats Pending</span>
                         </span>
@@ -288,16 +281,16 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                       </div>
 
                       <div className="mt-4">
-                        <div className="text-3xl font-extrabold text-gray-900 tracking-tight font-mono">
+                        <div className="stat-value">
                           {loadingAnalytics ? '—' : analyticsData?.pending.chats ?? 0}
                         </div>
                       </div>
                     </div>
 
                     {/* 2. Calls Pending */}
-                    <div className="rounded-2xl border border-gray-200 bg-gray-50/50 p-5 flex flex-col justify-between hover:bg-gray-50 transition">
+                    <div className="stat-card flex flex-col justify-between hover:bg-gray-50 transition">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="stat-label flex items-center gap-1.5">
                           <PhoneIcon />
                           <span>Calls Pending</span>
                         </span>
@@ -312,16 +305,16 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                       </div>
 
                       <div className="mt-4">
-                        <div className="text-3xl font-extrabold text-gray-900 tracking-tight font-mono">
+                        <div className="stat-value">
                           {loadingAnalytics ? '—' : analyticsData?.pending.calls ?? 0}
                         </div>
                       </div>
                     </div>
 
                     {/* 3. Emails Pending */}
-                    <div className="rounded-2xl border border-gray-200 bg-gray-50/50 p-5 flex flex-col justify-between hover:bg-gray-50 transition">
+                    <div className="stat-card flex flex-col justify-between hover:bg-gray-50 transition">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <span className="stat-label flex items-center gap-1.5">
                           <MailIcon />
                           <span>Emails Pending</span>
                         </span>
@@ -336,7 +329,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                       </div>
 
                       <div className="mt-4">
-                        <div className="text-3xl font-extrabold text-gray-900 tracking-tight font-mono">
+                        <div className="stat-value">
                           {loadingAnalytics ? '—' : analyticsData?.pending.emails ?? 0}
                         </div>
                       </div>
@@ -359,59 +352,11 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                     </div>
 
                     {/* Period Filter: 7 days | 30 days | Custom range (scoped to AI Accuracy) */}
-                    <div className="relative">
-                      <div className="inline-flex border border-gray-300 rounded-lg overflow-hidden bg-white shadow-2xs">
-                        <button
-                          type="button"
-                          onClick={() => handlePeriod('7')}
-                          className={`h-8 px-3.5 text-xs font-medium cursor-pointer transition select-none ${
-                            period === '7'
-                              ? 'bg-black text-white font-semibold'
-                              : 'bg-white text-gray-700 hover:bg-gray-50'
-                          }`}
-                        >
-                          7 days
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePeriod('30')}
-                          className={`h-8 px-3.5 text-xs font-medium border-l border-gray-200 cursor-pointer transition select-none ${
-                            period === '30'
-                              ? 'bg-black text-white font-semibold'
-                              : 'bg-white text-gray-700 hover:bg-gray-50'
-                          }`}
-                        >
-                          30 days
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handlePeriod('custom')}
-                          className={`h-8 px-3.5 text-xs font-medium border-l border-gray-200 cursor-pointer transition select-none ${
-                            period === 'custom'
-                              ? 'bg-black text-white font-semibold'
-                              : 'bg-white text-gray-700 hover:bg-gray-50'
-                          }`}
-                        >
-                          {period === 'custom' && customFrom && customTo
-                            ? `${fmtDateDisplay(customFrom)} – ${fmtDateDisplay(customTo)}`
-                            : 'Custom range'}
-                        </button>
-                      </div>
-
-                      {showPicker && (
-                        <div className="absolute top-[calc(100%+8px)] right-0 z-50 shadow-2xl rounded-2xl border border-gray-100 bg-white">
-                          <DateRangePicker
-                            onApply={handleCustomApply}
-                            onCancel={() => {
-                              setShowPicker(false);
-                              if (period === 'custom' && !customFrom) setPeriod('7');
-                            }}
-                            initialFrom={customFrom}
-                            initialTo={customTo}
-                          />
-                        </div>
-                      )}
-                    </div>
+                    <PeriodFilter
+                      showAll={false}
+                      value={{ period, customFrom, customTo }}
+                      onChange={v => v.period === 'custom' ? handleCustomApply(v.customFrom!, v.customTo!) : handlePeriod(v.period)}
+                    />
                   </div>
 
                   {/* Clean Monochrome Table */}

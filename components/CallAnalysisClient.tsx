@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import PageNav from '@/components/PageNav';
 import type { CallAnalysisResult } from '@/lib/call-analyzer';
+import StatCard from '@/components/shell/StatCard';
 
 interface Props {
   username: string;
@@ -28,16 +29,6 @@ function ScorePill({ label, value, invert = false }: { label: string; value: num
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${color}`}>
       {label} {value}
     </span>
-  );
-}
-
-function SummaryCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
-  return (
-    <div className="bg-white rounded-xl border border-gray-100 px-4 py-3">
-      <p className="text-xs text-gray-400 mb-0.5">{label}</p>
-      <p className="text-xl font-bold text-gray-900">{value}</p>
-      {sub && <p className="text-xs text-gray-400 mt-0.5">{sub}</p>}
-    </div>
   );
 }
 
@@ -214,7 +205,7 @@ export default function CallAnalysisClient({ username, role, isAdmin, flags }: P
     : null;
 
   return (
-    <div className="flex h-screen bg-[#f5f3ee]">
+    <div className="flex h-screen bg-[var(--page-bg)]">
       <PageNav username={username} role={role} isAdmin={isAdmin} flags={flags} />
 
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -305,10 +296,10 @@ export default function CallAnalysisClient({ username, role, isAdmin, flags }: P
               <div className="bg-white rounded-2xl border border-gray-100 p-5">
                 <h2 className="text-sm font-semibold text-gray-900 mb-4">Call Overview</h2>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-                  <SummaryCard label="Duration" value={`${Math.round(result.duration_seconds)}s`} sub={`${(result.duration_seconds / 60).toFixed(1)} min`} />
-                  <SummaryCard label="Language" value={result.detected_language} />
-                  <SummaryCard label="Segments" value={result.summary.total_segments} sub={`${result.summary.total_overlaps} interruptions`} />
-                  <SummaryCard label="Overall Sentiment" value={result.summary.overall_sentiment.charAt(0).toUpperCase() + result.summary.overall_sentiment.slice(1)} />
+                  <StatCard label="Duration" value={`${Math.round(result.duration_seconds)}s`} sub={`${(result.duration_seconds / 60).toFixed(1)} min`} />
+                  <StatCard label="Language" value={result.detected_language} />
+                  <StatCard label="Segments" value={result.summary.total_segments} sub={`${result.summary.total_overlaps} interruptions`} />
+                  <StatCard label="Overall Sentiment" value={result.summary.overall_sentiment.charAt(0).toUpperCase() + result.summary.overall_sentiment.slice(1)} />
                 </div>
 
                 {/* Speaker ID */}
@@ -336,10 +327,10 @@ export default function CallAnalysisClient({ username, role, isAdmin, flags }: P
               <div className="bg-white rounded-2xl border border-gray-100 p-5">
                 <h2 className="text-sm font-semibold text-gray-900 mb-4">Quality Metrics</h2>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <SummaryCard label="Exec Avg Confidence" value={`${result.summary.executive_avg_confidence}/10`} />
-                  <SummaryCard label="Exec Avg Empathy" value={`${result.summary.executive_avg_empathy}/10`} />
-                  <SummaryCard label="Exec Aggression" value={`${result.summary.executive_avg_aggression}/10`} />
-                  <SummaryCard label="Investor Aggression" value={`${result.summary.investor_avg_aggression}/10`} />
+                  <StatCard label="Exec Avg Confidence" value={`${result.summary.executive_avg_confidence}/10`} />
+                  <StatCard label="Exec Avg Empathy" value={`${result.summary.executive_avg_empathy}/10`} />
+                  <StatCard label="Exec Aggression" value={`${result.summary.executive_avg_aggression}/10`} />
+                  <StatCard label="Investor Aggression" value={`${result.summary.investor_avg_aggression}/10`} />
                 </div>
                 {result.summary.dead_air_events > 0 && (
                   <div className="mt-3 flex items-center gap-2 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
@@ -362,7 +353,7 @@ export default function CallAnalysisClient({ username, role, isAdmin, flags }: P
                     if (seg.type === 'silence') {
                       return (
                         <div key={i} className="flex items-center gap-2 py-1.5 px-3 rounded-lg bg-gray-50">
-                          <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded
+                          <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded
                             ${seg.silence_type === 'dead_air' ? 'bg-red-100 text-red-600' : 'bg-gray-200 text-gray-500'}`}>
                             {seg.silence_type === 'dead_air' ? 'DEAD AIR' : seg.silence_type === 'hold' ? 'HOLD' : 'PAUSE'}
                           </span>
@@ -373,7 +364,7 @@ export default function CallAnalysisClient({ username, role, isAdmin, flags }: P
                     if (seg.type === 'overlap') {
                       return (
                         <div key={i} className="flex items-center gap-2 py-1.5 px-3 rounded-lg bg-amber-50">
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-200 text-amber-700">INTERRUPT</span>
+                          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-200 text-amber-700">INTERRUPT</span>
                           <span className="text-xs text-amber-700">
                             {seg.interruption_by.replace('_', ' ')} interrupted {seg.speaker_interrupted.replace('_', ' ')}
                           </span>
@@ -391,18 +382,18 @@ export default function CallAnalysisClient({ username, role, isAdmin, flags }: P
                           ${isExec ? 'bg-blue-50 hover:bg-blue-100' : 'bg-gray-50 hover:bg-gray-100'}`}
                       >
                         <div className="flex items-start gap-3">
-                          <div className={`shrink-0 mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold
+                          <div className={`shrink-0 mt-0.5 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold
                             ${isExec ? 'bg-blue-500 text-white' : 'bg-gray-300 text-gray-700'}`}>
                             {isExec ? 'E' : 'I'}
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-0.5">
-                              <span className={`text-[10px] font-semibold ${isExec ? 'text-blue-600' : 'text-gray-500'}`}>
+                              <span className={`text-[11px] font-semibold ${isExec ? 'text-blue-600' : 'text-gray-500'}`}>
                                 {seg.speaker.replace('_', ' ')}
                               </span>
-                              <span className="text-[10px] text-gray-300">{seg.start.toFixed(1)}s</span>
+                              <span className="text-[11px] text-gray-300">{seg.start.toFixed(1)}s</span>
                               {seg.translated && (
-                                <span className="text-[10px] bg-purple-100 text-purple-600 px-1 rounded">translated</span>
+                                <span className="text-[11px] bg-slate-100 text-slate-600 px-1 rounded">translated</span>
                               )}
                             </div>
                             <p className={`text-sm text-gray-800 ${expanded ? '' : 'line-clamp-2'}`}>{seg.text}</p>

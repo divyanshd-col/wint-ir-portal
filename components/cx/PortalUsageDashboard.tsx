@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import UISelect from '@/components/quality/UISelect';
+import PeriodFilter from '@/components/quality/PeriodFilter';
+import StatCard from '@/components/shell/StatCard';
 
 interface Row { name: string; role: string; tl: string | null; logins: number; daysActive: number; lastLogin: string | null }
 interface Payload { scope: 'all' | 'irs' | 'team'; days: number; rows: Row[] }
@@ -19,16 +21,6 @@ const ACTIVITY: Record<string, { label: string; test: (r: Row) => boolean }> = {
 const fmtWhen = (iso: string) =>
   new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
 const csvCell = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-
-function Card({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
-  return (
-    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5">
-      <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{label}</p>
-      <p className="mt-2 text-2xl font-semibold text-gray-900 tabular-nums">{value}</p>
-      {sub && <p className="mt-1 text-xs text-gray-400">{sub}</p>}
-    </div>
-  );
-}
 
 export default function PortalUsageDashboard() {
   const [days, setDays] = useState(30);
@@ -87,9 +79,12 @@ export default function PortalUsageDashboard() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <UISelect aria-label="Period" value={String(days)} onChange={e => setDays(Number(e.target.value))} style={{ ...control, minWidth: 140 }}>
-            <option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="90">Last 90 days</option>
-          </UISelect>
+          <PeriodFilter<'7' | '30' | '90'>
+            custom={false}
+            presets={[['7', '7 days'], ['30', '30 days'], ['90', '90 days']]}
+            value={{ period: String(days) as '7' | '30' | '90' }}
+            onChange={v => setDays(Number(v.period))}
+          />
           <button onClick={downloadCsv} disabled={!rows.length} className="ui-select-btn disabled:opacity-40" style={{ ...control, cursor: rows.length ? 'pointer' : 'default' }}>
             Download CSV
           </button>
@@ -141,10 +136,10 @@ export default function PortalUsageDashboard() {
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card label="Users" value={rows.length} sub={filtered ? `of ${data.rows.length}` : undefined} />
-            <Card label="Logged in" value={active.length} sub={rows.length ? `${Math.round((active.length / rows.length) * 100)}% of users` : undefined} />
-            <Card label="Logins" value={logins} />
-            <Card label="Used it 15+ days" value={rows.filter(r => r.daysActive >= 15).length} sub={days < 15 ? `Not possible in ${days} days` : undefined} />
+            <StatCard label="Users" value={rows.length} sub={filtered ? `of ${data.rows.length}` : undefined} />
+            <StatCard label="Logged in" value={active.length} sub={rows.length ? `${Math.round((active.length / rows.length) * 100)}% of users` : undefined} />
+            <StatCard label="Logins" value={logins} />
+            <StatCard label="Used it 15+ days" value={rows.filter(r => r.daysActive >= 15).length} sub={days < 15 ? `Not possible in ${days} days` : undefined} />
           </div>
 
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">

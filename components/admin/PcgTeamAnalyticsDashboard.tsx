@@ -2,8 +2,8 @@
 
 import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import DateRangePicker from '@/components/quality/DateRangePicker';
 import { isSamePcgAgent, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -300,13 +300,7 @@ function StatCard({
 }) {
   return (
     <div
-      style={{
-        background: 'var(--qa-card, #ffffff)',
-        border: '1px solid var(--qa-border, #e4e4e7)',
-        borderRadius: 8,
-        padding: 20,
-        boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
-      }}
+      className="stat-card"
     >
       <div
         style={{
@@ -334,7 +328,7 @@ function StatCard({
           >
             Team
           </span>
-          <span className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, color: 'var(--qa-text, #18181b)', lineHeight: 1 }}>
+          <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, color: 'var(--qa-text, #18181b)', lineHeight: 1 }}>
             {teamValue}
           </span>
           {teamSubtext && (
@@ -677,7 +671,6 @@ export default function PcgTeamAnalyticsDashboard({
       if (customEnd) setCustomTo(customEnd);
     }
   }, [dateRange, customStart, customEnd]);
-  const [showPicker, setShowPicker] = useState(false);
   const [activeTab, setActiveTab] = useState<'summary' | 'breakdown'>('summary');
   const [breakdownCh, setBreakdownCh] = useState<Channel>('calls');
 
@@ -777,7 +770,6 @@ export default function PcgTeamAnalyticsDashboard({
     setCustomFrom(from);
     setCustomTo(to);
     setPeriod('custom');
-    setShowPicker(false);
     if (onDateRangeChange) {
       onDateRangeChange('custom', from, to);
     }
@@ -1346,66 +1338,11 @@ export default function PcgTeamAnalyticsDashboard({
         </div>
 
         {/* Time Range Selector */}
-        <div style={{ position: 'relative' }}>
-          <div
-            style={{
-              display: 'inline-flex',
-              border: '1px solid var(--qa-border, #e4e4e7)',
-              borderRadius: 8,
-              overflow: 'hidden',
-              background: 'var(--qa-card, #ffffff)',
-            }}
-          >
-            {(['7', '30', 'custom'] as const).map((p) => (
-              <button
-                key={p}
-                onClick={() => {
-                  if (p === 'custom') {
-                    setShowPicker(true);
-                    return;
-                  }
-                  setPeriod(p);
-                  setCustomFrom('');
-                  setCustomTo('');
-                  setShowPicker(false);
-                  if (onDateRangeChange) {
-                    onDateRangeChange(p === '7' ? '7d' : '30d');
-                  }
-                }}
-                style={{
-                  height: 32,
-                  padding: '0 14px',
-                  background: period === p ? 'var(--qa-text, #18181b)' : 'transparent',
-                  border: 0,
-                  borderRight: p !== 'custom' ? '1px solid var(--qa-border, #e4e4e7)' : 0,
-                  fontSize: 13,
-                  color: period === p ? '#ffffff' : 'var(--qa-text-2, #71717a)',
-                  cursor: 'pointer',
-                  fontFamily: 'inherit',
-                  fontWeight: period === p ? 600 : 400,
-                }}
-              >
-                {p === '7'
-                  ? '7 days'
-                  : p === '30'
-                    ? '30 days'
-                    : period === 'custom' && customFrom
-                      ? `${fmtDateDisplay(customFrom)} – ${fmtDateDisplay(customTo)}`
-                      : 'Custom range'}
-              </button>
-            ))}
-          </div>
-
-          {showPicker && (
-            <DateRangePicker
-              onApply={applyCustom}
-              onCancel={() => {
-                setShowPicker(false);
-                if (period === 'custom' && !customFrom) setPeriod('30');
-              }}
-            />
-          )}
-        </div>
+        <PeriodFilter
+          showAll={false}
+          value={{ period, customFrom, customTo }}
+          onChange={v => v.period === 'custom' ? applyCustom(v.customFrom!, v.customTo!) : (setPeriod(v.period), setCustomFrom(''), setCustomTo(''), onDateRangeChange?.(v.period === '7' ? '7d' : '30d'))}
+        />
       </div>
 
       {/* ── Stat Cards ────────────────────────────────────────────────── */}

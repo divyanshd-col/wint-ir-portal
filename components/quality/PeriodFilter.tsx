@@ -12,50 +12,57 @@ export interface PeriodState {
 
 export const DEFAULT_PERIOD: PeriodState = { period: 'all' };
 
-/** All / 7 days / 30 days / Custom range control, the same look as the Quality Analytics header. */
-export default function PeriodFilter({
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+const DEFAULT_PRESETS: [Period, string][] = [['all', 'All'], ['7', '7 days'], ['30', '30 days']];
+
+/** The portal's one date filter: preset buttons plus a custom range. Screens with other ranges pass their own `presets`. */
+export default function PeriodFilter<P extends string = Period>({
   value,
   onChange,
   showAll = true,
+  presets,
+  custom = true,
+  compact = false,
 }: {
-  value: PeriodState;
-  onChange: (v: PeriodState) => void;
+  value: { period: P | 'custom'; customFrom?: string; customTo?: string };
+  onChange: (v: { period: P | 'custom'; customFrom?: string; customTo?: string }) => void;
   showAll?: boolean;
+  presets?: readonly (readonly [P, string])[];
+  custom?: boolean;
+  /** Narrow side panels: smaller buttons, short "Custom" label. */
+  compact?: boolean;
 }) {
+  const options = presets ?? (DEFAULT_PRESETS.filter(([id]) => showAll || id !== 'all') as unknown as [P, string][]);
   const [showPicker, setShowPicker] = useState(false);
   const on = (active: boolean) => ({
     background: active ? 'var(--qa-text)' : 'transparent',
     color: active ? 'var(--qa-on-text, #fff)' : 'var(--qa-text-2)',
   });
-  const base = { height: 32, padding: '0 14px', border: 0, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' } as const;
+  const base = { height: compact ? 30 : 36, padding: compact ? '0 8px' : '0 14px', border: 0, fontSize: compact ? 12 : 13, cursor: 'pointer', fontFamily: 'inherit' } as const;
 
   return (
     <div style={{ position: 'relative' }}>
-      <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
-        {showAll && (
+      <div style={{ display: 'inline-flex', flexWrap: 'wrap', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
+        {options.map(([id, label], i) => (
           <button
-            onClick={() => { onChange({ period: 'all' }); setShowPicker(false); }}
-            style={{ ...base, ...on(value.period === 'all'), borderRight: '1px solid var(--qa-border)' }}
+            key={id}
+            type="button"
+            aria-pressed={value.period === id}
+            onClick={() => { onChange({ period: id }); setShowPicker(false); }}
+            style={{ ...base, ...on(value.period === id), borderRight: custom || i < options.length - 1 ? '1px solid var(--qa-border)' : 0 }}
           >
-            All
-          </button>
-        )}
-        {(['7', '30'] as const).map((p) => (
-          <button
-            key={p}
-            onClick={() => { onChange({ period: p }); setShowPicker(false); }}
-            style={{ ...base, ...on(value.period === p), borderRight: '1px solid var(--qa-border)' }}
-          >
-            {p} days
+            {label}
           </button>
         ))}
-        <button onClick={() => setShowPicker((v) => !v)} style={{ ...base, ...on(value.period === 'custom') }}>
-          {value.period === 'custom' && value.customFrom && value.customTo ? `${value.customFrom} – ${value.customTo}` : 'Custom range'}
-        </button>
+        {custom && (
+          <button type="button" aria-pressed={value.period === 'custom'} onClick={() => setShowPicker((v) => !v)} style={{ ...base, ...on(value.period === 'custom') }}>
+            {value.period === 'custom' && value.customFrom && value.customTo ? `${shortDate(value.customFrom)} – ${shortDate(value.customTo)}` : compact ? 'Custom' : 'Custom range'}
+          </button>
+        )}
       </div>
       {showPicker && (
         <DateRangePicker
-          align="left"
           initialFrom={value.customFrom}
           initialTo={value.customTo}
           onApply={(from, to) => { onChange({ period: 'custom', customFrom: from, customTo: to }); setShowPicker(false); }}

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 export type IrChannel = 'calls' | 'chats' | 'emails';
 
@@ -133,16 +134,6 @@ export default function CxIrPerformanceDashboard({
     }
   }, [propScorecards, period, fetchPerformanceData]);
 
-  const handlePeriodChange = (newPeriod: string) => {
-    setPeriod(newPeriod);
-  };
-
-  const handleApplyCustomDates = () => {
-    if (customFrom && customTo) {
-      fetchPerformanceData('custom', customFrom, customTo);
-    }
-  };
-
   const activeScorecards = propScorecards && propScorecards.length > 0
     ? propScorecards
     : (channelsData[selectedChannel] && channelsData[selectedChannel].length > 0)
@@ -248,10 +239,10 @@ export default function CxIrPerformanceDashboard({
     : 'emails';
 
   const channelBadgeStyles = selectedChannel === 'calls'
-    ? { background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-fg-065f46, #065f46)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)' }
+    ? { background: 'var(--color-background-success)', color: 'var(--color-text-success)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)' }
     : selectedChannel === 'chats'
-    ? { background: 'var(--dk-bg-eff6ff, #eff6ff)', color: 'var(--dk-fg-1d4ed8, #1d4ed8)', border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' }
-    : { background: 'var(--dk-bg-f5f3ff, #f5f3ff)', color: 'var(--dk-fg-6d28d9, #6d28d9)', border: '1px solid var(--dk-bd-ddd6fe, #ddd6fe)' };
+    ? { background: 'var(--color-background-info)', color: 'var(--color-text-info)', border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)' }
+    : { background: 'var(--alt-bg)', color: 'var(--alt-fg)', border: '1px solid var(--alt-bd)' };
 
   const periodDisplayLabel = (() => {
     if (period === '7d') return 'Last 7 Days';
@@ -265,22 +256,22 @@ export default function CxIrPerformanceDashboard({
 
   if (loading) {
     return (
-      <div style={{ fontFamily: 'Inter, sans-serif', maxWidth: 1280, margin: '0 auto', padding: '16px 0', color: 'var(--dk-fg-18181b, #18181b)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)' }}>
+      <div style={{ fontFamily: 'Inter, sans-serif', maxWidth: 1280, margin: '0 auto', padding: '16px 0', color: 'var(--color-text-primary)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid var(--line)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div style={{ height: 26, width: 160, background: 'var(--dk-bg-e4e4e7, #e4e4e7)', borderRadius: 6 }} className="animate-pulse" />
-            <div style={{ height: 20, width: 90, background: 'var(--dk-bg-e4e4e7, #e4e4e7)', borderRadius: 6 }} className="animate-pulse" />
-            <div style={{ height: 20, width: 180, background: 'var(--dk-bg-e4e4e7, #e4e4e7)', borderRadius: 6 }} className="animate-pulse" />
+            <div style={{ height: 26, width: 160, background: 'var(--qa-fill-med)', borderRadius: 6 }} className="animate-pulse" />
+            <div style={{ height: 20, width: 90, background: 'var(--qa-fill-med)', borderRadius: 6 }} className="animate-pulse" />
+            <div style={{ height: 20, width: 180, background: 'var(--qa-fill-med)', borderRadius: 6 }} className="animate-pulse" />
           </div>
-          <div style={{ height: 34, width: 340, background: 'var(--dk-bg-e4e4e7, #e4e4e7)', borderRadius: 8 }} className="animate-pulse" />
+          <div style={{ height: 34, width: 340, background: 'var(--qa-fill-med)', borderRadius: 8 }} className="animate-pulse" />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
           {[1, 2, 3].map((i) => (
-            <div key={i} style={{ background: '#ffffff', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', borderRadius: 12, height: 320, padding: 18 }} className="animate-pulse">
-              <div style={{ height: 16, width: 120, background: 'var(--dk-bg-f4f4f5, #f4f4f5)', borderRadius: 4, marginBottom: 16 }} />
+            <div key={i} style={{ background: '#ffffff', border: '1px solid var(--line)', borderRadius: 12, height: 320, padding: 18 }} className="animate-pulse">
+              <div style={{ height: 16, width: 120, background: 'var(--qa-fill-light)', borderRadius: 4, marginBottom: 16 }} />
               <div className="space-y-3">
                 {[1, 2, 3, 4, 5].map((j) => (
-                  <div key={j} style={{ height: 38, background: 'var(--dk-bg-fafafa, #fafafa)', borderRadius: 8, marginBottom: 8 }} />
+                  <div key={j} style={{ height: 38, background: 'var(--qa-fill-light)', borderRadius: 8, marginBottom: 8 }} />
                 ))}
               </div>
             </div>
@@ -293,7 +284,7 @@ export default function CxIrPerformanceDashboard({
   if (error) {
     return (
       <div style={{ maxWidth: 1280, margin: '0 auto', padding: 24 }}>
-        <div style={{ background: '#fef2f2', border: '1px solid var(--dk-bd-fecaca, #fecaca)', borderRadius: 10, padding: 16, color: 'var(--dk-fg-991b1b, #991b1b)', fontSize: 13 }}>
+        <div style={{ background: '#fef2f2', border: '1px solid var(--dk-bd-fecaca, #fecaca)', borderRadius: 10, padding: 16, color: 'var(--color-text-danger)', fontSize: 13 }}>
           <strong>Error loading IR Performance:</strong> {error}
         </div>
       </div>
@@ -301,113 +292,45 @@ export default function CxIrPerformanceDashboard({
   }
 
   return (
-    <div style={{ fontFamily: 'Inter, sans-serif', maxWidth: 1280, margin: '0 auto', color: 'var(--dk-fg-18181b, #18181b)' }}>
+    <div style={{ fontFamily: 'Inter, sans-serif', maxWidth: 1280, margin: '0 auto', color: 'var(--color-text-primary)' }}>
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 24, borderBottom: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', paddingBottom: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 24, borderBottom: '1px solid var(--line)', paddingBottom: 16 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--dk-fg-18181b, #18181b)', letterSpacing: '-0.02em' }}>
+            <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--color-text-primary)', letterSpacing: '-0.02em' }}>
               IR Performance
             </h1>
             <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', padding: '2px 8px', borderRadius: 6, ...channelBadgeStyles }}>
               {channelLabel} Channel
             </span>
-            <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--dk-bg-f4f4f5, #f4f4f5)', color: 'var(--dk-fg-3f3f46, #3f3f46)', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', padding: '2px 8px', borderRadius: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--qa-fill-light)', color: 'var(--color-text-secondary)', border: '1px solid var(--line)', padding: '2px 8px', borderRadius: 6 }}>
               Top & Bottom: {periodDisplayLabel}
             </span>
-            <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-fg-065f46, #065f46)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)', padding: '2px 8px', borderRadius: 6 }}>
+            <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--color-background-success)', color: 'var(--color-text-success)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)', padding: '2px 8px', borderRadius: 6 }}>
               Most Improved: 14D Rolling Window
             </span>
           </div>
-          <p style={{ fontSize: 13, color: 'var(--dk-fg-71717a, #71717a)', margin: '6px 0 0 0' }}>
+          <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '6px 0 0 0' }}>
             Top & bottom performers ranked for <strong>{periodDisplayLabel}</strong> · Most improved tracks continuous 14-day rolling gains.
           </p>
         </div>
 
         {/* ── Controls: Date Range Filter + Channel Selector ─────────────── */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {/* DATE RANGE FILTER */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--dk-fg-71717a, #71717a)' }}>Period:</span>
-            <select
-              value={period}
-              onChange={(e) => handlePeriodChange(e.target.value)}
-              style={{
-                fontSize: 12,
-                fontWeight: 600,
-                color: 'var(--dk-fg-18181b, #18181b)',
-                background: 'var(--dk-bg-ffffff, #ffffff)',
-                border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)',
-                borderRadius: 8,
-                padding: '6px 12px',
-                cursor: 'pointer',
-                outline: 'none',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.04)',
-              }}
-            >
-              <option value="7d">Last 7 Days</option>
-              <option value="14d">Last 14 Days</option>
-              <option value="30d">Last 30 Days</option>
-              <option value="90d">Last 90 Days</option>
-              <option value="all">All Time</option>
-              <option value="custom">Custom Range...</option>
-            </select>
-          </div>
-
-          {/* CUSTOM DATE INPUTS */}
-          {period === 'custom' && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'var(--dk-bg-fafafa, #fafafa)', padding: '4px 8px', borderRadius: 8, border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)' }}>
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                style={{
-                  fontSize: 12,
-                  padding: '4px 6px',
-                  border: '1px solid var(--dk-bd-d4d4d8, #d4d4d8)',
-                  borderRadius: 6,
-                  outline: 'none',
-                  background: 'var(--dk-bg-ffffff, #ffffff)',
-                  color: 'var(--dk-fg-18181b, #18181b)',
-                }}
-              />
-              <span style={{ fontSize: 12, color: 'var(--dk-fg-71717a, #71717a)' }}>to</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                style={{
-                  fontSize: 12,
-                  padding: '4px 6px',
-                  border: '1px solid var(--dk-bd-d4d4d8, #d4d4d8)',
-                  borderRadius: 6,
-                  outline: 'none',
-                  background: 'var(--dk-bg-ffffff, #ffffff)',
-                  color: 'var(--dk-fg-18181b, #18181b)',
-                }}
-              />
-              <button
-                type="button"
-                onClick={handleApplyCustomDates}
-                style={{
-                  fontSize: 11,
-                  fontWeight: 600,
-                  padding: '5px 10px',
-                  background: 'var(--dk-bg-18181b, #18181b)',
-                  color: 'var(--dk-fg-ffffff, #ffffff)',
-                  borderRadius: 6,
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'background 0.15s ease',
-                }}
-              >
-                Apply
-              </button>
-            </div>
-          )}
+          <PeriodFilter<string>
+            presets={[['7d', '7 days'], ['14d', '14 days'], ['30d', '30 days'], ['90d', '90 days'], ['all', 'All time']]}
+            value={{ period, customFrom, customTo }}
+            onChange={(v) => {
+              setPeriod(v.period);
+              if (v.period !== 'custom') return;
+              setCustomFrom(v.customFrom!);
+              setCustomTo(v.customTo!);
+              fetchPerformanceData('custom', v.customFrom!, v.customTo!);
+            }}
+          />
 
           {/* CHANNEL TABS SELECTOR (Calls, Chats, Emails) */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--dk-bg-f4f4f5, #f4f4f5)', padding: 3, borderRadius: 8, border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', gap: 2 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', background: 'var(--qa-fill-light)', padding: 3, borderRadius: 8, border: '1px solid var(--line)', gap: 2 }}>
             {/* CHATS TAB */}
             <button
               type="button"
@@ -422,8 +345,8 @@ export default function CxIrPerformanceDashboard({
                 borderRadius: 6,
                 border: 'none',
                 cursor: 'pointer',
-                background: selectedChannel === 'chats' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
-                color: selectedChannel === 'chats' ? 'var(--dk-fg-18181b, #18181b)' : 'var(--dk-fg-71717a, #71717a)',
+                background: selectedChannel === 'chats' ? 'var(--qa-card)' : 'transparent',
+                color: selectedChannel === 'chats' ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
                 boxShadow: selectedChannel === 'chats' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                 transition: 'all 0.15s ease',
               }}
@@ -436,8 +359,8 @@ export default function CxIrPerformanceDashboard({
                 <span style={{
                   fontSize: 10,
                   fontWeight: 600,
-                  background: selectedChannel === 'chats' ? 'var(--dk-bg-eff6ff, #eff6ff)' : 'var(--dk-bg-e4e4e7, #e4e4e7)',
-                  color: selectedChannel === 'chats' ? 'var(--dk-fg-1d4ed8, #1d4ed8)' : 'var(--dk-fg-71717a, #71717a)',
+                  background: selectedChannel === 'chats' ? 'var(--color-background-info)' : 'var(--qa-fill-med)',
+                  color: selectedChannel === 'chats' ? 'var(--color-text-info)' : 'var(--color-text-secondary)',
                   padding: '1px 5px',
                   borderRadius: 10,
                 }}>
@@ -460,8 +383,8 @@ export default function CxIrPerformanceDashboard({
                 borderRadius: 6,
                 border: 'none',
                 cursor: 'pointer',
-                background: selectedChannel === 'calls' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
-                color: selectedChannel === 'calls' ? 'var(--dk-fg-18181b, #18181b)' : 'var(--dk-fg-71717a, #71717a)',
+                background: selectedChannel === 'calls' ? 'var(--qa-card)' : 'transparent',
+                color: selectedChannel === 'calls' ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
                 boxShadow: selectedChannel === 'calls' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                 transition: 'all 0.15s ease',
               }}
@@ -474,8 +397,8 @@ export default function CxIrPerformanceDashboard({
                 <span style={{
                   fontSize: 10,
                   fontWeight: 600,
-                  background: selectedChannel === 'calls' ? 'var(--dk-bg-ecfdf5, #ecfdf5)' : 'var(--dk-bg-e4e4e7, #e4e4e7)',
-                  color: selectedChannel === 'calls' ? 'var(--dk-fg-065f46, #065f46)' : 'var(--dk-fg-71717a, #71717a)',
+                  background: selectedChannel === 'calls' ? 'var(--color-background-success)' : 'var(--qa-fill-med)',
+                  color: selectedChannel === 'calls' ? 'var(--color-text-success)' : 'var(--color-text-secondary)',
                   padding: '1px 5px',
                   borderRadius: 10,
                 }}>
@@ -498,8 +421,8 @@ export default function CxIrPerformanceDashboard({
                 borderRadius: 6,
                 border: 'none',
                 cursor: 'pointer',
-                background: selectedChannel === 'emails' ? 'var(--dk-bg-ffffff, #ffffff)' : 'transparent',
-                color: selectedChannel === 'emails' ? 'var(--dk-fg-18181b, #18181b)' : 'var(--dk-fg-71717a, #71717a)',
+                background: selectedChannel === 'emails' ? 'var(--qa-card)' : 'transparent',
+                color: selectedChannel === 'emails' ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
                 boxShadow: selectedChannel === 'emails' ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                 transition: 'all 0.15s ease',
               }}
@@ -512,8 +435,8 @@ export default function CxIrPerformanceDashboard({
                 <span style={{
                   fontSize: 10,
                   fontWeight: 600,
-                  background: selectedChannel === 'emails' ? 'var(--dk-bg-f5f3ff, #f5f3ff)' : 'var(--dk-bg-e4e4e7, #e4e4e7)',
-                  color: selectedChannel === 'emails' ? 'var(--dk-fg-6d28d9, #6d28d9)' : 'var(--dk-fg-71717a, #71717a)',
+                  background: selectedChannel === 'emails' ? 'var(--alt-bg)' : 'var(--qa-fill-med)',
+                  color: selectedChannel === 'emails' ? 'var(--alt-fg)' : 'var(--color-text-secondary)',
                   padding: '1px 5px',
                   borderRadius: 10,
                 }}>
@@ -527,31 +450,31 @@ export default function CxIrPerformanceDashboard({
 
       {/* ── 3 CATEGORIES GRID ────────────────────────────────────────────── */}
       {agentsList.length === 0 ? (
-        <div style={{ background: '#ffffff', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', borderRadius: 12, padding: 48, textAlign: 'center' }}>
-          <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--dk-fg-71717a, #71717a)' }}>No {channelLabel.toLowerCase()} evaluations found for {periodDisplayLabel}.</p>
-          <p style={{ margin: '6px 0 0 0', fontSize: 12, color: 'var(--dk-fg-a1a1aa, #a1a1aa)' }}>Try selecting a wider date range like Last 30 Days or All Time.</p>
+        <div style={{ background: '#ffffff', border: '1px solid var(--line)', borderRadius: 12, padding: 48, textAlign: 'center' }}>
+          <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--color-text-secondary)' }}>No {channelLabel.toLowerCase()} evaluations found for {periodDisplayLabel}.</p>
+          <p style={{ margin: '6px 0 0 0', fontSize: 12, color: 'var(--color-text-tertiary)' }}>Try selecting a wider date range like Last 30 Days or All Time.</p>
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 20 }}>
           {/* =================================================================== */}
           {/* 1. TOP PERFORMERS (FILTERED BY SELECTED PERIOD)                     */}
           {/* =================================================================== */}
-          <div style={{ background: '#ffffff', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--dk-bg-fafafa, #fafafa)' }}>
+          <div style={{ background: '#ffffff', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--qa-fill-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#059669' }}></span>
-                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--dk-fg-18181b, #18181b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Top Performers
                 </h2>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-fg-065f46, #065f46)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)', padding: '2px 7px', borderRadius: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--color-background-success)', color: 'var(--color-text-success)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)', padding: '2px 7px', borderRadius: 6 }}>
                 Top 5 · {periodDisplayLabel}
               </span>
             </div>
 
             <div>
               {topPerformers.length === 0 ? (
-                <div style={{ padding: '36px 18px', textAlign: 'center', color: 'var(--dk-fg-71717a, #71717a)' }}>
+                <div style={{ padding: '36px 18px', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
                   <p style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>No evaluations in {periodDisplayLabel}</p>
                 </div>
               ) : (
@@ -563,7 +486,7 @@ export default function CxIrPerformanceDashboard({
                       onClick={() => handleSelectAgent(agent.name)}
                       style={{
                         padding: '14px 18px',
-                        borderBottom: idx < topPerformers.length - 1 ? '1px solid var(--dk-bd-f4f4f5, #f4f4f5)' : 'none',
+                        borderBottom: idx < topPerformers.length - 1 ? '1px solid var(--line)' : 'none',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -574,10 +497,10 @@ export default function CxIrPerformanceDashboard({
                       className="hover:bg-zinc-50"
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                        <span style={{ fontSize: idx < 3 ? 15 : 12, fontWeight: 700, color: 'var(--dk-fg-71717a, #71717a)', width: 22, textAlign: 'center', flexShrink: 0 }}>
+                        <span style={{ fontSize: idx < 3 ? 15 : 12, fontWeight: 700, color: 'var(--color-text-secondary)', width: 22, textAlign: 'center', flexShrink: 0 }}>
                           {rankIcons[idx]}
                         </span>
-                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--dk-bg-e4e4e7, #e4e4e7)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--dk-fg-3f3f46, #3f3f46)', flexShrink: 0 }}>
+                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--qa-fill-med)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--color-text-secondary)', flexShrink: 0 }}>
                           {agent.ini}
                         </div>
                         <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
@@ -585,7 +508,7 @@ export default function CxIrPerformanceDashboard({
                             style={{
                               fontSize: 13,
                               fontWeight: 600,
-                              color: 'var(--dk-fg-18181b, #18181b)',
+                              color: 'var(--color-text-primary)',
                               lineHeight: '18px',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
@@ -595,9 +518,9 @@ export default function CxIrPerformanceDashboard({
                           >
                             {agent.name}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--dk-fg-71717a, #71717a)', marginTop: 2, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2, flexWrap: 'wrap' }}>
                             {agent.tl ? (
-                              <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--dk-fg-52525b, #52525b)', background: 'var(--dk-bg-f4f4f5, #f4f4f5)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
+                              <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', background: 'var(--qa-fill-light)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
                                 {agent.tl.startsWith('Team ') ? agent.tl : `Team ${agent.tl}`}
                               </span>
                             ) : null}
@@ -607,7 +530,7 @@ export default function CxIrPerformanceDashboard({
                       </div>
 
                       <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
-                        <div style={{ fontSize: 16, fontWeight: 700, fontFamily: 'monospace', color: 'var(--dk-fg-059669, #059669)' }}>
+                        <div style={{ fontSize: 16, fontWeight: 700, fontFamily: 'monospace', color: 'var(--color-text-success)' }}>
                           {agent.currentIqs}%
                         </div>
                         <button
@@ -619,8 +542,8 @@ export default function CxIrPerformanceDashboard({
                           style={{
                             fontSize: 10,
                             fontWeight: 600,
-                            color: 'var(--dk-fg-2563eb, #2563eb)',
-                            background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                            color: 'var(--color-text-info)',
+                            background: 'var(--color-background-info)',
                             border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
                             borderRadius: 5,
                             padding: '2px 7px',
@@ -632,12 +555,12 @@ export default function CxIrPerformanceDashboard({
                             whiteSpace: 'nowrap',
                           }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'var(--dk-bg-dbeafe, #dbeafe)';
-                            e.currentTarget.style.color = 'var(--dk-fg-1d4ed8, #1d4ed8)';
+                            e.currentTarget.style.background = 'var(--color-background-info)';
+                            e.currentTarget.style.color = 'var(--color-text-info)';
                           }}
                           onMouseLeave={(e) => {
-                            e.currentTarget.style.background = 'var(--dk-bg-eff6ff, #eff6ff)';
-                            e.currentTarget.style.color = 'var(--dk-fg-2563eb, #2563eb)';
+                            e.currentTarget.style.background = 'var(--color-background-info)';
+                            e.currentTarget.style.color = 'var(--color-text-info)';
                           }}
                         >
                           Show Scorecard →
@@ -653,29 +576,29 @@ export default function CxIrPerformanceDashboard({
           {/* =================================================================== */}
           {/* 2. BOTTOM PERFORMERS (FILTERED BY SELECTED PERIOD)                  */}
           {/* =================================================================== */}
-          <div style={{ background: '#ffffff', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--dk-bg-fafafa, #fafafa)' }}>
+          <div style={{ background: '#ffffff', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--qa-fill-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#dc2626' }}></span>
-                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--dk-fg-18181b, #18181b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Bottom Performers
                 </h2>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--dk-bg-fef2f2, #fef2f2)', color: 'var(--dk-fg-991b1b, #991b1b)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', padding: '2px 7px', borderRadius: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--color-background-danger)', color: 'var(--color-text-danger)', border: '1px solid var(--dk-bd-fecaca, #fecaca)', padding: '2px 7px', borderRadius: 6 }}>
                 IQS ≤ 70% · {periodDisplayLabel}
               </span>
             </div>
 
             <div>
               {bottomPerformers.length === 0 ? (
-                <div style={{ padding: '36px 18px', textAlign: 'center', color: 'var(--dk-fg-71717a, #71717a)' }}>
-                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-fg-059669, #059669)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
+                <div style={{ padding: '36px 18px', textAlign: 'center', color: 'var(--color-text-secondary)' }}>
+                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'var(--color-background-success)', color: 'var(--color-text-success)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, marginBottom: 8 }}>
                     ✓
                   </div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--dk-fg-18181b, #18181b)', marginBottom: 2 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 2 }}>
                     No IR Executives Scoring ≤ 70%
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--dk-fg-71717a, #71717a)' }}>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
                     All active team members met or exceeded the 70% benchmark in {periodDisplayLabel}.
                   </div>
                 </div>
@@ -687,7 +610,7 @@ export default function CxIrPerformanceDashboard({
                       onClick={() => handleSelectAgent(agent.name)}
                       style={{
                         padding: '14px 18px',
-                        borderBottom: idx < bottomPerformers.length - 1 ? '1px solid var(--dk-bd-f4f4f5, #f4f4f5)' : 'none',
+                        borderBottom: idx < bottomPerformers.length - 1 ? '1px solid var(--line)' : 'none',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
@@ -698,10 +621,10 @@ export default function CxIrPerformanceDashboard({
                       className="hover:bg-zinc-50"
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-fg-71717a, #71717a)', width: 22, textAlign: 'center', flexShrink: 0 }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)', width: 22, textAlign: 'center', flexShrink: 0 }}>
                           #{idx + 1}
                         </span>
-                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--dk-bg-fee2e2, #fee2e2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--dk-fg-991b1b, #991b1b)', flexShrink: 0 }}>
+                        <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-background-danger)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--color-text-danger)', flexShrink: 0 }}>
                           {agent.ini}
                         </div>
                         <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
@@ -709,7 +632,7 @@ export default function CxIrPerformanceDashboard({
                             style={{
                               fontSize: 13,
                               fontWeight: 600,
-                              color: 'var(--dk-fg-18181b, #18181b)',
+                              color: 'var(--color-text-primary)',
                               lineHeight: '18px',
                               whiteSpace: 'nowrap',
                               overflow: 'hidden',
@@ -719,9 +642,9 @@ export default function CxIrPerformanceDashboard({
                           >
                             {agent.name}
                           </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--dk-fg-71717a, #71717a)', marginTop: 2, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2, flexWrap: 'wrap' }}>
                             {agent.tl ? (
-                              <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--dk-fg-52525b, #52525b)', background: 'var(--dk-bg-f4f4f5, #f4f4f5)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
+                              <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', background: 'var(--qa-fill-light)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
                                 {agent.tl.startsWith('Team ') ? agent.tl : `Team ${agent.tl}`}
                               </span>
                             ) : null}
@@ -733,7 +656,7 @@ export default function CxIrPerformanceDashboard({
                       </div>
 
                       <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
-                        <div style={{ fontSize: 16, fontWeight: 700, fontFamily: 'monospace', color: 'var(--dk-fg-dc2626, #dc2626)' }}>
+                        <div style={{ fontSize: 16, fontWeight: 700, fontFamily: 'monospace', color: 'var(--color-text-danger)' }}>
                           {agent.currentIqs}%
                         </div>
                         <button
@@ -745,8 +668,8 @@ export default function CxIrPerformanceDashboard({
                           style={{
                             fontSize: 10,
                             fontWeight: 600,
-                            color: 'var(--dk-fg-2563eb, #2563eb)',
-                            background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                            color: 'var(--color-text-info)',
+                            background: 'var(--color-background-info)',
                             border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
                             borderRadius: 5,
                             padding: '2px 7px',
@@ -758,12 +681,12 @@ export default function CxIrPerformanceDashboard({
                             whiteSpace: 'nowrap',
                           }}
                           onMouseEnter={(e) => {
-                            e.currentTarget.style.background = 'var(--dk-bg-dbeafe, #dbeafe)';
-                            e.currentTarget.style.color = 'var(--dk-fg-1d4ed8, #1d4ed8)';
+                            e.currentTarget.style.background = 'var(--color-background-info)';
+                            e.currentTarget.style.color = 'var(--color-text-info)';
                           }}
                           onMouseLeave={(e) => {
-                            e.currentTarget.style.background = 'var(--dk-bg-eff6ff, #eff6ff)';
-                            e.currentTarget.style.color = 'var(--dk-fg-2563eb, #2563eb)';
+                            e.currentTarget.style.background = 'var(--color-background-info)';
+                            e.currentTarget.style.color = 'var(--color-text-info)';
                           }}
                         >
                           Show Scorecard →
@@ -779,15 +702,15 @@ export default function CxIrPerformanceDashboard({
           {/* =================================================================== */}
           {/* 3. MOST IMPROVED (CONTINUOUS 14-DAY ROLLING WINDOW BASIS)            */}
           {/* =================================================================== */}
-          <div style={{ background: '#ffffff', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--dk-bg-fafafa, #fafafa)' }}>
+          <div style={{ background: '#ffffff', border: '1px solid var(--line)', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+            <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--qa-fill-light)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#059669' }}></span>
-                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--dk-fg-18181b, #18181b)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                   Most Improved
                 </h2>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--dk-bg-ecfdf5, #ecfdf5)', color: 'var(--dk-fg-065f46, #065f46)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)', padding: '2px 7px', borderRadius: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 600, background: 'var(--color-background-success)', color: 'var(--color-text-success)', border: '1px solid var(--dk-bd-a7f3d0, #a7f3d0)', padding: '2px 7px', borderRadius: 6 }}>
                 2-Wk Rolling Diff
               </span>
             </div>
@@ -801,7 +724,7 @@ export default function CxIrPerformanceDashboard({
                     onClick={() => handleSelectAgent(agent.name)}
                     style={{
                       padding: '14px 18px',
-                      borderBottom: idx < mostImproved.length - 1 ? '1px solid var(--dk-bd-f4f4f5, #f4f4f5)' : 'none',
+                      borderBottom: idx < mostImproved.length - 1 ? '1px solid var(--line)' : 'none',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -812,10 +735,10 @@ export default function CxIrPerformanceDashboard({
                     className="hover:bg-zinc-50"
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flex: 1 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--dk-fg-71717a, #71717a)', width: 22, textAlign: 'center', flexShrink: 0 }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--color-text-secondary)', width: 22, textAlign: 'center', flexShrink: 0 }}>
                         #{idx + 1}
                       </span>
-                      <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--dk-bg-d1fae5, #d1fae5)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--dk-fg-065f46, #065f46)', flexShrink: 0 }}>
+                      <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-background-success)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--color-text-success)', flexShrink: 0 }}>
                         {agent.ini}
                       </div>
                       <div style={{ minWidth: 0, flex: 1, overflow: 'hidden' }}>
@@ -823,7 +746,7 @@ export default function CxIrPerformanceDashboard({
                           style={{
                             fontSize: 13,
                             fontWeight: 600,
-                            color: 'var(--dk-fg-18181b, #18181b)',
+                            color: 'var(--color-text-primary)',
                             lineHeight: '18px',
                             whiteSpace: 'nowrap',
                             overflow: 'hidden',
@@ -833,9 +756,9 @@ export default function CxIrPerformanceDashboard({
                         >
                           {agent.name}
                         </div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--dk-fg-71717a, #71717a)', marginTop: 2, flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2, flexWrap: 'wrap' }}>
                           {agent.tl ? (
-                            <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--dk-fg-52525b, #52525b)', background: 'var(--dk-bg-f4f4f5, #f4f4f5)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
+                            <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-secondary)', background: 'var(--qa-fill-light)', padding: '1px 5px', borderRadius: 4, flexShrink: 0 }}>
                               {agent.tl.startsWith('Team ') ? agent.tl : `Team ${agent.tl}`}
                             </span>
                           ) : null}
@@ -847,7 +770,7 @@ export default function CxIrPerformanceDashboard({
                     </div>
 
                     <div style={{ textAlign: 'right', flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 }}>
-                      <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: 'var(--dk-fg-059669, #059669)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, fontFamily: 'monospace', color: 'var(--color-text-success)', display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
                         <span>{isPositive ? '↑' : '↓'}</span>
                         <span>{isPositive ? `+${agent.delta2Wk.toFixed(1)}%` : `${agent.delta2Wk.toFixed(1)}%`}</span>
                       </div>
@@ -860,8 +783,8 @@ export default function CxIrPerformanceDashboard({
                         style={{
                           fontSize: 10,
                           fontWeight: 600,
-                          color: 'var(--dk-fg-2563eb, #2563eb)',
-                          background: 'var(--dk-bg-eff6ff, #eff6ff)',
+                          color: 'var(--color-text-info)',
+                          background: 'var(--color-background-info)',
                           border: '1px solid var(--dk-bd-bfdbfe, #bfdbfe)',
                           borderRadius: 5,
                           padding: '2px 7px',
@@ -873,12 +796,12 @@ export default function CxIrPerformanceDashboard({
                           whiteSpace: 'nowrap',
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.background = 'var(--dk-bg-dbeafe, #dbeafe)';
-                          e.currentTarget.style.color = 'var(--dk-fg-1d4ed8, #1d4ed8)';
+                          e.currentTarget.style.background = 'var(--color-background-info)';
+                          e.currentTarget.style.color = 'var(--color-text-info)';
                         }}
                         onMouseLeave={(e) => {
-                          e.currentTarget.style.background = 'var(--dk-bg-eff6ff, #eff6ff)';
-                          e.currentTarget.style.color = 'var(--dk-fg-2563eb, #2563eb)';
+                          e.currentTarget.style.background = 'var(--color-background-info)';
+                          e.currentTarget.style.color = 'var(--color-text-info)';
                         }}
                       >
                         Show Scorecard →
@@ -893,11 +816,11 @@ export default function CxIrPerformanceDashboard({
       )}
 
       {/* ── Footer Explanatory Note ────────────────────────────────────── */}
-      <div style={{ marginTop: 28, padding: '14px 18px', background: 'var(--dk-bg-ffffff, #ffffff)', border: '1px solid var(--dk-bd-e4e4e7, #e4e4e7)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-        <p style={{ margin: 0, fontSize: 12, color: 'var(--dk-fg-71717a, #71717a)' }}>
+      <div style={{ marginTop: 28, padding: '14px 18px', background: 'var(--qa-card)', border: '1px solid var(--line)', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+        <p style={{ margin: 0, fontSize: 12, color: 'var(--color-text-secondary)' }}>
           <strong>Ranking Methodology:</strong> Top and bottom performers are ranked according to average IQS within <strong>{periodDisplayLabel}</strong> on the {channelLabel} channel. Most Improved continuously tracks the top 5 net score gainers over a 14-day rolling window regardless of the selected period filter.
         </p>
-        <span style={{ fontSize: 11, color: 'var(--dk-fg-a1a1aa, #a1a1aa)' }}>
+        <span style={{ fontSize: 11, color: 'var(--color-text-tertiary)' }}>
           Channel: {channelLabel} · Period: {periodDisplayLabel}
         </span>
       </div>

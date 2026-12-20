@@ -36,7 +36,7 @@ export default function PcgEmailInboxSection({ initial, onSaved }: { initial: st
         <textarea
           value={text} onChange={e => setText(e.target.value)} rows={4} spellCheck={false} aria-label="PCG email inboxes"
           placeholder="one inbox address per line"
-          className="w-full max-w-md border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+          className="w-full max-w-md border border-gray-200 rounded-xl px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent"
         />
         {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
         <p className="text-xs text-gray-400">
@@ -44,7 +44,7 @@ export default function PcgEmailInboxSection({ initial, onSaved }: { initial: st
         </p>
         <button
           onClick={save} disabled={saving || text === saved}
-          className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition"
+          className="ui-btn ui-btn-primary transition"
         >{saving ? 'Saving…' : 'Save'}</button>
       </div>
     </div>

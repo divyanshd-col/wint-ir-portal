@@ -317,9 +317,9 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
   const numbers = scorecard?.numbers;
 
   return (
-    <div className="panel-view flex flex-col h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-[#F7F7F8]">
+    <div className="panel-view flex flex-col h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-surface-secondary">
       {/* History filter bar */}
-      <div className="panel-bar shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[#E4E4E7] bg-white">
+      <div className="panel-bar shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-edge bg-white">
         <span className="text-xs font-bold uppercase tracking-wide text-gray-500 mr-1">Scorecard History</span>
         {role !== 'agent' && uniqueAgents.length > 0 && (
           <UISelect plain aria-label="Agent" value={activeReport?.agent_name ?? ''} onChange={(e) => openAgent(e.target.value)}>
@@ -357,7 +357,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
             return (
               <div className="max-w-4xl mx-auto space-y-8">
                 {/* Header info */}
-                <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-[#E4E4E7] gap-4">
+                <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-edge gap-4">
                   <div>
                     <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">
                       {role === 'agent' ? 'My Weekly Scorecard' : `${activeReport.agent_name || agentName} — Weekly Scorecard`}
@@ -406,12 +406,12 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                   {/* Top Overview Cards Strip */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                     {/* Blended IQS Score */}
-                    <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                    <div className="stat-card flex flex-col justify-between">
+                      <span className="stat-label block">
                         Blended Avg IQS
                       </span>
                       <span
-                        className={`text-3xl font-extrabold font-mono mt-2 ${(u.blendedAvgScore ?? 0) >= 85
+                        className={`stat-value mt-2 ${(u.blendedAvgScore ?? 0) >= 85
                           ? 'text-green-600'
                           : (u.blendedAvgScore ?? 0) >= 70
                             ? 'text-amber-600'
@@ -426,11 +426,11 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     </div>
 
                     {/* Total Interactions */}
-                    <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                    <div className="stat-card flex flex-col justify-between">
+                      <span className="stat-label block">
                         Total Interactions
                       </span>
-                      <span className="text-3xl font-extrabold text-gray-900 font-mono mt-2">
+                      <span className="stat-value mt-2">
                         {u.totalInteractions}
                       </span>
                       <span className="text-[11px] text-gray-500 font-medium mt-1">
@@ -439,12 +439,12 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     </div>
 
                     {/* Below 85 Score */}
-                    <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                    <div className="stat-card flex flex-col justify-between">
+                      <span className="stat-label block">
                         Interactions Below 85
                       </span>
                       <span
-                        className={`text-3xl font-extrabold font-mono mt-2 ${u.totalBelow85Count > 0 ? 'text-amber-600' : 'text-gray-900'}`}
+                        className={`stat-value mt-2 ${u.totalBelow85Count > 0 ? 'text-amber-600' : 'text-gray-900'}`}
                       >
                         {u.totalBelow85Count}
                       </span>
@@ -454,12 +454,12 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     </div>
 
                     {/* Compliance Breaches */}
-                    <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                    <div className="stat-card flex flex-col justify-between">
+                      <span className="stat-label block">
                         Compliance Breaches
                       </span>
                       <span
-                        className={`text-3xl font-extrabold font-mono mt-2 ${u.totalComplianceBreaches > 0 ? 'text-red-600 font-bold' : 'text-gray-900'}`}
+                        className={`stat-value mt-2 ${u.totalComplianceBreaches > 0 ? 'text-red-600 font-bold' : 'text-gray-900'}`}
                       >
                         {u.totalComplianceBreaches}
                       </span>
@@ -474,7 +474,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                   {/* Channel Breakdown Grid (Chats, Calls, Emails) */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
                     {/* Chats Quality Card */}
-                    <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
+                    <div className="bg-white p-5 rounded-2xl border border-edge shadow-sm flex flex-col justify-between space-y-4">
                       <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-lg bg-[var(--qa-fill-light)] border border-[var(--qa-border)] flex items-center justify-center text-[var(--qa-text-2)]">
@@ -488,13 +488,13 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Chats Handled</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Chats Handled</span>
                           <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                             {u.chats.handled}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
                           <span
                             className={`font-mono font-extrabold text-lg mt-0.5 block ${(u.chats.avgScore ?? 0) >= 85
                               ? 'text-green-600'
@@ -509,13 +509,13 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
                           <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                             {u.chats.below85Count}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
                           <span
                             className={`font-mono font-extrabold text-lg mt-0.5 block ${u.chats.breachesCount > 0 ? 'text-red-600' : 'text-gray-900'}`}
                           >
@@ -526,7 +526,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     </div>
 
                     {/* Calls Quality Card */}
-                    <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
+                    <div className="bg-white p-5 rounded-2xl border border-edge shadow-sm flex flex-col justify-between space-y-4">
                       <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-lg bg-[var(--qa-fill-light)] border border-[var(--qa-border)] flex items-center justify-center text-[var(--qa-text-2)]">
@@ -540,13 +540,13 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Calls Handled</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Calls Handled</span>
                           <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                             {u.calls.handled}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
                           <span
                             className={`font-mono font-extrabold text-lg mt-0.5 block ${(u.calls.avgScore ?? 0) >= 85
                               ? 'text-green-600'
@@ -561,13 +561,13 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
                           <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                             {u.calls.below85Count}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
                           <span
                             className={`font-mono font-extrabold text-lg mt-0.5 block ${u.calls.breachesCount > 0 ? 'text-red-600' : 'text-gray-900'}`}
                           >
@@ -578,7 +578,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     </div>
 
                     {/* Emails Quality Card */}
-                    <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
+                    <div className="bg-white p-5 rounded-2xl border border-edge shadow-sm flex flex-col justify-between space-y-4">
                       <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                         <div className="flex items-center gap-2">
                           <div className="w-7 h-7 rounded-lg bg-[var(--qa-fill-light)] border border-[var(--qa-border)] flex items-center justify-center text-[var(--qa-text-2)]">
@@ -592,13 +592,13 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Emails Handled</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Emails Handled</span>
                           <span className={`font-mono font-extrabold text-lg mt-0.5 block ${u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
                             {u.emails.handled > 0 ? u.emails.handled : '—'}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
                           <span
                             className={`font-mono font-extrabold text-lg mt-0.5 block ${(u.emails.avgScore ?? 0) >= 85
                               ? 'text-green-600'
@@ -613,13 +613,13 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
                           <span className={`font-mono font-extrabold text-lg mt-0.5 block ${u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
                             {u.emails.handled > 0 ? u.emails.below85Count : '—'}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
                           <span
                             className={`font-mono font-extrabold text-lg mt-0.5 block ${u.emails.breachesCount > 0 ? 'text-red-600' : u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}
                           >
@@ -647,15 +647,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                         return (
                           <div
                             key={index}
-                            className={`bg-white rounded-2xl border shadow-sm p-6 space-y-4 transition-all hover:shadow-md ${theme.isBreach ? 'border-red-200 bg-red-50/10' : 'border-[#E4E4E7]'}`}
+                            className={`bg-white rounded-2xl border shadow-sm p-6 space-y-4 transition-all hover:shadow-md ${theme.isBreach ? 'border-red-200 bg-red-50/10' : 'border-edge'}`}
                           >
                             <div className="flex items-start justify-between gap-4">
                               <div className="flex items-center gap-2 flex-wrap">
-                                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider bg-transparent border border-[var(--qa-border)] text-[var(--qa-text-2)]">
+                                <span className="text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider bg-transparent border border-[var(--qa-border)] text-[var(--qa-text-2)]">
                                   Chat
                                 </span>
                                 {theme.isBreach && (
-                                  <span className="bg-transparent border border-[var(--qa-border)] text-[var(--fail)] text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider">
+                                  <span className="bg-transparent border border-[var(--qa-border)] text-[var(--fail)] text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider">
                                     Compliance Breach Root
                                   </span>
                                 )}
@@ -752,18 +752,18 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                       ch === 'call' ? 'voice calls' : ch === 'email' ? 'emails' : 'chats';
 
                     return (
-                      <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                      <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                         <button
                           type="button"
                           onClick={() => toggleEvidenceSection(sectionKey)}
-                          className={`w-full px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-gray-50 transition ${isExpanded ? 'border-b border-[#E4E4E7]' : ''}`}
+                          className={`w-full px-4 py-3 flex items-center justify-between cursor-pointer hover:bg-gray-50 transition ${isExpanded ? 'border-b border-edge' : ''}`}
                           aria-expanded={isExpanded}
                         >
                           <div className="flex items-center gap-2">
                             <span className="text-xs font-extrabold text-gray-800 uppercase tracking-wider">
                               {label}
                             </span>
-                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
+                            <span className="bg-gray-100 text-gray-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
                               {items.length}
                             </span>
                           </div>
@@ -777,7 +777,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                             <div>
                               <table className="w-full border-collapse">
                                 <thead>
-                                  <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                  <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                     <th className="p-4 w-24">Channel</th>
                                     <th className="p-4">Interaction ID</th>
                                     <th className="p-4 text-center">Score</th>
@@ -787,7 +787,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                                     </th>
                                   </tr>
                                 </thead>
-                                <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                                <tbody className="divide-y divide-edge text-xs text-gray-700">
                                   {pageItems.map((ev, idx) => {
                                     const evId = String(ev.chatId || ev.id || (startIdx + idx));
                                     const displayPrefix = ch === 'call' ? 'Call #' : ch === 'email' ? 'Ticket #' : 'Chat #';
@@ -797,7 +797,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                                         className={`transition-all ${isLow ? 'hover:bg-amber-50/30' : 'hover:bg-green-50/30'}`}
                                       >
                                         <td className="p-4 whitespace-nowrap">
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${badgeClass}`}>
+                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border ${badgeClass}`}>
                                             {badgeLabel}
                                           </span>
                                         </td>
@@ -862,7 +862,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                               </table>
 
                               {items.length > PAGE_SIZE && (
-                                <div className="px-4 py-3 bg-gray-50 border-t border-[#E4E4E7] flex items-center justify-between text-xs text-gray-500">
+                                <div className="px-4 py-3 bg-gray-50 border-t border-edge flex items-center justify-between text-xs text-gray-500">
                                   <span className="font-medium">
                                     Showing {startIdx + 1}–{Math.min(startIdx + PAGE_SIZE, items.length)} of {items.length}
                                   </span>
@@ -964,7 +964,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
           <div className="max-w-4xl mx-auto space-y-8">
 
             {/* Header info */}
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-[#E4E4E7]">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-edge">
               <div>
                 <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">
                   IR Weekly Scorecard
@@ -1009,15 +1009,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
 
                 {/* Chats Handled */}
-                <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Chats Handled</span>
-                  <span className="text-2xl font-extrabold text-gray-900 font-mono mt-2">{numbers?.chatsHandled ?? 0}</span>
+                <div className="stat-card flex flex-col justify-between">
+                  <span className="stat-label block">Chats Handled</span>
+                  <span className="stat-value mt-2">{numbers?.chatsHandled ?? 0}</span>
                 </div>
 
                 {/* Average score */}
-                <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Avg IQS Score</span>
-                  <span className={`text-2xl font-extrabold font-mono mt-2 ${numbers?.averageScore !== null && numbers.averageScore >= 85
+                <div className="stat-card flex flex-col justify-between">
+                  <span className="stat-label block">Avg IQS Score</span>
+                  <span className={`stat-value mt-2 ${numbers?.averageScore !== null && numbers.averageScore >= 85
                       ? 'text-green-600'
                       : numbers?.averageScore !== null && numbers.averageScore >= 70
                         ? 'text-amber-600'
@@ -1028,15 +1028,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                 </div>
 
                 {/* Below 85 */}
-                <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Below 85 Score</span>
-                  <span className={`text-2xl font-extrabold font-mono mt-2 ${numbers?.below85Count > 0 ? 'text-amber-600' : 'text-gray-900'}`}>
+                <div className="stat-card flex flex-col justify-between">
+                  <span className="stat-label block">Below 85 Score</span>
+                  <span className={`stat-value mt-2 ${numbers?.below85Count > 0 ? 'text-amber-600' : 'text-gray-900'}`}>
                     {numbers?.below85Count ?? 0}
                   </span>
                 </div>
 
                 {/* CSAT Rating */}
-                <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col col-span-2 justify-between">
+                <div className="bg-white p-4 rounded-xl border border-edge shadow-sm flex flex-col col-span-2 justify-between">
                   <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">CSAT Metrics</span>
                   <span className="text-xs font-semibold text-gray-800 mt-3 bg-[var(--qa-fill-light)] p-1.5 rounded-lg border border-[var(--qa-border)] text-center truncate" title={numbers?.csatText}>
                     {numbers?.csatText || 'no ratings'}
@@ -1044,9 +1044,9 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                 </div>
 
                 {/* Compliance Breaches */}
-                <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                  <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">Breaches</span>
-                  <span className={`text-2xl font-extrabold font-mono mt-2 ${numbers?.complianceBreachesCount > 0 ? 'text-red-600 animate-pulse' : 'text-gray-900'}`}>
+                <div className="stat-card flex flex-col justify-between">
+                  <span className="stat-label block">Breaches</span>
+                  <span className={`stat-value mt-2 ${numbers?.complianceBreachesCount > 0 ? 'text-red-600 animate-pulse' : 'text-gray-900'}`}>
                     {numbers?.complianceBreachesCount ?? 0}
                   </span>
                 </div>
@@ -1088,14 +1088,14 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     return (
                       <div
                         key={index}
-                        className={`bg-white rounded-2xl border shadow-sm p-6 space-y-4 transition-all hover:shadow-md ${theme.isBreach ? 'border-red-200 bg-red-50/10' : 'border-[#E4E4E7]'
+                        className={`bg-white rounded-2xl border shadow-sm p-6 space-y-4 transition-all hover:shadow-md ${theme.isBreach ? 'border-red-200 bg-red-50/10' : 'border-edge'
                           }`}
                       >
                         {/* Theme Header */}
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex items-center gap-2 flex-wrap">
                             {theme.isBreach && (
-                              <span className="bg-transparent border border-[var(--qa-border)] text-[var(--fail)] text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider">
+                              <span className="bg-transparent border border-[var(--qa-border)] text-[var(--fail)] text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full tracking-wider">
                                 Compliance Breach Root
                               </span>
                             )}
@@ -1170,8 +1170,8 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
-                  <div className="divide-y divide-[#E4E4E7]">
+                <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
+                  <div className="divide-y divide-edge">
                     {scorecard.breaches.map((breach: any, idx: number) => (
                       <div key={idx} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-gray-50 transition-all">
                         <div className="flex-1 space-y-1">
@@ -1184,11 +1184,11 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                                 {copiedId === breach.chatId ? 'Copied' : 'Copy'}
                               </button>
                             </span>
-                            <span className="bg-transparent border border-[var(--qa-border)] text-[var(--fail)] text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded">
+                            <span className="bg-transparent border border-[var(--qa-border)] text-[var(--fail)] text-[11px] font-extrabold uppercase px-1.5 py-0.5 rounded">
                               Flagged
                             </span>
                             {breach.note && (
-                              <span className="text-[10px] text-gray-400 font-medium">
+                              <span className="text-[11px] text-gray-400 font-medium">
                                 {breach.note}
                               </span>
                             )}
@@ -1231,17 +1231,17 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                   </div>
 
                   {scorecard?.evidence && scorecard.evidence.length > 0 ? (
-                    <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                    <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                       <table className="w-full border-collapse">
                         <thead>
-                          <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                          <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                             <th className="p-4">Chat ID</th>
                             <th className="p-4 text-center">Score</th>
                             <th className="p-4">Topic / Disposition</th>
                             <th className="p-4">{summaryColumnTitle}</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E4E4E7] text-sm text-gray-700">
+                        <tbody className="divide-y divide-edge text-sm text-gray-700">
                           {scorecard.evidence.map((ev: any, index: number) => (
                             <tr key={ev.chatId} className="hover:bg-gray-50 transition-all">
                               <td className="p-4 font-mono font-bold text-[var(--qa-text)] whitespace-nowrap">
@@ -1265,7 +1265,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                                     {ev.score}%
                                   </span>
                                   {ev.isReviewed && (
-                                    <span className="text-[10px] font-semibold text-[var(--pass)] bg-transparent border border-[var(--qa-border)] px-1.5 py-0.2 rounded" title={ev.reviewNote || 'Score updated by QA'}>
+                                    <span className="text-[11px] font-semibold text-[var(--pass)] bg-transparent border border-[var(--qa-border)] px-1.5 py-0.2 rounded" title={ev.reviewNote || 'Score updated by QA'}>
                                       ✓ QA Updated
                                     </span>
                                   )}
@@ -1297,8 +1297,8 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
       {/* Floating Comment Modal Dialog */}
       {commentTarget && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-xl w-full max-w-md p-6 space-y-4">
+        <div className="fixed inset-0 bg-black/45 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+          <div className="bg-white rounded-2xl border border-edge shadow-xl w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <h3 className="font-extrabold text-gray-800 text-sm tracking-wide uppercase">
                 {editingCommentId ? 'Edit Notes / Flag' : 'Add Note / Flag'}
@@ -1317,14 +1317,14 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
             </div>
 
             <div>
-              <span className="text-[10px] font-extrabold text-[var(--qa-text-3)] uppercase tracking-wider block">Target Section</span>
+              <span className="text-[11px] font-extrabold text-[var(--qa-text-3)] uppercase tracking-wider block">Target Section</span>
               <span className="text-xs font-semibold text-gray-800 mt-1 block">
                 {commentTarget.label}
               </span>
             </div>
 
             <div className="space-y-1">
-              <label className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider block">My Comment / Note</label>
+              <label className="text-[11px] font-extrabold text-gray-400 uppercase tracking-wider block">My Comment / Note</label>
               <textarea
                 value={commentText}
                 onChange={(e) => setCommentText(e.target.value)}
@@ -1355,7 +1355,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                   setIsHighlighted(false);
                   setEditingCommentId(null);
                 }}
-                className="px-4 py-2 border border-gray-300 text-gray-600 hover:bg-gray-50 text-xs font-bold rounded-lg transition-all"
+                className="ui-btn ui-btn-sm transition-all"
               >
                 Cancel
               </button>
@@ -1382,7 +1382,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
     return (
       <div className="mt-2 space-y-2">
         {headerText && (
-          <span className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider block">
+          <span className="text-[11px] font-extrabold text-gray-400 uppercase tracking-wider block">
             {headerText}
           </span>
         )}
@@ -1396,12 +1396,12 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
           >
             <div className="space-y-1">
               {c.highlighted && (
-                <span className="bg-transparent border border-[var(--qa-border)] text-[var(--color-text-warning)] text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded tracking-wider">
+                <span className="bg-transparent border border-[var(--qa-border)] text-[var(--color-text-warning)] text-[11px] font-extrabold uppercase px-1.5 py-0.5 rounded tracking-wider">
                   Highlighted for 1-on-1
                 </span>
               )}
               <p className="font-semibold text-xs leading-relaxed whitespace-pre-wrap">{c.text}</p>
-              <span className="text-[10px] text-gray-400 font-medium font-mono block">
+              <span className="text-[11px] text-gray-400 font-medium font-mono block">
                 {new Date(c.createdAt).toLocaleString()}
               </span>
             </div>

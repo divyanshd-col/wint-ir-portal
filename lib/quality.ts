@@ -179,7 +179,7 @@ export function getDisputeClassification(
   }
 
   if (hasBot && hasAgent) {
-    return { type: 'hybrid', label: 'AGENT & BOT', badgeBg: '#f3e8ff', badgeText: '#6b21a8', badgeBorder: '#e9d5ff' };
+    return { type: 'hybrid', label: 'AGENT & BOT', badgeBg: 'var(--sunk)', badgeText: 'var(--color-text-secondary)', badgeBorder: 'var(--line)' };
   }
   if (hasBot) {
     return { type: 'bot', label: 'BOT', badgeBg: '#fef2f2', badgeText: '#991b1b', badgeBorder: '#fecaca' };
@@ -1396,10 +1396,9 @@ export function fmtDuration(secs: number | undefined | null): string {
 }
 
 export function iqsTheme(iqs: number) {
-  if (iqs >= 90) return { text: '#15803d', bg: '#dcfce7', bar: '#22c55e', label: 'Excellent' };
-  if (iqs >= 80) return { text: '#b45309', bg: '#fef3c7', bar: '#f59e0b', label: 'Good' };
-  if (iqs >= 70) return { text: '#c2410c', bg: '#ffedd5', bar: '#f97316', label: 'Average' };
-  return { text: '#b91c1c', bg: '#fee2e2', bar: '#ef4444', label: 'At Risk' };
+  if (iqs >= 85) return { text: 'var(--color-text-success)', bg: 'var(--color-background-success)', bar: 'var(--pass)', label: 'Good' };
+  if (iqs >= 70) return { text: 'var(--color-text-warning)', bg: 'var(--color-background-warning)', bar: '#d97706', label: 'Average' };
+  return { text: 'var(--color-text-danger)', bg: 'var(--color-background-danger)', bar: 'var(--fail)', label: 'At Risk' };
 }
 
 

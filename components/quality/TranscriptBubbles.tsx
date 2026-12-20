@@ -147,10 +147,10 @@ export default function TranscriptBubbles({
           return (
             <div key={idx} className="flex gap-2">
               <div className="w-6 h-6 rounded-full bg-gray-200 flex items-center justify-center shrink-0 mt-1">
-                <span className="text-[9px] font-bold text-gray-500">U</span>
+                <span className="text-[11px] font-bold text-gray-500">U</span>
               </div>
               <div className="max-w-[78%]">
-                <p className="text-[9px] font-semibold text-gray-400 mb-0.5">{m.sender}{timeStr && ` · ${timeStr}`}</p>
+                <p className="text-[11px] font-semibold text-gray-400 mb-0.5">{m.sender}{timeStr && ` · ${timeStr}`}</p>
                 <div className="bg-gray-100 text-gray-800 px-3.5 py-2 rounded-2xl rounded-tl-sm text-[12.5px] leading-relaxed font-sans">
                   {renderContentWithLinks(m.content, false)}
                 </div>
@@ -164,8 +164,8 @@ export default function TranscriptBubbles({
           return (
             <div key={idx} className="flex justify-end gap-2">
               <div className="max-w-[78%]">
-                <p className="text-[9px] font-semibold text-violet-400 text-right mb-0.5 pr-1">{m.sender}{timeStr && ` · ${timeStr}`}</p>
-                <div className="bg-violet-500 text-white px-3.5 py-2 rounded-2xl rounded-tr-sm text-[12.5px] leading-relaxed font-sans">
+                <p className="text-[11px] font-semibold text-teal-400 text-right mb-0.5 pr-1">{m.sender}{timeStr && ` · ${timeStr}`}</p>
+                <div className="bg-teal-600 text-white px-3.5 py-2 rounded-2xl rounded-tr-sm text-[12.5px] leading-relaxed font-sans">
                   {renderContentWithLinks(m.content, true)}
                 </div>
               </div>
@@ -177,7 +177,7 @@ export default function TranscriptBubbles({
         return (
           <div key={idx} className="flex justify-end gap-2">
             <div className="max-w-[78%]">
-              <p className="text-[9px] font-semibold text-emerald-600 text-right mb-0.5 pr-1">{m.sender}{timeStr && ` · ${timeStr}`}</p>
+              <p className="text-[11px] font-semibold text-emerald-600 text-right mb-0.5 pr-1">{m.sender}{timeStr && ` · ${timeStr}`}</p>
               <div className="bg-emerald-500 text-white px-3.5 py-2 rounded-2xl rounded-tr-sm text-[12.5px] leading-relaxed font-sans">
                 {renderContentWithLinks(m.content, true)}
               </div>

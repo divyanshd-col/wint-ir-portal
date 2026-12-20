@@ -2,9 +2,9 @@
 
 import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import DateRangePicker from '@/components/quality/DateRangePicker';
 import { isSamePcgAgent, canonicalizePcgRmName, isPcgAm } from '@/lib/pcg/canonical-names';
 import { resolveParameterAttribution } from '@/lib/pcg/attribution';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 export type Period = '7' | '30' | 'custom';
 
@@ -111,7 +111,6 @@ export default function PcgMemberAnalyticsDashboard({
   });
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [showPicker, setShowPicker] = useState(false);
   const [isSearchFocused, setIsSearchFocused] = useState(false);
   const [agentSearch, setAgentSearch] = useState('');
 
@@ -219,22 +218,14 @@ export default function PcgMemberAnalyticsDashboard({
 
 
   const handlePeriod = (p: Period) => {
-    if (p === 'custom') {
-      setShowPicker(true);
-    } else {
-      setPeriod(p);
-      setShowPicker(false);
-      if (onDateRangeChange) {
-        onDateRangeChange(p === '30' ? '30d' : '7d');
-      }
-    }
+    setPeriod(p);
+    onDateRangeChange?.(p === '30' ? '30d' : '7d');
   };
 
   const handleCustomApply = (from: string, to: string) => {
     setCustomFrom(from);
     setCustomTo(to);
     setPeriod('custom');
-    setShowPicker(false);
     if (onDateRangeChange) {
       onDateRangeChange('custom', from, to);
     }
@@ -1128,63 +1119,30 @@ export default function PcgMemberAnalyticsDashboard({
         </div>
 
         {/* Time Range Switcher */}
-        <div style={{ position: 'relative' }}>
-          <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
-            {(['7', '30', 'custom'] as Period[]).map(p => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => handlePeriod(p)}
-                style={{
-                  height: 32,
-                  padding: '0 14px',
-                  background: period === p ? 'var(--qa-text, #111111)' : 'transparent',
-                  border: 0,
-                  borderRight: p !== 'custom' ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
-                  fontSize: 13,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer',
-                  color: period === p ? '#ffffff' : 'var(--qa-text-2, #6B6B6B)',
-                  fontWeight: period === p ? 600 : 400,
-                  transition: 'background 0.15s ease',
-                }}
-              >
-                {p === '7' ? '7 days' : p === '30' ? '30 days' : period === 'custom' && customFrom && customTo ? periodLabel : 'Custom range'}
-              </button>
-            ))}
-          </div>
-
-          {showPicker && (
-            <div style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 50 }}>
-              <DateRangePicker
-                onApply={handleCustomApply}
-                onCancel={() => {
-                  setShowPicker(false);
-                  if (period === 'custom' && !customFrom) setPeriod('7');
-                }}
-              />
-            </div>
-          )}
-        </div>
+        <PeriodFilter
+          showAll={false}
+          value={{ period, customFrom, customTo }}
+          onChange={v => v.period === 'custom' ? handleCustomApply(v.customFrom!, v.customTo!) : handlePeriod(v.period)}
+        />
       </div>
 
       {/* ── Section 1: Stat Cards (Chats / Calls / Emails) ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
         {/* Chats Card (Live PCG Chats Data) */}
-        <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+        <div className="stat-card">
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
             CHATS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: chatAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: chatAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {chatAvgIqs != null ? `${chatAvgIqs.toFixed(1)}%` : '—'}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: chatCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: chatCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {chatCount}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
@@ -1198,38 +1156,38 @@ export default function PcgMemberAnalyticsDashboard({
         </div>
 
         {/* Calls Card (Live PCG Calls Data) */}
-        <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+        <div className="stat-card">
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
             CALLS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsIqs.toFixed(1)}%</span>
+              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsIqs.toFixed(1)}%</span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsVol}</span>
+              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsVol}</span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
             </div>
           </div>
         </div>
 
         {/* Emails Card (Live PCG Emails Data) */}
-        <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+        <div className="stat-card">
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
             EMAILS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: emailAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {emailAvgIqs != null ? `${emailAvgIqs.toFixed(1)}%` : '—'}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: emailCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {emailCount > 0 ? emailCount : '—'}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
