@@ -245,7 +245,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
             <div className="flex flex-col min-h-full bg-white">
 
               {/* Main Analytics Content */}
-              <div className="p-8 max-w-6xl space-y-8">
+              <div className="p-6 space-y-8">
                 {analyticsError && (
                   <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 text-gray-700 text-xs">
                     {analyticsError}

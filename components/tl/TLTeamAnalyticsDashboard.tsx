@@ -224,7 +224,7 @@ export default function TLTeamAnalyticsDashboard({
       {/* ── Page header ───────────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, gap: 24, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Team Analytics</h1>
+          <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, whiteSpace: 'nowrap' }}>Team Analytics</h1>
 
           {/* TL Selector (for Admin) */}
           {data?.tls && data.tls.length > 0 && (

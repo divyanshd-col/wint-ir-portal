@@ -116,7 +116,7 @@ export default function QAAnalyticsDashboard() {
     <div style={{ position: 'relative' }}>
       {/* ── Page header ─────────────────────────────────────────────── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>Analytics</h1>
+        <h1 className="dup-title" style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>Analytics</h1>
 
         <div style={{ position: 'relative' }}>
           {/* Time range buttons */}

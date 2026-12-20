@@ -300,11 +300,9 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .quality-shell-sidebar-head:has(.ws-root) { padding-left: 8px; margin-bottom: 4px; } /* tile centre lines up with the nav icons */
 .quality-shell-sidebar-toggle { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text-3); cursor: pointer; }
 .quality-shell-sidebar-toggle:hover { background: var(--sb-hover); color: var(--qa-text); }
-.quality-shell-sidebar-toggle svg { transition: transform .16s ease; }
 .quality-shell-sidebar.collapsed { width: 56px; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-head { justify-content: center; padding: 0; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-head .quality-shell-sidebar-title { display: none; }
-.quality-shell-sidebar.collapsed .quality-shell-sidebar-toggle svg { transform: rotate(180deg); }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-title { height: 1px; margin: 12px 16px; padding: 0; background: var(--sb-border); font-size: 0; overflow: hidden; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-link { justify-content: center; margin: 0 10px 2px; padding: 0; }
 .quality-shell-sidebar.collapsed .quality-shell-sidebar-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -751,7 +749,6 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .page-head { position: sticky; top: 0; z-index: 20; padding: 18px 24px 0; background: var(--qa-card); border-radius: 14px 14px 0 0; }
 .page-head-row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; min-height: 36px; }
 .page-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: var(--qa-text); }
-.page-head-right { margin-left: auto; font-size: 12px; color: var(--qa-text-3); }
 .page-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
 .page-head-tabs { margin-top: 8px; border-bottom: 1px solid var(--qa-border); }
 .page-head-tabs button { height: 40px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--qa-text-2); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -767,3 +764,7 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .page-panel .page-tabs button:first-child { padding-left: 0 !important; }
 .page-panel div:has(> .qfilters) table tr > :first-child { padding-left: 8px !important; }
 .page-panel .dup-title { display: none !important; } /* the panel header already names the page */
+/* Screens that also work as full pages drop their own ground, gutter and narrow column inside the panel. */
+.page-panel .panel-view { display: block !important; height: auto !important; min-height: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; background: transparent !important; }
+.page-panel .panel-bar { padding-inline: 0 !important; margin-bottom: 16px; }
+.page-panel .dup-title + div:last-child { margin-left: auto; }

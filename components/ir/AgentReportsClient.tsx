@@ -248,7 +248,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
   if (reports.length === 0) {
     return (
-      <div className="flex flex-col h-[70vh] items-center justify-center p-6 text-center bg-gray-50">
+      <div className="flex flex-col h-[70vh] items-center justify-center p-6 text-center">
         <svg className="w-16 h-16 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z" />
         </svg>
@@ -317,9 +317,9 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
   const numbers = scorecard?.numbers;
 
   return (
-    <div className="flex flex-col h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-[#F7F7F8]">
+    <div className="panel-view flex flex-col h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-[#F7F7F8]">
       {/* History filter bar */}
-      <div className="shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[#E4E4E7] bg-white">
+      <div className="panel-bar shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[#E4E4E7] bg-white">
         <span className="text-xs font-bold uppercase tracking-wide text-gray-500 mr-1">Scorecard History</span>
         {role !== 'agent' && uniqueAgents.length > 0 && (
           <UISelect plain aria-label="Agent" value={activeReport?.agent_name ?? ''} onChange={(e) => openAgent(e.target.value)}>
