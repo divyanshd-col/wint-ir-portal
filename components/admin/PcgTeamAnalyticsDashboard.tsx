@@ -303,14 +303,7 @@ function StatCard({
       className="stat-card"
     >
       <div
-        style={{
-          fontSize: 11,
-          textTransform: 'uppercase',
-          letterSpacing: '0.08em',
-          color: 'var(--qa-text-3, #a1a1aa)',
-          marginBottom: 12,
-          fontWeight: 600,
-        }}
+        className="stat-label" style={{ marginBottom: 12 }}
       >
         {label}
       </div>
@@ -318,17 +311,11 @@ function StatCard({
         {/* Team side */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
           <span
-            style={{
-              fontSize: 11,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              color: 'var(--qa-text-3, #a1a1aa)',
-              fontWeight: 600,
-            }}
+            className="stat-label"
           >
             Team
           </span>
-          <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, color: 'var(--qa-text, #18181b)', lineHeight: 1 }}>
+          <span className="stat-value">
             {teamValue}
           </span>
           {teamSubtext && (
@@ -343,13 +330,7 @@ function StatCard({
         {/* Department side */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
           <span
-            style={{
-              fontSize: 11,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              color: 'var(--qa-text-3, #a1a1aa)',
-              fontWeight: 600,
-            }}
+            className="stat-label"
           >
             {cxLabel}
           </span>
@@ -1346,7 +1327,7 @@ export default function PcgTeamAnalyticsDashboard({
       </div>
 
       {/* ── Stat Cards ────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 32 }}>
         <StatCard
           label="IQS"
           teamValue={metrics.iqsTeam}
@@ -1376,7 +1357,7 @@ export default function PcgTeamAnalyticsDashboard({
       {/* ── Team Member Performance ───────────────────────────────────── */}
       <section style={{ marginBottom: 32 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: 'var(--qa-text, #18181b)' }}>
+          <h2 className="card-title" style={{ margin: 0 }}>
             Team Member Performance
           </h2>
           <span style={{ fontSize: 11, color: 'var(--qa-text-3, #a1a1aa)', fontStyle: 'italic' }}>
@@ -1482,13 +1463,7 @@ export default function PcgTeamAnalyticsDashboard({
                 }}
               >
                 <span
-                  style={{
-                    fontSize: 11,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.08em',
-                    color: 'var(--qa-text-3, #a1a1aa)',
-                    fontWeight: 600,
-                  }}
+                  className="stat-label"
                 >
                   Channel
                 </span>

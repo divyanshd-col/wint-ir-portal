@@ -252,7 +252,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
         <svg className="w-16 h-16 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2z" />
         </svg>
-        <h3 className="text-lg font-bold text-gray-800">No Scorecards Available</h3>
+        <h3 className="card-title">No Scorecards Available</h3>
         <p className="text-gray-500 mt-2 max-w-md font-medium text-sm leading-relaxed">
           No scorecard was generated for <strong>{agentName}</strong> because you did not handle any evaluated chats in the recent evaluation periods.
         </p>
@@ -395,7 +395,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                 {/* ── 1. THE NUMBERS SECTION (UNIFIED CHATS, CALLS & EMAILS) ─────── */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                    <h2 className="card-title flex items-center gap-2">
                       The Numbers
                     </h2>
                     <span className="text-xs font-semibold text-gray-500">
@@ -488,15 +488,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Chats Handled</span>
-                          <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          <span className="stat-label block">Chats Handled</span>
+                          <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                             {u.chats.handled}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
+                          <span className="stat-label block">Avg IQS</span>
                           <span
-                            className={`font-mono font-extrabold text-lg mt-0.5 block ${(u.chats.avgScore ?? 0) >= 85
+                            className={`stat-value stat-value-sm mt-0.5 block ${(u.chats.avgScore ?? 0) >= 85
                               ? 'text-green-600'
                               : (u.chats.avgScore ?? 0) >= 70
                                 ? 'text-amber-600'
@@ -509,15 +509,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
-                          <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          <span className="stat-label block">Below 85 Score</span>
+                          <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                             {u.chats.below85Count}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
+                          <span className="stat-label block">Breaches</span>
                           <span
-                            className={`font-mono font-extrabold text-lg mt-0.5 block ${u.chats.breachesCount > 0 ? 'text-red-600' : 'text-gray-900'}`}
+                            className={`stat-value stat-value-sm mt-0.5 block ${u.chats.breachesCount > 0 ? 'text-red-600' : 'text-gray-900'}`}
                           >
                             {u.chats.breachesCount}
                           </span>
@@ -540,15 +540,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Calls Handled</span>
-                          <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          <span className="stat-label block">Calls Handled</span>
+                          <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                             {u.calls.handled}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
+                          <span className="stat-label block">Avg IQS</span>
                           <span
-                            className={`font-mono font-extrabold text-lg mt-0.5 block ${(u.calls.avgScore ?? 0) >= 85
+                            className={`stat-value stat-value-sm mt-0.5 block ${(u.calls.avgScore ?? 0) >= 85
                               ? 'text-green-600'
                               : (u.calls.avgScore ?? 0) >= 70
                                 ? 'text-amber-600'
@@ -561,15 +561,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
-                          <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          <span className="stat-label block">Below 85 Score</span>
+                          <span className="stat-value stat-value-sm text-gray-900 mt-0.5 block">
                             {u.calls.below85Count}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
+                          <span className="stat-label block">Breaches</span>
                           <span
-                            className={`font-mono font-extrabold text-lg mt-0.5 block ${u.calls.breachesCount > 0 ? 'text-red-600' : 'text-gray-900'}`}
+                            className={`stat-value stat-value-sm mt-0.5 block ${u.calls.breachesCount > 0 ? 'text-red-600' : 'text-gray-900'}`}
                           >
                             {u.calls.breachesCount}
                           </span>
@@ -592,15 +592,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Emails Handled</span>
-                          <span className={`font-mono font-extrabold text-lg mt-0.5 block ${u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
+                          <span className="stat-label block">Emails Handled</span>
+                          <span className={`stat-value stat-value-sm mt-0.5 block ${u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
                             {u.emails.handled > 0 ? u.emails.handled : '—'}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
+                          <span className="stat-label block">Avg IQS</span>
                           <span
-                            className={`font-mono font-extrabold text-lg mt-0.5 block ${(u.emails.avgScore ?? 0) >= 85
+                            className={`stat-value stat-value-sm mt-0.5 block ${(u.emails.avgScore ?? 0) >= 85
                               ? 'text-green-600'
                               : (u.emails.avgScore ?? 0) >= 70
                                 ? 'text-amber-600'
@@ -613,15 +613,15 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
-                          <span className={`font-mono font-extrabold text-lg mt-0.5 block ${u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
+                          <span className="stat-label block">Below 85 Score</span>
+                          <span className={`stat-value stat-value-sm mt-0.5 block ${u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}>
                             {u.emails.handled > 0 ? u.emails.below85Count : '—'}
                           </span>
                         </div>
                         <div>
-                          <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
+                          <span className="stat-label block">Breaches</span>
                           <span
-                            className={`font-mono font-extrabold text-lg mt-0.5 block ${u.emails.breachesCount > 0 ? 'text-red-600' : u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}
+                            className={`stat-value stat-value-sm mt-0.5 block ${u.emails.breachesCount > 0 ? 'text-red-600' : u.emails.handled > 0 ? 'text-gray-900' : 'text-gray-400'}`}
                           >
                             {u.emails.breachesCount}
                           </span>
@@ -634,7 +634,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                 {/* ── 2. 1-ON-1 DISCUSSION POINTS ─────────────────────────────────── */}
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                    <h2 className="card-title flex items-center gap-2">
                       1-on-1 Discussion Points (Areas for Improvement)
                     </h2>
                   </div>
@@ -906,7 +906,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                     <div className="space-y-8">
                       {/* Header */}
                       <div className="flex items-center justify-between">
-                        <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                        <h2 className="card-title flex items-center gap-2">
                           Interactions Evidence Breakdown
                         </h2>
                       </div>
@@ -915,7 +915,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                       <div className="space-y-5">
                         <div className="flex items-center justify-between pb-2 border-b border-gray-200 gap-3 flex-wrap">
                           <div>
-                            <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                            <h3 className="card-title flex items-center gap-2">
                               <span className="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>
                               Low-Scoring Interactions (75% and Below)
                             </h3>
@@ -937,7 +937,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                       <div className="space-y-5 pt-2">
                         <div className="flex items-center justify-between pb-2 border-b border-gray-200 gap-3 flex-wrap">
                           <div>
-                            <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                            <h3 className="card-title flex items-center gap-2">
                               <span className="w-2.5 h-2.5 rounded-full bg-green-500 inline-block"></span>
                               What Went Well — High-Scoring Interactions (Above 75%)
                             </h3>
@@ -1002,7 +1002,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
             {/* 1. Numbers Section */}
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                <h2 className="card-title flex items-center gap-2">
                   The Numbers
                 </h2>
               </div>
@@ -1062,7 +1062,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                 </svg>
               </div>
               <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-extrabold text-green-800 uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className="card-title text-green-800 flex items-center gap-1.5">
                   <StarIcon /> What Went Well
                 </h3>
               </div>
@@ -1074,7 +1074,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
             {/* 3. Discussion Points for 1-on-1 */}
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                <h2 className="card-title flex items-center gap-2">
                   1-on-1 Discussion Points
                 </h2>
               </div>
@@ -1158,7 +1158,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
             {scorecard?.breaches && scorecard.breaches.length > 0 && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                  <h2 className="card-title flex items-center gap-2">
                     Compliance Flags Surfaced
                   </h2>
                 </div>
@@ -1225,7 +1225,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
               return (
                 <div>
                   <div className="flex items-center justify-between mb-4">
-                    <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
+                    <h2 className="card-title flex items-center gap-2">
                       {sectionTitle}
                     </h2>
                   </div>

@@ -66,18 +66,18 @@ function ChannelSeg({ value, onChange, channels = ['chats', 'calls', 'emails'] }
 function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: string; cxValue: string }) {
   return (
     <div className="stat-card">
-      <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 12 }}>
+      <div className="stat-label" style={{ marginBottom: 12 }}>
         {label}
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)' }}>Team</span>
-          <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, color: 'var(--qa-text)', lineHeight: 1 }}>{teamValue}</span>
+          <span className="stat-label">Team</span>
+          <span className="stat-value">{teamValue}</span>
         </div>
         <div style={{ width: 1, background: 'var(--qa-border)', alignSelf: 'stretch', marginBottom: 3 }} />
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, paddingBottom: 3 }}>
-          <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)' }}>CX</span>
-          <span className="tabular-nums" style={{ fontSize: 20, fontWeight: 600, color: 'var(--qa-text-2)', lineHeight: 1 }}>{cxValue}</span>
+          <span className="stat-label">CX</span>
+          <span className="stat-value stat-value-sm" style={{ color: 'var(--qa-text-2)' }}>{cxValue}</span>
         </div>
       </div>
     </div>
@@ -295,7 +295,7 @@ export default function TLTeamAnalyticsDashboard({
       )}
 
       {/* ── Stat cards ────────────────────────────────────────────────── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 32 }}>
         {loading ? (
           [0, 1, 2].map(i => <StatCardSkeleton key={i} />)
         ) : (
@@ -322,7 +322,7 @@ export default function TLTeamAnalyticsDashboard({
       {/* ── Team Member Performance ───────────────────────────────────── */}
       <section style={{ marginBottom: 32 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>Team Member Performance</h2>
+          <h2 className="card-title" style={{ margin: 0 }}>Team Member Performance</h2>
           <span style={{ fontSize: 11, color: 'var(--qa-text-3)', fontStyle: 'italic' }}>
             {loading ? '…' : `${data?.agentCount ?? 0} active members`}
           </span>
@@ -398,7 +398,7 @@ export default function TLTeamAnalyticsDashboard({
             <>
               {/* Independent channel switcher */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 20px', borderBottom: '1px solid var(--qa-border-sub)' }}>
-                <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>Channel</span>
+                <span className="stat-label">Channel</span>
                 <ChannelSeg value={breakdownCh} onChange={setBreakdownCh} />
               </div>
               <div style={{ fontSize: 11, color: 'var(--qa-text-3)', padding: '8px 20px', borderBottom: '1px solid var(--qa-border-sub)' }}>

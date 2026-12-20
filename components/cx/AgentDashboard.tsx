@@ -172,7 +172,7 @@ export default function AgentDashboard() {
       <div className="space-y-4">
         {/* Chart */}
         <div className="bg-white border border-stone-200 rounded-xl p-4">
-          <h2 className="text-sm font-medium text-stone-500 mb-4">Week-over-Week Trend</h2>
+          <h2 className="card-title mb-4">Week-over-Week Trend</h2>
           {chartData.length > 0 ? (
             <WoWChart data={chartData} metrics={TREND_METRICS} inProgressWeek={inProgressPoint && formatWeek(inProgressPoint.week_start)} />
           ) : (
@@ -182,7 +182,7 @@ export default function AgentDashboard() {
 
         {/* Leaderboard */}
         <div className="bg-white border border-stone-200 rounded-xl p-4">
-          <h2 className="text-sm font-medium text-stone-500 mb-4">Top Performers</h2>
+          <h2 className="card-title mb-4">Top Performers</h2>
           {loading ? (
             <div className="space-y-2">
               {[0, 1, 2].map(i => <div key={i} className="h-8 bg-stone-100 rounded animate-pulse" />)}

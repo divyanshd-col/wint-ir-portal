@@ -21,7 +21,7 @@ export default function ScoreRing({ score, size = 64, color = 'var(--qa-gray-700
           transform="rotate(-90 32 32)" style={{ transition: 'stroke-dashoffset 0.3s' }}
         />
       )}
-      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={suffix ? 16 : 18} fontWeight={700} fill="var(--qa-text)">
+      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={suffix ? 16 : 18} fontWeight={500} fill="var(--card-ink)" style={{ fontFamily: 'var(--font-newsreader), Georgia, serif' }}>
         {has ? `${val}${suffix}` : '—'}
       </text>
     </svg>

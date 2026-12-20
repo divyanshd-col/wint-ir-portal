@@ -23,7 +23,7 @@ export default function IQSRingCard({ data, loading }: Props) {
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
     }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+        <div className="stat-label">
           CX IQS
         </div>
         <div style={{ fontSize: 13, color: 'var(--qa-text-2)', marginTop: 0 }}>

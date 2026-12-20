@@ -773,11 +773,17 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .page-panel .dup-title + div:last-child { margin-left: auto; }
 
 /* The one stat card (frame, label, number). In the components layer so a tile can still tint its number with a utility. */
+:root { --card-ink: #111111; --card-label: #6E6B66; --card-sub: #5F5C57; }
 @layer components {
-  .stat-card { background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 12px; padding: 16px; }
-  .stat-label { font-size: 11px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--qa-text-3); }
-  .stat-value { font-size: 28px; line-height: 34px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--qa-text); }
+  .stat-card { background: var(--qa-card); border: 1px solid var(--qa-border-sub); border-radius: 10px; padding: 22px 24px; }
+  .stat-label { font-family: var(--font-geist-mono), ui-monospace, monospace; font-size: 11px; line-height: 16px; font-weight: 500; text-transform: uppercase; letter-spacing: .09em; color: var(--card-label); }
+  .stat-value { font-family: var(--font-newsreader), Georgia, serif; font-size: clamp(32px, 2.8vw, 42px); line-height: 1.08; font-weight: 500; letter-spacing: -.025em; font-variant-numeric: lining-nums tabular-nums; color: var(--card-ink); }
+  .stat-value-md { font-size: 30px; }  /* several numbers in one card */
+  .stat-value-sm { font-size: 22px; }  /* comparison numbers */
+  .stat-sub { font-size: 12px; line-height: 1.55; color: var(--card-sub); }
+  .card-title { font-family: var(--font-newsreader), Georgia, serif; font-size: 21px; line-height: 1.25; font-weight: 500; letter-spacing: -.012em; color: var(--card-ink); }
 }
+.stat-card :is(.text-gray-400, .text-gray-500, .text-stone-500) { color: var(--card-sub); }
 
 /* One control sheet: 36px (compact 30), radius 8, accent focus, one dropdown look. HRMS (.hrms) keeps its own kit. */
 @layer components {

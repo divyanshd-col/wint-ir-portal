@@ -249,7 +249,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                      <h3 className="card-title flex items-center gap-2">
                         <span>Pending to Evaluate</span>
                         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
                           {analyticsData?.pending.total ?? '—'} Total
@@ -341,7 +341,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                      <h3 className="card-title flex items-center gap-2">
                         <span>AI Accuracy vs. Correction Breakdown</span>
                         {analyticsData?.aiAccuracy.total.accuracyRate != null && (analyticsData?.aiAccuracy.total.evaluated ?? 0) > 0 && (
                           <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
@@ -462,7 +462,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
                 <div className="space-y-3 pt-2">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+                      <h3 className="card-title flex items-center gap-2">
                         <span>Robylon Bot — Poorly Handled Dispositions</span>
                         <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 border border-gray-200 normal-case tracking-normal">
                           Bot-Only Chats
