@@ -109,7 +109,7 @@ function ParamRow({ p }: { p: ParamData }) {
         {p.weight}%
       </span>
       <span style={{ flex: 1, height: 6, background: 'var(--qa-fill-med)', borderRadius: 999, position: 'relative' }}>
-        <span style={{ display: 'block', height: '100%', width: `${team}%`, background: 'var(--qa-gray-700)', borderRadius: 999 }} />
+        <span className="motion-bar" style={{ display: 'block', height: '100%', width: `${team}%`, background: 'var(--qa-gray-700)', borderRadius: 999 }} />
         {p.cx_score != null && (
           <span
             style={{ position: 'absolute', top: -4, left: `${cx}%`, width: 0, height: 14, borderLeft: '2px dashed var(--qa-text-2)', transform: 'translateX(-1px)' }}
