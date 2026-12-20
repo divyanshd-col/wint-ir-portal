@@ -18,8 +18,10 @@ export default async function AgentQualityCallsPage() {
     redirect('/quality');
   }
   const { getUserByEmail } = await import('@/lib/users');
-  const dbUser = await getUserByEmail(email).catch(() => null);
-  const config = await readConfig();
+  const [dbUser, config] = await Promise.all([
+    email ? getUserByEmail(email).catch(() => null) : Promise.resolve(null),
+    readConfig(),
+  ]);
   const configUser = config.users.find((u: any) => (u.email || u.username)?.toLowerCase() === email.toLowerCase());
   let agentName = dbUser?.name || configUser?.agentName || email.split('@')[0] || 'Agent';
 

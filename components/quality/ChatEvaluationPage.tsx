@@ -22,6 +22,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
 
   const isAdmin = role === 'admin';
   const [dispositions,   setDispositions]   = useState<string[]>([]);
+  const [allDispositions, setAllDispositions] = useState<string[]>([]); // reviewed lists cover every topic
   const [pendingCount,   setPendingCount]   = useState<number | null>(null);
   const [disputeCount,   setDisputeCount]   = useState<number | null>(null);
   const [unscoredCount,  setUnscoredCount]  = useState<number | null>(null);
@@ -41,6 +42,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
         const data = await res.json();
         const assigned: string[] = data.dispositions ?? [];
         setDispositions(assigned.length ? assigned : (data.availableDispositions ?? []));
+        setAllDispositions(data.availableDispositions ?? assigned);
       } finally {
         setLoadingDisp(false);
       }
@@ -135,7 +137,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
 
       <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
         <ReviewedChatsTable
-          dispositions={loadingDisp ? [] : dispositions}
+          dispositions={loadingDisp ? [] : allDispositions}
           agentFilter={agentFilter}
           leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }, { value: 'bot_only', label: 'Bot Only' }, { value: 'has_calls', label: 'Has Calls' }]} />}
           initialChatId={targetChatId}

@@ -654,7 +654,7 @@ export default function PcgChatQualityView({
                             ? 'Team Average Chat IQS'
                             : 'Average Chat IQS'}
             </span>
-            <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+            <div className="tabular-nums text-2xl font-black text-slate-900 dark:text-white mt-1">
               {summary.avgIqs != null ? `${summary.avgIqs}%` : '—'}
             </div>
           </div>
@@ -678,7 +678,7 @@ export default function PcgChatQualityView({
                             ? 'Team Evaluated Chats'
                             : 'Evaluated Closed Chats'}
             </span>
-            <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+            <div className="tabular-nums text-2xl font-black text-slate-900 dark:text-white mt-1">
               {summary.totalCount}
             </div>
           </div>
@@ -688,7 +688,7 @@ export default function PcgChatQualityView({
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block">
               Compliance Breaches
             </span>
-            <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+            <div className="tabular-nums text-2xl font-black text-slate-900 dark:text-white mt-1">
               {summary.tripwireCount}
             </div>
           </div>

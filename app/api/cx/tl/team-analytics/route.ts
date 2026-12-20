@@ -102,7 +102,9 @@ const CALL_PARAM_LATERAL = `
 
 export async function GET(req: NextRequest) {
   const { requireSkill } = await import('@/lib/skills');
-  const auth = await requireSkill('tl:team_analytics:access');
+  // QA reads every team by role: no extra skill to switch on for the persona.
+  const isQa = ((await getServerSession(authOptions))?.user as any)?.role === 'quality';
+  const auth = await requireSkill(isQa ? 'quality:analytics:access' : 'tl:team_analytics:access');
   if (auth.error) return auth.error;
   const session = auth.session!;
   const userAny = session.user as Record<string, string | undefined>;
@@ -113,31 +115,39 @@ export async function GET(req: NextRequest) {
   const period = searchParams.get('period') ?? 'current';
   const { dateFrom, dateTo } = getDateRange(period, searchParams.get('from'), searchParams.get('to'));
 
-  // ── Resolve list of TLs ──────────────────────────────────────────────────────
-  const config = await readConfig();
-  const configTLs = (config.users as any[])
-    .filter(u => u.role === 'tl')
-    .map(u => u.agentName || u.name || u.email)
-    .filter(Boolean);
+  // ── Resolve list of active CX TLs dynamically from User Management (users table) ─
+  const [config, userTLsRows] = await Promise.all([
+    readConfig(),
+    query<{ tl_name: string }>(`
+      SELECT DISTINCT TRIM(COALESCE(NULLIF(TRIM(name), ''), email)) AS tl_name
+      FROM users
+      WHERE role = 'tl'
+        AND status = 'active'
+        AND (platform_domain = 'cx' OR platform_domain IS NULL)
+        AND LOWER(email) NOT LIKE 'test-%'
+    `, []),
+  ]);
+  let allTLs = Array.from(new Set(userTLsRows.map(r => r.tl_name.trim()).filter(Boolean))).sort();
 
-  const dbTLsRows = await query<{ tl_name: string }>(`
-    SELECT DISTINCT tl_name
-    FROM agents
-    WHERE tl_name IS NOT NULL AND tl_name != ''
-    ORDER BY tl_name
-  `, []);
-  const dbTLs = dbTLsRows.map(r => r.tl_name);
-
-  const CANONICAL_CX_TLS = ['Anusha', 'Harsh', 'Kriti', 'Neha C', 'Priya Sundar', 'Puja', 'Rishitha', 'Vedant G', 'Yashika'];
-  const allTLs = Array.from(new Set([...configTLs, ...dbTLs, ...CANONICAL_CX_TLS])).sort();
+  // Fallback to active agents.tl_name only if users table returned no TLs
+  if (allTLs.length === 0) {
+    const dbTLsRows = await query<{ tl_name: string }>(`
+      SELECT DISTINCT TRIM(tl_name) AS tl_name
+      FROM agents
+      WHERE status = 'active'
+        AND tl_name IS NOT NULL AND TRIM(tl_name) != ''
+      ORDER BY tl_name
+    `, []);
+    allTLs = Array.from(new Set(dbTLsRows.map(r => r.tl_name.trim()).filter(Boolean))).sort();
+  }
 
   // ── Resolve agent names ──────────────────────────────────────────────────────
   let agentNames: string[];
   let selectedTL: string | null = null;
 
-  const isAdmin = role === 'admin' || (userAny as any).isAdmin;
+  const seesAllTeams = role === 'admin' || isQa || (userAny as any).isAdmin;
 
-  if (isAdmin) {
+  if (seesAllTeams) {
     const requestedTL = searchParams.get('tl');
     selectedTL = (requestedTL && allTLs.includes(requestedTL)) ? requestedTL : (allTLs[0] ?? null);
     if (selectedTL) {
@@ -162,7 +172,7 @@ export async function GET(req: NextRequest) {
   if (agentNames.length === 0) {
     return NextResponse.json({
       dateFrom, dateTo, agentCount: 0,
-      tls: isAdmin ? allTLs : undefined,
+      tls: seesAllTeams ? allTLs : undefined,
       selectedTL,
       agents: [],
       channels: {
@@ -173,167 +183,167 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // ── CHATS CHANNEL ────────────────────────────────────────────────────────────
-
-  const [teamChatRow] = await query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
-    SELECT ${CHAT_SUMMARY_SELECT}
-    FROM conversations c
-    JOIN agents a ON a.id = c.agent_id
-    LEFT JOIN iqs_scores s ON s.chat_id = c.id
-    WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND a.name = ANY($3)
-  `, [dateFrom, dateTo, agentNames]);
-
-  const [cxChatRow] = await query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
-    SELECT ${CHAT_SUMMARY_SELECT}
-    FROM conversations c
-    LEFT JOIN iqs_scores s ON s.chat_id = c.id
-    WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
-  `, [dateFrom, dateTo]);
-
-  const teamChatParams = await query<{ param_key: string; pass_rate: number | null }>(`
-    SELECT ${CHAT_PARAM_SELECT}
-    FROM ${CHAT_PARAM_FROM}
-    JOIN agents a ON a.id = c.agent_id
-    ${CHAT_PARAM_LATERAL}
-    WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
-      AND a.name = ANY($3) AND s.parameters IS NOT NULL
-      AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-    GROUP BY p.key
-  `, [dateFrom, dateTo, agentNames]);
-
-  const cxChatParams = await query<{ param_key: string; pass_rate: number | null }>(`
-    SELECT ${CHAT_PARAM_SELECT}
-    FROM ${CHAT_PARAM_FROM}
-    ${CHAT_PARAM_LATERAL}
-    WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND s.parameters IS NOT NULL
-      AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-    GROUP BY p.key
-  `, [dateFrom, dateTo]);
-
-  const agentChatRows = await query<{ agent_name: string; csat_pct: number | null; iqs: number | null; volume: number }>(`
-    SELECT a.name AS agent_name, ${CHAT_SUMMARY_SELECT}
-    FROM conversations c
-    JOIN agents a ON a.id = c.agent_id
-    LEFT JOIN iqs_scores s ON s.chat_id = c.id
-    WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND a.name = ANY($3)
-    GROUP BY a.name ORDER BY a.name
-  `, [dateFrom, dateTo, agentNames]);
-
-  const agentChatParamRows = await query<{ agent_name: string; param_key: string; pass_rate: number | null }>(`
-    SELECT a.name AS agent_name, ${CHAT_PARAM_SELECT}
-    FROM ${CHAT_PARAM_FROM}
-    JOIN agents a ON a.id = c.agent_id
-    ${CHAT_PARAM_LATERAL}
-    WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
-      AND a.name = ANY($3) AND s.parameters IS NOT NULL
-      AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-    GROUP BY a.name, p.key
-  `, [dateFrom, dateTo, agentNames]);
-
-  // ── CALLS CHANNEL ────────────────────────────────────────────────────────────
-
-  const [teamCallRow] = await query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
-    SELECT
-      ROUND(
-        COUNT(CASE WHEN c.csat_label = 'good' THEN 1 END)::numeric
-        / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
-      )::float AS csat_pct,
-      ROUND(AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
-        WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
-          AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
-          AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-      )::numeric, 1)::float AS iqs,
-      COUNT(cr.id)::int AS volume
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-    WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND a.name = ANY($3)
-  `, [dateFrom, dateTo, agentNames]);
-
-  const [cxCallRow] = await query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
-    SELECT
-      ROUND(
-        COUNT(CASE WHEN c.csat_label = 'good' THEN 1 END)::numeric
-        / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
-      )::float AS csat_pct,
-      ROUND(AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
-        WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
-          AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
-          AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-      )::numeric, 1)::float AS iqs,
-      COUNT(cr.id)::int AS volume
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2
-  `, [dateFrom, dateTo]);
-
-  const teamCallParams = await query<{ param_key: string; pass_rate: number | null }>(`
-    SELECT ${CHAT_PARAM_SELECT}
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-    ${CALL_PARAM_LATERAL}
-    WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2
-      AND a.name = ANY($3) AND (ce.iqs_scores IS NOT NULL OR s.call_parameters IS NOT NULL)
-    GROUP BY p.key
-  `, [dateFrom, dateTo, agentNames]);
-
-  const cxCallParams = await query<{ param_key: string; pass_rate: number | null }>(`
-    SELECT ${CHAT_PARAM_SELECT}
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    ${CALL_PARAM_LATERAL}
-    WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND (ce.iqs_scores IS NOT NULL OR s.call_parameters IS NOT NULL)
-    GROUP BY p.key
-  `, [dateFrom, dateTo]);
-
-  const agentCallRows = await query<{ agent_name: string; csat_pct: number | null; iqs: number | null; volume: number }>(`
-    SELECT
-      a.name AS agent_name,
-      ROUND(
-        COUNT(CASE WHEN c.csat_label = 'good' THEN 1 END)::numeric
-        / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
-      )::float AS csat_pct,
-      ROUND(AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
-        WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
-          AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
-          AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
-      )::numeric, 1)::float AS iqs,
-      COUNT(cr.id)::int AS volume
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-    WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND a.name = ANY($3)
-    GROUP BY a.name ORDER BY a.name
-  `, [dateFrom, dateTo, agentNames]);
-
-  const agentCallParamRows = await query<{ agent_name: string; param_key: string; pass_rate: number | null }>(`
-    SELECT a.name AS agent_name, ${CHAT_PARAM_SELECT}
-    FROM call_recordings cr
-    LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
-    LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
-    LEFT JOIN conversations c ON c.id = cr.chat_id
-    JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
-    ${CALL_PARAM_LATERAL}
-    WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2
-      AND a.name = ANY($3) AND (ce.iqs_scores IS NOT NULL OR s.call_parameters IS NOT NULL)
-    GROUP BY a.name, p.key
-  `, [dateFrom, dateTo, agentNames]);
-
-  // ── EMAILS CHANNEL ───────────────────────────────────────────────────────────
+  // ── CHATS, CALLS & EMAILS CHANNELS IN PARALLEL ──────────────────────────────
   const lowerAgentNames = agentNames.map(n => n.trim().toLowerCase());
   const safeEmailQuery = async <T,>(fn: Promise<T[]>) => fn.catch(() => [] as T[]);
 
-  const [[teamEmailRow], [cxEmailRow], agentEmailRows] = await Promise.all([
+  const [
+    [teamChatRow],
+    [cxChatRow],
+    teamChatParams,
+    cxChatParams,
+    agentChatRows,
+    agentChatParamRows,
+    [teamCallRow],
+    [cxCallRow],
+    teamCallParams,
+    cxCallParams,
+    agentCallRows,
+    agentCallParamRows,
+    [teamEmailRow],
+    [cxEmailRow],
+    agentEmailRows,
+  ] = await Promise.all([
+    query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
+      SELECT ${CHAT_SUMMARY_SELECT}
+      FROM conversations c
+      JOIN agents a ON a.id = c.agent_id
+      LEFT JOIN iqs_scores s ON s.chat_id = c.id
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND a.name = ANY($3)
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
+      SELECT ${CHAT_SUMMARY_SELECT}
+      FROM conversations c
+      LEFT JOIN iqs_scores s ON s.chat_id = c.id
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
+    `, [dateFrom, dateTo]),
+    query<{ param_key: string; pass_rate: number | null }>(`
+      SELECT ${CHAT_PARAM_SELECT}
+      FROM ${CHAT_PARAM_FROM}
+      JOIN agents a ON a.id = c.agent_id
+      ${CHAT_PARAM_LATERAL}
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
+        AND a.name = ANY($3) AND s.parameters IS NOT NULL
+        AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+      GROUP BY p.key
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ param_key: string; pass_rate: number | null }>(`
+      SELECT ${CHAT_PARAM_SELECT}
+      FROM ${CHAT_PARAM_FROM}
+      ${CHAT_PARAM_LATERAL}
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND s.parameters IS NOT NULL
+        AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+      GROUP BY p.key
+    `, [dateFrom, dateTo]),
+    query<{ agent_name: string; csat_pct: number | null; iqs: number | null; volume: number }>(`
+      SELECT a.name AS agent_name, ${CHAT_SUMMARY_SELECT}
+      FROM conversations c
+      JOIN agents a ON a.id = c.agent_id
+      LEFT JOIN iqs_scores s ON s.chat_id = c.id
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2 AND a.name = ANY($3)
+      GROUP BY a.name ORDER BY a.name
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ agent_name: string; param_key: string; pass_rate: number | null }>(`
+      SELECT a.name AS agent_name, ${CHAT_PARAM_SELECT}
+      FROM ${CHAT_PARAM_FROM}
+      JOIN agents a ON a.id = c.agent_id
+      ${CHAT_PARAM_LATERAL}
+      WHERE c.closed_at::date >= $1 AND c.closed_at::date <= $2
+        AND a.name = ANY($3) AND s.parameters IS NOT NULL
+        AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+      GROUP BY a.name, p.key
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
+      SELECT
+        ROUND(
+          COUNT(CASE WHEN c.csat_label = 'good' THEN 1 END)::numeric
+          / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
+        )::float AS csat_pct,
+        ROUND(AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
+          WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
+            AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
+            AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+        )::numeric, 1)::float AS iqs,
+        COUNT(cr.id)::int AS volume
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND a.name = ANY($3)
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
+      SELECT
+        ROUND(
+          COUNT(CASE WHEN c.csat_label = 'good' THEN 1 END)::numeric
+          / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
+        )::float AS csat_pct,
+        ROUND(AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
+          WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
+            AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
+            AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+        )::numeric, 1)::float AS iqs,
+        COUNT(cr.id)::int AS volume
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2
+    `, [dateFrom, dateTo]),
+    query<{ param_key: string; pass_rate: number | null }>(`
+      SELECT ${CHAT_PARAM_SELECT}
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+      ${CALL_PARAM_LATERAL}
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2
+        AND a.name = ANY($3) AND (ce.iqs_scores IS NOT NULL OR s.call_parameters IS NOT NULL)
+      GROUP BY p.key
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ param_key: string; pass_rate: number | null }>(`
+      SELECT ${CHAT_PARAM_SELECT}
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      ${CALL_PARAM_LATERAL}
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND (ce.iqs_scores IS NOT NULL OR s.call_parameters IS NOT NULL)
+      GROUP BY p.key
+    `, [dateFrom, dateTo]),
+    query<{ agent_name: string; csat_pct: number | null; iqs: number | null; volume: number }>(`
+      SELECT
+        a.name AS agent_name,
+        ROUND(
+          COUNT(CASE WHEN c.csat_label = 'good' THEN 1 END)::numeric
+          / NULLIF(COUNT(CASE WHEN c.csat_label IS NOT NULL THEN 1 END), 0) * 100, 1
+        )::float AS csat_pct,
+        ROUND(AVG(COALESCE(ce.iqs_percent, s.call_iqs_score)) FILTER (
+          WHERE (cr.call_disposition IS NULL OR cr.call_disposition NOT ILIKE '%junk%')
+            AND (cr.call_sub_disposition IS NULL OR cr.call_sub_disposition NOT ILIKE '%junk%')
+            AND (c.tags IS NULL OR c.tags::text NOT ILIKE '%junk%')
+        )::numeric, 1)::float AS iqs,
+        COUNT(cr.id)::int AS volume
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2 AND a.name = ANY($3)
+      GROUP BY a.name ORDER BY a.name
+    `, [dateFrom, dateTo, agentNames]),
+    query<{ agent_name: string; param_key: string; pass_rate: number | null }>(`
+      SELECT a.name AS agent_name, ${CHAT_PARAM_SELECT}
+      FROM call_recordings cr
+      LEFT JOIN call_evaluations ce ON ce.call_id = cr.id
+      LEFT JOIN iqs_scores s ON s.chat_id = cr.chat_id
+      LEFT JOIN conversations c ON c.id = cr.chat_id
+      JOIN agents a ON a.id = COALESCE(ce.agent_id, cr.agent_id, c.agent_id)
+      ${CALL_PARAM_LATERAL}
+      WHERE cr.called_at::date >= $1 AND cr.called_at::date <= $2
+        AND a.name = ANY($3) AND (ce.iqs_scores IS NOT NULL OR s.call_parameters IS NOT NULL)
+      GROUP BY a.name, p.key
+    `, [dateFrom, dateTo, agentNames]),
     safeEmailQuery(query<{ csat_pct: number | null; iqs: number | null; volume: number }>(`
       SELECT
         ROUND(COUNT(CASE WHEN e.csat_score = 5 THEN 1 END)::numeric
@@ -444,7 +454,7 @@ export async function GET(req: NextRequest) {
     dateFrom,
     dateTo,
     agentCount: agents.length,
-    tls: isAdmin ? allTLs : undefined,
+    tls: seesAllTeams ? allTLs : undefined,
     selectedTL,
     agents,
     channels: {

@@ -92,7 +92,6 @@ export async function GET(req: NextRequest) {
   const limit = parseInt(searchParams.get('limit') || '150', 10);
   const minDuration = parseInt(searchParams.get('minDuration') || '15', 10);
   const concurrency = parseInt(searchParams.get('concurrency') || '5', 10);
-  const deadline = Date.now() + 240_000; // Stop cleanly before 300s Vercel limit
 
   // Default to calls from the past 7 days
   const defaultFrom = new Date(Date.now() - 7 * 86400000).toISOString();

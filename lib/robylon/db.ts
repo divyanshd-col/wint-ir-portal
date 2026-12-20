@@ -1,4 +1,6 @@
+import { callSearchTerms } from '../call-search';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
 import { PARAM_ORDER, calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -726,9 +728,9 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
          )
     )`);
   } else if (opts.conversationType === 'human_only') {
-    conditions.push(`(a.name IS NULL OR a.name != 'Robylon AI') AND (c.agent_id IS NULL OR c.agent_id NOT IN (15, 447, 784))`);
+    conditions.push(`(a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL})) AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType === 'bot_only') {
-    conditions.push(`(a.name = 'Robylon AI' OR c.agent_id IN (15, 447, 784))`);
+    conditions.push(`(a.name IN (${BOT_AGENT_NAMES_SQL}) OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`);
   } else if (opts.conversationType && opts.conversationType !== 'all') {
     params.push(opts.conversationType);
     conditions.push(`c.conversation_type = $${params.length}`);
@@ -753,15 +755,7 @@ export async function getAllScoredConversations(
 ): Promise<{ rows: any[]; total: number }> {
   const { conditions, params } = buildFilters(opts);
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-
-  const countRows = await query<{ count: string }>(`
-    SELECT COUNT(*) AS count
-    FROM conversations c
-    JOIN iqs_scores s ON s.chat_id = c.id
-    LEFT JOIN agents a ON a.id = c.agent_id
-    ${where}
-  `, params);
-  const total = parseInt(countRows[0]?.count ?? '0', 10);
+  const countParams = [...params];
 
   let limitSql = '';
   if (opts.limit !== undefined && opts.limit > 0) {
@@ -774,39 +768,49 @@ export async function getAllScoredConversations(
     limitSql = `LIMIT $${params.length - 1} OFFSET $${params.length}`;
   }
 
-  const rows = await query(`
-    SELECT
-      c.id                        AS "chatId",
-      COALESCE(c.closed_at, c.started_at)::date::text AS "date",
-      c.conversation_type         AS "conversationType",
-      c.frt_seconds               AS "frt",
-      c.bot_to_team_seconds       AS "botToTeamSecs",
-      c.resolution_seconds        AS "resolutionTime",
-      c.csat_score,
-      c.csat_label,
-      c.tags,
-      c.tags->>'disposition'      AS "disposition",
-      c.tags->>'sub_disposition'  AS "subDisposition",
-      a.name                      AS "agentName",
-      CASE 
-        WHEN (c.tags::text ILIKE '%junk%') THEN NULL
-        ELSE s.iqs_score 
-      END                         AS "iqs",
-      s.parameters,
-      s.model_version             AS "modelVersion",
-      s.scored_at                 AS "scoredAt",
-      s.reviewed_by               AS "reviewedBy",
-      s.reviewed_at               AS "reviewedAt",
-      s.review_note               AS "reviewNote"
-    FROM conversations c
-    JOIN iqs_scores s ON s.chat_id = c.id
-    LEFT JOIN agents a ON a.id = c.agent_id
-    ${where}
-    ${opts.sortBy === 'closed_at'
-      ? 'ORDER BY c.closed_at DESC NULLS LAST, s.scored_at DESC'
-      : 'ORDER BY COALESCE(s.reviewed_at, s.scored_at, c.closed_at) DESC NULLS LAST, c.closed_at DESC NULLS LAST'}
-    ${limitSql}
-  `, params);
+  const [countRows, rows] = await Promise.all([
+    query<{ count: string }>(`
+      SELECT COUNT(*) AS count
+      FROM conversations c
+      JOIN iqs_scores s ON s.chat_id = c.id
+      LEFT JOIN agents a ON a.id = c.agent_id
+      ${where}
+    `, countParams),
+    query(`
+      SELECT
+        c.id                        AS "chatId",
+        COALESCE(c.closed_at, c.started_at)::date::text AS "date",
+        c.conversation_type         AS "conversationType",
+        c.frt_seconds               AS "frt",
+        c.bot_to_team_seconds       AS "botToTeamSecs",
+        c.resolution_seconds        AS "resolutionTime",
+        c.csat_score,
+        c.csat_label,
+        c.tags,
+        c.tags->>'disposition'      AS "disposition",
+        c.tags->>'sub_disposition'  AS "subDisposition",
+        a.name                      AS "agentName",
+        CASE 
+          WHEN (c.tags::text ILIKE '%junk%') THEN NULL
+          ELSE s.iqs_score 
+        END                         AS "iqs",
+        s.parameters,
+        s.model_version             AS "modelVersion",
+        s.scored_at                 AS "scoredAt",
+        s.reviewed_by               AS "reviewedBy",
+        s.reviewed_at               AS "reviewedAt",
+        s.review_note               AS "reviewNote"
+      FROM conversations c
+      JOIN iqs_scores s ON s.chat_id = c.id
+      LEFT JOIN agents a ON a.id = c.agent_id
+      ${where}
+      ${opts.sortBy === 'closed_at'
+        ? 'ORDER BY c.closed_at DESC NULLS LAST, s.scored_at DESC'
+        : 'ORDER BY COALESCE(s.reviewed_at, s.scored_at, c.closed_at) DESC NULLS LAST, c.closed_at DESC NULLS LAST'}
+      ${limitSql}
+    `, params),
+  ]);
+  const total = parseInt(countRows[0]?.count ?? '0', 10);
 
   return { rows, total };
 }
@@ -1367,7 +1371,7 @@ export async function findClosedConversationForCall(
         AND started_at <= ($2::timestamptz + INTERVAL '10 minutes')
         AND closed_at >= ($2::timestamptz - INTERVAL '10 minutes')
         AND closed_at IS NOT NULL
-      ORDER BY CASE WHEN agent_id = 447 THEN 0 ELSE 1 END ASC,
+      ORDER BY CASE WHEN agent_id = ${PRIMARY_BOT_AGENT_ID} THEN 0 ELSE 1 END ASC,
                ABS(EXTRACT(EPOCH FROM (closed_at - $2::timestamptz))) ASC
       LIMIT 1
     `, [contactId, calledAt]);
@@ -1441,6 +1445,8 @@ export async function getAllScoredCalls(opts: {
   dateTo?: string;
   callId?: string;
   phone?: string;
+  /** One box for either: matches the call id or the phone number. */
+  search?: string;
   minScore?: number;
   maxScore?: number;
   unreviewedOnly?: boolean;
@@ -1456,6 +1462,11 @@ export async function getAllScoredCalls(opts: {
   if (opts.callId) {
     params.push(`%${opts.callId.trim()}%`);
     conditions.push(`r.id ILIKE $${params.length}`);
+  }
+  if (opts.search?.trim()) {
+    const { id, phone } = callSearchTerms(opts.search);
+    params.push(`%${id}%`, `%${phone}%`);
+    conditions.push(`(r.id ILIKE $${params.length - 1} OR COALESCE(ct_cr.phone, ct_c.phone, '') ILIKE $${params.length})`);
   }
   if (opts.phone) {
     const cleanPhone = opts.phone.replace(/[^\d+]/g, '').trim() || opts.phone.trim();
@@ -1520,62 +1531,63 @@ export async function getAllScoredCalls(opts: {
 
   const where = `WHERE ${conditions.join(' AND ')}`;
 
-  const countRows = await query<{ count: string }>(`
-    SELECT COUNT(*) AS count
-    FROM call_recordings r
-    LEFT JOIN call_evaluations ce ON ce.call_id = r.id
-    LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
-    LEFT JOIN conversations conv ON conv.id = r.chat_id
-    LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
-    LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
-    LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
-    ${where}
-  `, params);
-  const total = parseInt(countRows[0]?.count ?? '0', 10);
-
   const page     = opts.page ?? 0;
   const pageSize = opts.pageSize ?? 50;
   const offsetVal = page * pageSize;
-  params.push(pageSize, offsetVal);
+  const rowParams = [...params, pageSize, offsetVal];
 
-  const rows = await query(`
-    SELECT
-      r.id                                    AS "callId",
-      COALESCE(ce.chat_id, r.chat_id)         AS "chatId",
-      r.called_at                             AS "calledAt",
-      r.called_at::date                       AS "date",
-      r.duration_seconds                      AS "durationSeconds",
-      r.language,
-      r.interruption_count                    AS "interruptionCount",
-      r.dead_air_count                        AS "deadAirCount",
-      r.call_disposition                     AS "disposition",
-      r.call_sub_disposition                 AS "subDisposition",
-      NULLIF(COALESCE(a.name, ''), 'Robylon Automation') AS "agentName",
-      CASE 
-        WHEN (r.call_disposition ILIKE '%junk%' OR r.call_sub_disposition ILIKE '%junk%' OR conv.tags::text ILIKE '%junk%') THEN NULL
-        ELSE COALESCE(ce.iqs_percent, s.call_iqs_score) 
-      END                                     AS "iqs",
-      COALESCE(ce.iqs_scores, s.call_parameters) AS "parameters",
-      ce.verdict                              AS "verdict",
-      ce.gates                                AS "gates",
-      s.call_model_version                    AS "modelVersion",
-      COALESCE(ce.scored_at, s.call_scored_at) AS "scoredAt",
-      COALESCE(ce.reviewed_by, s.reviewed_by) AS "reviewedBy",
-      COALESCE(ce.reviewed_at, s.reviewed_at) AS "reviewedAt",
-      COALESCE(ce.review_note, s.review_note) AS "reviewNote",
-      COALESCE(ct_cr.phone, ct_c.phone)       AS "mobileNumber",
-      (SELECT f.status FROM iqs_flags f WHERE (f.call_id = r.id OR f.chat_id = r.chat_id) AND f.status NOT IN ('cancelled') ORDER BY f.flagged_at DESC LIMIT 1) AS "disputeStatus"
-    FROM call_recordings r
-    LEFT JOIN call_evaluations ce ON ce.call_id = r.id
-    LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
-    LEFT JOIN conversations conv ON conv.id = r.chat_id
-    LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
-    LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
-    LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
-    ${where}
-    ORDER BY r.called_at DESC NULLS LAST, COALESCE(ce.scored_at, s.call_scored_at) DESC NULLS LAST
-    LIMIT $${params.length - 1} OFFSET $${params.length}
-  `, params);
+  const [countRows, rows] = await Promise.all([
+    query<{ count: string }>(`
+      SELECT COUNT(*) AS count
+      FROM call_recordings r
+      LEFT JOIN call_evaluations ce ON ce.call_id = r.id
+      LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
+      LEFT JOIN conversations conv ON conv.id = r.chat_id
+      LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
+      LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
+      LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
+      ${where}
+    `, params),
+    query(`
+      SELECT
+        r.id                                    AS "callId",
+        COALESCE(ce.chat_id, r.chat_id)         AS "chatId",
+        r.called_at                             AS "calledAt",
+        r.called_at::date                       AS "date",
+        r.duration_seconds                      AS "durationSeconds",
+        r.language,
+        r.interruption_count                    AS "interruptionCount",
+        r.dead_air_count                        AS "deadAirCount",
+        r.call_disposition                     AS "disposition",
+        r.call_sub_disposition                 AS "subDisposition",
+        NULLIF(COALESCE(a.name, ''), 'Robylon Automation') AS "agentName",
+        CASE 
+          WHEN (r.call_disposition ILIKE '%junk%' OR r.call_sub_disposition ILIKE '%junk%' OR conv.tags::text ILIKE '%junk%') THEN NULL
+          ELSE COALESCE(ce.iqs_percent, s.call_iqs_score) 
+        END                                     AS "iqs",
+        COALESCE(ce.iqs_scores, s.call_parameters) AS "parameters",
+        ce.verdict                              AS "verdict",
+        ce.gates                                AS "gates",
+        s.call_model_version                    AS "modelVersion",
+        COALESCE(ce.scored_at, s.call_scored_at) AS "scoredAt",
+        COALESCE(ce.reviewed_by, s.reviewed_by) AS "reviewedBy",
+        COALESCE(ce.reviewed_at, s.reviewed_at) AS "reviewedAt",
+        COALESCE(ce.review_note, s.review_note) AS "reviewNote",
+        COALESCE(ct_cr.phone, ct_c.phone)       AS "mobileNumber",
+        (SELECT f.status FROM iqs_flags f WHERE (f.call_id = r.id OR f.chat_id = r.chat_id) AND f.status NOT IN ('cancelled') ORDER BY f.flagged_at DESC LIMIT 1) AS "disputeStatus"
+      FROM call_recordings r
+      LEFT JOIN call_evaluations ce ON ce.call_id = r.id
+      LEFT JOIN iqs_scores s ON s.chat_id = r.chat_id
+      LEFT JOIN conversations conv ON conv.id = r.chat_id
+      LEFT JOIN agents a ON a.id = COALESCE(ce.agent_id, r.agent_id, conv.agent_id)
+      LEFT JOIN contacts ct_cr ON ct_cr.id = r.contact_id
+      LEFT JOIN contacts ct_c ON ct_c.id = conv.contact_id
+      ${where}
+      ORDER BY r.called_at DESC NULLS LAST, COALESCE(ce.scored_at, s.call_scored_at) DESC NULLS LAST
+      LIMIT $${rowParams.length - 1} OFFSET $${rowParams.length}
+    `, rowParams),
+  ]);
+  const total = parseInt(countRows[0]?.count ?? '0', 10);
 
   return { rows, total };
 }

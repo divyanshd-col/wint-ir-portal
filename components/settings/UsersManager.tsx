@@ -2,8 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import TimeAgo from '../TimeAgo';
+import { activeLead } from '@/lib/identity';
 
 import SkillsManager from './SkillsManager';
+import KeepAliveTab from '../KeepAliveTab';
 
 export interface User {
   userId?: number;
@@ -16,6 +18,8 @@ export interface User {
   status?: 'invited' | 'active' | 'disabled';
   lastLogin?: string | null;
   dormant?: boolean;
+  platformDomain?: string;
+  isSuperAdmin?: boolean;
 }
 
 type AgentAssignments = Record<string, { tl_name: string | null; qa_name: string | null }>;
@@ -28,6 +32,8 @@ interface UsersManagerProps {
   loadingUsers: boolean;
   reloadUsers: () => Promise<void>;
   showToast: (msg: string) => void;
+  /** Only a super admin can change someone's workspace. */
+  isSuperAdmin?: boolean;
 }
 
 const ROLE_OPTIONS: [string, string][] = [
@@ -70,7 +76,7 @@ function Avatar({ name, email }: { name: string; email: string }) {
 }
 
 export default function UsersManager({
-  users, setUsers, agentAssignments, setAgentAssignments, loadingUsers, reloadUsers, showToast,
+  users, setUsers, agentAssignments, setAgentAssignments, loadingUsers, reloadUsers, showToast, isSuperAdmin,
 }: UsersManagerProps) {
   const [tab, setTab] = useState<'users' | 'teams' | 'qa' | 'skills'>('users');
 
@@ -89,7 +95,8 @@ export default function UsersManager({
       .finally(() => setLoadingConfig(false));
   }, []);
 
-  const tlOptions = users.filter(u => u.role === 'tl');
+  const tlOptions = users.filter(u => u.role === 'tl' && u.status !== 'disabled');
+  const tlNames = tlOptions.map(t => t.agentName || '').filter(Boolean);
   const qaOptions = users.filter(u => u.role === 'quality');
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -227,6 +234,24 @@ export default function UsersManager({
     }
   };
 
+  const moveToPcg = async (u: User) => {
+    setMenuFor(null);
+    if (u.userId == null) return;
+    if (!confirm(`Move ${u.agentName || u.email} to PCG? Their CX team lead is cleared and they leave this list.`)) return;
+    const res = await fetch('/api/users', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: u.userId, platformDomain: 'pcg' }),
+    });
+    if (res.ok) {
+      setUsers(prev => prev.filter(x => x.userId !== u.userId));
+      showToast('Moved to PCG. Set their lead in the PCG workspace and ask them to sign in again.');
+    } else {
+      const data = await res.json().catch(() => ({}));
+      showToast(data.error || 'Failed');
+    }
+  };
+
   const resendInvite = async (userId: number | undefined) => {
     setMenuFor(null);
     if (userId == null) return;
@@ -254,6 +279,11 @@ export default function UsersManager({
     });
   }, [users, teamSearch]);
 
+  // A saved lead who has left, been disabled or is no longer a TL.
+  const savedLead = (u: User) => agentAssignments[(u.agentName || '').toLowerCase()]?.tl_name || '';
+  const hasInactiveLead = (u: User) => u.status !== 'disabled' && !!savedLead(u) && !activeLead(savedLead(u), tlNames);
+  const inactiveLeadCount = users.filter(u => u.agentName && hasInactiveLead(u)).length;
+
   const setAssignment = (agentName: string, field: 'tl_name' | 'qa_name', value: string) => {
     setPendingAssignments(prev => ({ ...prev, [agentName]: { ...prev[agentName], [field]: value || null } }));
   };
@@ -274,8 +304,9 @@ export default function UsersManager({
         setAgentAssignments(prev => ({
           ...prev,
           [key]: {
-            tl_name: changes.tl_name ?? prev[key]?.tl_name ?? null,
-            qa_name: changes.qa_name ?? prev[key]?.qa_name ?? null,
+            // null means cleared, so test for the key rather than using ??
+            tl_name: 'tl_name' in changes ? changes.tl_name ?? null : prev[key]?.tl_name ?? null,
+            qa_name: 'qa_name' in changes ? changes.qa_name ?? null : prev[key]?.qa_name ?? null,
           },
         }));
       } else { failed++; }
@@ -326,7 +357,7 @@ export default function UsersManager({
         <button
           key={id}
           onClick={() => setTab(id as 'users' | 'teams' | 'qa')}
-          className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
             tab === id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
           }`}
         >
@@ -381,8 +412,8 @@ export default function UsersManager({
             </select>
           </div>
 
-          {/* Table */}
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
+          {/* Table. The padding keeps a row menu from being clipped by the scroll box. */}
+          <div className={`bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto ${menuFor ? 'pb-28' : ''}`}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100 bg-gray-50/60">
@@ -437,6 +468,10 @@ export default function UsersManager({
                                 <button onClick={() => resendInvite(u.userId)}
                                   className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition">Resend invite</button>
                               )}
+                              {isSuperAdmin && !u.isSuperAdmin && (
+                                <button onClick={() => moveToPcg(u)}
+                                  className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition">Move to PCG</button>
+                              )}
                               {status === 'disabled' ? (
                                 <button onClick={() => setStatus(u.userId, 'active')}
                                   className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition">Reactivate</button>
@@ -476,6 +511,12 @@ export default function UsersManager({
               onChange={e => setTeamSearch(e.target.value)} className={`${inputCls} w-full pl-9`} />
           </div>
 
+          {inactiveLeadCount > 0 && (
+            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-2xl px-5 py-3">
+              {inactiveLeadCount === 1 ? '1 member is' : `${inactiveLeadCount} members are`} under a lead who isn&apos;t active. Pick a new lead for them.
+            </p>
+          )}
+
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -486,13 +527,15 @@ export default function UsersManager({
                 </tr>
               </thead>
               <tbody>
-                {teamMembers.map(u => {
+                {[...teamMembers].sort((a, b) => Number(hasInactiveLead(b)) - Number(hasInactiveLead(a))).map(u => {
                   const agentName = u.agentName!;
                   const key = agentName.toLowerCase();
                   const pending = pendingAssignments[agentName];
                   const savedTl = agentAssignments[key]?.tl_name || '';
                   const savedQa = agentAssignments[key]?.qa_name || '';
-                  const tlVal = pending?.tl_name !== undefined ? (pending.tl_name || '') : savedTl;
+                  const matchedTl = savedTl ? activeLead(savedTl, tlNames) : undefined;
+                  const tlVal = pending?.tl_name !== undefined ? (pending.tl_name || '') : (matchedTl ?? savedTl);
+                  const inactive = hasInactiveLead(u);
                   const qaVal = pending?.qa_name !== undefined ? (pending.qa_name || '') : savedQa;
                   const tlDirty = pending?.tl_name !== undefined && (pending.tl_name || '') !== savedTl;
                   const qaDirty = pending?.qa_name !== undefined && (pending.qa_name || '') !== savedQa;
@@ -509,8 +552,10 @@ export default function UsersManager({
                       </td>
                       <td className="px-4 py-3">
                         <select value={tlVal} onChange={e => setAssignment(agentName, 'tl_name', e.target.value)}
-                          className={`${inputCls} w-40 ${tlDirty ? '!border-amber-400' : ''}`}>
+                          className={`${inputCls} w-52 ${tlDirty ? '!border-amber-400' : inactive ? '!border-red-400' : ''}`}>
                           <option value="">—</option>
+                          {/* Keeps a saved lead visible when they are no longer in the list */}
+                          {savedTl && !matchedTl && <option value={savedTl}>{savedTl} (inactive)</option>}
                           {tlOptions.map(t => <option key={t.email} value={t.agentName || ''}>{t.agentName || t.email}</option>)}
                         </select>
                       </td>
@@ -644,9 +689,9 @@ export default function UsersManager({
       )}
 
       {/* ══════════════ SKILLS & PERMISSIONS ══════════════ */}
-      {tab === 'skills' && (
+      <KeepAliveTab active={tab === 'skills'}>
         <SkillsManager showToast={showToast} />
-      )}
+      </KeepAliveTab>
 
       {/* ── Invite modal ── */}
       {inviteOpen && (

@@ -1,14 +1,13 @@
 'use client';
+import { QueueBar, dateItem, listItem, multiItem, rangeItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import { PARAM_NAMES, PARAM_ORDER } from '@/lib/quality';
 
 import { ErrorBoundary } from '../../scratch/ErrorBoundary';
 import EvalPanel from './EvalPanel';
-import DateRangePicker from './DateRangePicker';
 import type { ChatToReviewRow } from '@/app/api/cx/qa/chats-to-review/route';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { csatLabel } from './csat';
-import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
 import * as T from './tableStyles';
 
 interface Props {
@@ -22,31 +21,6 @@ interface Props {
 }
 
 // ── Chip / filter styles ──────────────────────────────────────────────────────
-const chip: React.CSSProperties = {
-  height: 32, padding: '0 10px',
-  borderWidth: 1, borderStyle: 'solid', borderColor: 'var(--qa-border)',
-  borderRadius: 8,
-  background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
-  display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', whiteSpace: 'nowrap',
-  position: 'relative',
-};
-const chipActive: React.CSSProperties = {
-  ...chip, background: 'var(--qa-gray-700)', color: '#fff', borderColor: 'var(--qa-gray-700)',
-};
-const dropdown: React.CSSProperties = {
-  position: 'absolute', top: '100%', left: 0, zIndex: 40, marginTop: 4,
-  background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-  boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 200, maxHeight: 280,
-  overflowY: 'auto', padding: '6px 0',
-};
-const dropItem: React.CSSProperties = {
-  padding: '8px 14px', fontSize: 13, color: 'var(--qa-text)', cursor: 'pointer',
-  display: 'flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap',
-};
-
-function fmtDateShort(iso: string) {
-  return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
 
 // Sub-dispositions derived from loaded data
 function buildSubMap(chats: ChatToReviewRow[]): Record<string, string[]> {
@@ -80,7 +54,6 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
   // ── Filter state ──────────────────────────────────────────────────────────
   const [chatIdSearch,  setChatIdSearch]  = useState(initialChatId || '');
   const [dispFilter,    setDispFilter]    = useState<string[]>([]);
-  const [dispSearch, setDispSearch] = useState('');
   const [subDispFilter, setSubDispFilter] = useState<string[]>([]);
   const [iqsMin,        setIqsMin]        = useState('');
   const [iqsMax,        setIqsMax]        = useState('');
@@ -90,14 +63,10 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
   const [callsFilter,   setCallsFilter]   = useState<'all' | 'has_calls' | 'no_calls'>(hasCallsFilter);
   const [customFrom,    setCustomFrom]    = useState('');
   const [customTo,      setCustomTo]      = useState('');
-  const [showPicker,    setShowPicker]    = useState(false);
 
   useEffect(() => {
     setCallsFilter(hasCallsFilter);
   }, [hasCallsFilter]);
-
-  // ── Dropdown open state ───────────────────────────────────────────────────
-  const [openDrop, setOpenDrop] = useState<string | null>(null);
 
   // ── Data state ────────────────────────────────────────────────────────────
   const [chats,    setChats]    = useState<ChatToReviewRow[]>([]);
@@ -164,14 +133,6 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
 
   useEffect(() => { fetchData(1); }, [fetchData]);
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    if (!openDrop) return;
-    const handler = () => setOpenDrop(null);
-    setTimeout(() => document.addEventListener('click', handler), 0);
-    return () => document.removeEventListener('click', handler);
-  }, [openDrop]);
-
   function toggleExpand(chatId: string) {
     setExpandedId(prev => prev === chatId ? null : chatId);
   }
@@ -211,271 +172,29 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
     return <span>{sortDir === 'asc' ? '↑' : '↓'}</span>;
   }
 
-  const hasFilters = !!(
-    chatIdSearch ||
-    dispFilter.length ||
-    subDispFilter.length ||
-    iqsMin ||
-    iqsMax ||
-    csatFilter.length ||
-    paramFail ||
-    statusFilter ||
-    callsFilter !== 'all' ||
-    customFrom ||
-    customTo
-  );
 
 
   return (
     <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
 
       {/* Filter bar — overflow: visible so dropdowns are not clipped */}
-      <div style={{
-        minHeight: 56, background: 'var(--sunk)', borderBottom: '1px solid var(--qa-border)',
-        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 16px',
-        borderRadius: '8px 8px 0 0',
-      }}>
-        {leadingFilter}
-
-        {/* Search by Chat ID */}
-        <input
-          placeholder="Search by Chat ID…"
-          value={chatIdSearch}
-          onChange={e => setChatIdSearch(e.target.value)}
-          style={{
-            height: 32, padding: '0 10px', border: `1px solid ${chatIdSearch ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`, borderRadius: 8,
-            background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
-            outline: 'none', width: 140
-          }}
-        />
-
-        {/* Disposition filter — multi-select */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button style={dispFilter.length ? chipActive : chip} onClick={() => setOpenDrop(openDrop === 'disp' ? null : 'disp')}>
-            {dispFilter.length > 0 ? `${dispFilter.length} disposition${dispFilter.length > 1 ? 's' : ''}` : 'Disposition'}
-            <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {openDrop === 'disp' && (
-            <div style={dropdown} onClick={e => e.stopPropagation()}>
-              <DropdownSearch value={dispSearch} onChange={setDispSearch} count={dispositions.length} placeholder="Search dispositions…" />
-              <div style={dropItem} onClick={() => { setDispFilter([]); setSubDispFilter([]); }}>
-                Clear
-              </div>
-              {dispositions.filter(d => matchesSearch(dispSearch, d)).map(d => {
-                const checked = dispFilter.includes(d);
-                return (
-                  <div key={d} style={dropItem} onClick={() => setDispFilter(prev => checked ? prev.filter(x => x !== d) : [...prev, d])}>
-                    <T.Check checked={checked} /> {d}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Sub-disposition filter — multi-select, shown when dispositions selected */}
-        {dispFilter.length > 0 && (() => {
-          const allSubs = [...new Set(dispFilter.flatMap(d => subMap[d] ?? []))];
-          if (!allSubs.length) return null;
-          return (
-            <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-              <button style={subDispFilter.length ? chipActive : chip} onClick={() => setOpenDrop(openDrop === 'sub' ? null : 'sub')}>
-                {subDispFilter.length > 0 ? `${subDispFilter.length} sub-disp` : 'Sub-disposition'}
-                <span style={{ fontSize: 9 }}>▾</span>
-              </button>
-              {openDrop === 'sub' && (
-                <div style={dropdown} onClick={e => e.stopPropagation()}>
-                  <div style={dropItem} onClick={() => { setSubDispFilter([]); setOpenDrop(null); }}>Clear</div>
-                  {allSubs.map(s => {
-                    const checked = subDispFilter.includes(s);
-                    return (
-                      <div key={s} style={dropItem} onClick={() => setSubDispFilter(prev => checked ? prev.filter(x => x !== s) : [...prev, s])}>
-                        <T.Check checked={checked} /> {s}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })()}
-
-        {/* Quality parameter fail filter */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button style={paramFail ? chipActive : chip} onClick={() => setOpenDrop(openDrop === 'param' ? null : 'param')}>
-            {paramFail ? (PARAM_NAMES[paramFail] ?? paramFail) : 'Quality parameter'} <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {openDrop === 'param' && (
-            <div style={dropdown} onClick={e => e.stopPropagation()}>
-              <div style={{ ...dropItem, fontWeight: paramFail === '' ? 600 : 400 }} onClick={() => { setParamFail(''); setOpenDrop(null); }}>All</div>
-              {PARAM_ORDER.map(key => (
-                <div key={key} style={{ ...dropItem, fontWeight: paramFail === key ? 600 : 400 }}
-                  onClick={() => { setParamFail(key); setOpenDrop(null); }}>
-                  {PARAM_NAMES[key]}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Status filter (All / Pending / Re-Opened) */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button style={statusFilter ? chipActive : chip} onClick={() => setOpenDrop(openDrop === 'status' ? null : 'status')}>
-            {statusFilter === 'reopened' ? 'Re-Opened' : statusFilter === 'pending' ? 'Pending' : 'Status'} <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {openDrop === 'status' && (
-            <div style={dropdown} onClick={e => e.stopPropagation()}>
-              <div style={{ ...dropItem, fontWeight: statusFilter === '' ? 600 : 400 }}
-                onClick={() => { setStatusFilter(''); setOpenDrop(null); }}>
-                All
-              </div>
-              <div style={{ ...dropItem, fontWeight: statusFilter === 'pending' ? 600 : 400 }}
-                onClick={() => { setStatusFilter('pending'); setOpenDrop(null); }}>
-                Pending
-              </div>
-              <div style={{ ...dropItem, fontWeight: statusFilter === 'reopened' ? 600 : 400 }}
-                onClick={() => { setStatusFilter('reopened'); setOpenDrop(null); }}>
-                Re-Opened
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* IQS range — inline inputs, no spinner arrows */}
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <span style={{ fontSize: 12, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>IQS</span>
-          <input
-            type="text" inputMode="numeric" pattern="[0-9]*"
-            placeholder="min"
-            value={iqsMin}
-            onChange={e => setIqsMin(e.target.value.replace(/[^0-9]/g, ''))}
-            style={{ height: 32, width: 52, padding: '0 8px', textAlign: 'center', border: `1px solid ${iqsMin ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`, borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
-          />
-          <span style={{ fontSize: 12, color: 'var(--qa-text-3)' }}>–</span>
-          <input
-            type="text" inputMode="numeric" pattern="[0-9]*"
-            placeholder="max"
-            value={iqsMax}
-            onChange={e => setIqsMax(e.target.value.replace(/[^0-9]/g, ''))}
-            style={{ height: 32, width: 52, padding: '0 8px', textAlign: 'center', border: `1px solid ${iqsMax ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`, borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none' }}
-          />
-        </div>
-
-        {/* CSAT filter */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button style={csatFilter.length ? chipActive : chip} onClick={() => setOpenDrop(openDrop === 'csat' ? null : 'csat')}>
-            {csatFilter.length ? `CSAT: ${csatFilter.map(v => csatLabel(v)).join(', ')}` : 'CSAT'} <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {openDrop === 'csat' && (
-            <div style={dropdown} onClick={e => e.stopPropagation()}>
-              {[5, 3, 1].map(v => {
-                const checked = csatFilter.includes(v);
-                return (
-                  <div key={v} style={dropItem} onClick={() => {
-                    setCsatFilter(prev => checked ? prev.filter(x => x !== v) : [...prev, v]);
-                  }}>
-                    <T.Check checked={checked} />
-                    {csatLabel(v)}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* Has Calls filter */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button style={callsFilter !== 'all' ? chipActive : chip} onClick={() => setOpenDrop(openDrop === 'calls' ? null : 'calls')}>
-            {callsFilter === 'has_calls' ? 'Has Calls' : callsFilter === 'no_calls' ? 'No Calls' : 'Calls'} <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {openDrop === 'calls' && (
-            <div style={dropdown} onClick={e => e.stopPropagation()}>
-              <div style={{ ...dropItem, fontWeight: callsFilter === 'all' ? 600 : 400 }}
-                onClick={() => { setCallsFilter('all'); setOpenDrop(null); }}>
-                All
-              </div>
-              <div style={{ ...dropItem, fontWeight: callsFilter === 'has_calls' ? 600 : 400 }}
-                onClick={() => { setCallsFilter('has_calls'); setOpenDrop(null); }}>
-                Has Calls
-              </div>
-              <div style={{ ...dropItem, fontWeight: callsFilter === 'no_calls' ? 600 : 400 }}
-                onClick={() => { setCallsFilter('no_calls'); setOpenDrop(null); }}>
-                No Calls
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Date range */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button style={customFrom ? chipActive : chip} onClick={() => { setShowPicker(v => !v); setOpenDrop(null); }}>
-            {customFrom && customTo
-              ? `${fmtDateShort(customFrom)} – ${fmtDateShort(customTo)}`
-              : 'Date range'}
-            <span style={{ fontSize: 9 }}>▾</span>
-          </button>
-          {showPicker && (
-            <DateRangePicker
-              onApply={(from, to) => { setCustomFrom(from); setCustomTo(to); setShowPicker(false); }}
-              onCancel={() => setShowPicker(false)}
-            />
-          )}
-        </div>
-
-        <button
-          disabled={!hasFilters}
-          style={{
-            ...chip,
-            color: hasFilters ? 'var(--qa-text)' : 'var(--qa-text-3)',
-            opacity: hasFilters ? 1 : 0.5,
-            cursor: hasFilters ? 'pointer' : 'not-allowed',
-          }}
-          onClick={() => {
-            setChatIdSearch(''); setDispFilter([]); setSubDispFilter([]); setIqsMin(''); setIqsMax('');
-            setCsatFilter([]); setParamFail(''); setStatusFilter(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo('');
-          }}
-        >
-          Reset Filters
-        </button>
-
-        <div style={{ flex: 1 }} />
-
-        {/* Per-page selector + count */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-            {loading ? 'Loading…' : `Showing ${chats.length} of ${total}`}
-          </span>
-          <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-            <button
-              title="Rows per page"
-              onClick={() => setOpenDrop(openDrop === 'pagesize' ? null : 'pagesize')}
-              style={{
-                width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
-                background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-              </svg>
-            </button>
-            {openDrop === 'pagesize' && (
-              <div style={{ ...dropdown, right: 0, left: 'auto', minWidth: 120 }} onClick={e => e.stopPropagation()}>
-                <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                  Rows per page
-                </div>
-                {[20, 50, 100].map(n => (
-                  <div key={n} style={{ ...dropItem, fontWeight: pageSize === n ? 600 : 400 }}
-                    onClick={() => { setPageSize(n); fetchData(1, n); setOpenDrop(null); }}>
-                    {pageSize === n && <span style={{ fontSize: 10 }}>✓</span>} {n}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <QueueBar
+        leading={leadingFilter}
+        count={loading ? 'Loading…' : `Showing ${chats.length} of ${total}`}
+        items={[
+          multiItem('Disposition', dispFilter, dispositions.map(d => ({ value: d, label: d })), v => { setDispFilter(v); if (!v.length) setSubDispFilter([]); }),
+          ...(dispFilter.some(d => subMap[d]?.length) ? [multiItem('Sub-disposition', subDispFilter, [...new Set(dispFilter.flatMap(d => subMap[d] ?? []))].map(d => ({ value: d, label: d })), setSubDispFilter)] : []),
+          listItem('Failed check', paramFail, [{ value: '', label: 'Any' }, ...PARAM_ORDER.map(key => ({ value: key, label: PARAM_NAMES[key] }))], setParamFail),
+          listItem('Status', statusFilter, [{ value: '', label: 'All' }, { value: 'pending', label: 'Pending' }, { value: 'reopened', label: 'Re-Opened' }], setStatusFilter),
+          rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+          multiItem('CSAT', csatFilter.map(String), [5, 3, 1].map(v => ({ value: String(v), label: csatLabel(v) ?? String(v) })), v => setCsatFilter(v.map(Number))),
+          listItem('Calls', callsFilter === 'all' ? '' : callsFilter, [{ value: '', label: 'All' }, { value: 'has_calls', label: 'Has calls' }, { value: 'no_calls', label: 'No calls' }], v => setCallsFilter((v || 'all') as 'all' | 'has_calls' | 'no_calls')),
+          dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
+        ]}
+        onReset={() => { setChatIdSearch(''); setDispFilter([]); setSubDispFilter([]); setIqsMin(''); setIqsMax(''); setCsatFilter([]); setParamFail(''); setStatusFilter(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); }}
+        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
+        pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
+      />
 
       {/* Table */}
       <div style={{ overflowX: 'auto', borderRadius: '0 0 8px 8px' }}>

@@ -1,5 +1,8 @@
 'use client';
 
+import { scoreChange } from '@/lib/score-change';
+import { rowProps } from '@/components/quality/rowClick';
+import { QueueBar, dateItem, listItem, rangeItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { CSSProperties } from 'react';
@@ -7,12 +10,11 @@ import type { IQSScoreEntry } from '@/lib/quality';
 import { PARAM_NAMES, getDisputeClassification, formatParamLabel } from '@/lib/quality';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import IRScorePanel from './IRScorePanel';
+import { IrDisputeActionCell, type IrDisputeActionState } from './IrDisputeActionCell';
 import { rowClick } from '@/components/quality/rowClick';
-import { DateRangeChip } from '@/components/quality/FilterControls';
 import AgentFilterSelect from '@/components/quality/AgentFilterSelect';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { CsatPill } from '@/components/quality/csat';
-import UISelect from '@/components/quality/UISelect';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 
 // ─── Shared UI Tokens & Styles ────────────────────────────────────────────────
@@ -91,7 +93,7 @@ function CountBadge({ count, active }: { count: number; active: boolean }) {
   );
 }
 
-import { DisputeStatusPill, getDisputeOutcomeKey } from '@/components/tl/QualityChatsPage';
+import { DisputeStatusPill, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import * as T from '@/components/quality/tableStyles';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
@@ -180,6 +182,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [totalEntries, setTotalEntries] = useState(0);
 
   // Disputes state
+  const [raisingChatId, setRaisingChatId] = useState<string | null>(null);
   const [pendingDisputes, setPendingDisputes] = useState<DisputeRow[]>([]);
   const [reviewedDisputes, setReviewedDisputes] = useState<DisputeRow[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
@@ -188,10 +191,12 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Disputes filter state
+  const [pendingSearch, setPendingSearch] = useState('');
   const [pendingOutcomeFilter, setPendingOutcomeFilter] = useState('');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
 
+  const [reviewedSearch, setReviewedSearch] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
   const [reviewedToFilter, setReviewedToFilter] = useState('');
@@ -202,16 +207,15 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [reviewedPage, setReviewedPage] = useState(0);
   const [reviewedPageSize, setReviewedPageSize] = useState(20);
 
-  const [openPageDrop, setOpenPageDrop] = useState<'tab1' | 'tab2' | 'tab3' | null>(null);
-
-  useEffect(() => {
-    const handleOutsideClick = () => setOpenPageDrop(null);
-    window.addEventListener('click', handleOutsideClick);
-    return () => window.removeEventListener('click', handleOutsideClick);
-  }, []);
 
   const filteredPendingDisputes = pendingDisputes.filter((row) => {
-    if (pendingOutcomeFilter && getDisputeOutcomeKey(row as any) !== pendingOutcomeFilter) return false;
+    if (pendingSearch.trim()) {
+      const q = pendingSearch.trim().toLowerCase();
+      if (!(row.chatId || '').toLowerCase().includes(q)) return false;
+    }
+    if (pendingOutcomeFilter === 'pending_tl') {
+      if (row.status !== 'pending' && row.status !== 'ir_pending_tl' && row.status !== 'tl_forwarded') return false;
+    }
     if (pendingFromFilter) {
       const dDate = row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
       if (dDate < pendingFromFilter) return false;
@@ -224,7 +228,18 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   });
 
   const filteredReviewedDisputes = reviewedDisputes.filter((row) => {
-    if (reviewedOutcomeFilter && getDisputeOutcomeKey(row as any) !== reviewedOutcomeFilter) return false;
+    if (reviewedSearch.trim()) {
+      const q = reviewedSearch.trim().toLowerCase();
+      if (!(row.chatId || '').toLowerCase().includes(q)) return false;
+    }
+    if (reviewedOutcomeFilter) {
+      const rejected = isDisputeRejected(row.status, row.reviewNote, row.parameters);
+      const hasChanges = (Array.isArray(row.parameters?.__answerChanges) && row.parameters.__answerChanges.length > 0) || (row.reviewNote || '').toLowerCase().includes('score updated') || (row.reviewNote || '').toLowerCase().includes('score changed');
+      if (reviewedOutcomeFilter === 'rejected' && !rejected) return false;
+      if (reviewedOutcomeFilter === 'score_updated' && (rejected || !hasChanges)) return false;
+      if (reviewedOutcomeFilter === 'reviewed' && (rejected || hasChanges || (row.status !== 'reviewed' && row.status !== 'tl_resolved'))) return false;
+      if (reviewedOutcomeFilter === 'cancelled' && row.status !== 'cancelled') return false;
+    }
     if (reviewedFromFilter) {
       const dDate = row.reviewedAt ? row.reviewedAt.substring(0, 10) : row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
       if (dDate < reviewedFromFilter) return false;
@@ -304,11 +319,6 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
     fetchDisputes();
   }, [fetchDisputes]);
 
-  useEffect(() => {
-    fetchEvaluatedChats();
-    fetchDisputes();
-  }, [activeTab]);
-
   // Auto-refresh when tab regains focus or every 45s so IRs see QA updates without manual reload
   useEffect(() => {
     const handleFocus = () => {
@@ -359,9 +369,6 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
     setPage(0);
   };
 
-  const hasFilters = !!(
-    chatIdSearch || disposition || subDisposition || dateFrom || dateTo || csat || qualityParam || iqsMin || iqsMax
-  );
 
   const PARAM_LIST = Object.entries(PARAM_NAMES).map(([key, label]) => ({ key, label }));
 
@@ -376,17 +383,6 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
     cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
   });
 
-  const chipInputStyle: CSSProperties = {
-    height: 32,
-    padding: '0 10px',
-    border: '1px solid var(--qa-border, var(--qa-border))',
-    borderRadius: 8,
-    fontSize: 13,
-    fontFamily: SANS,
-    background: 'var(--qa-card, #FFFFFF)',
-    color: 'var(--qa-text, #111111)',
-    outline: 'none',
-  };
 
   const [sort, toggleSort] = useSort();
   const sortedEntries = sortRows(entries, sort, { agent: e => e.agentName, iqs: e => e.iqs, call: e => e.callIqsScore, csat: e => e.csat, date: e => e.scoredAt ?? e.date });
@@ -442,181 +438,21 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
       {activeTab === 'evaluated' && (
         <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, var(--qa-border))', borderRadius: 8 }}>
           {/* Single-line Filter & Pagination Bar */}
-          <div className="qfilters">
-            <AgentFilterSelect value={agentFilter} onChange={(v) => { setAgentFilter(v as 'all' | 'has_calls'); setPage(0); }} options={[{ value: 'all', label: 'All Interactions' }, { value: 'has_calls', label: 'Has Calls' }]} />
-            {/* Filter Inputs (Inline flex group) */}
-            <div style={{ display: 'contents' }}>
-              {/* Search Chat ID */}
-              <input
-                type="text"
-                placeholder="Search by Chat ID…"
-                value={chatIdSearch}
-                onChange={(e) => {
-                  setChatIdSearch(e.target.value);
-                  setPage(0);
-                }}
-                style={{ ...chipInputStyle, width: 130 }}
-              />
-
-              {/* Disposition */}
-              <UISelect
-                value={disposition}
-                onChange={(e) => {
-                  setDisposition(e.target.value);
-                  setSubDisposition('');
-                }}
-                style={{ ...chipInputStyle, maxWidth: 150 }}
-              >
-                <option value="">All Dispositions</option>
-                {dispositions.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-              </UISelect>
-
-              {/* Subdisposition */}
-              {disposition && subDispsForPicked.length > 0 && (
-                <UISelect
-                  value={subDisposition}
-                  onChange={(e) => setSubDisposition(e.target.value)}
-                  style={{ ...chipInputStyle, maxWidth: 150 }}
-                >
-                  <option value="">All Subdispositions</option>
-                  {subDispsForPicked.map((sd) => (
-                    <option key={sd} value={sd}>
-                      {sd}
-                    </option>
-                  ))}
-                </UISelect>
-              )}
-
-              {/* Date Range */}
-
-              {/* IQS Range */}
-              <span className="qf-group">
-                <span className="qf-label">IQS</span>
-                <input
-                  type="number"
-                  placeholder="min"
-                  value={iqsMin}
-                  onChange={(e) => setIqsMin(e.target.value)}
-                  style={{ ...chipInputStyle, width: 70 }}
-                />
-                <input
-                  type="number"
-                  placeholder="max"
-                  value={iqsMax}
-                  onChange={(e) => setIqsMax(e.target.value)}
-                  style={{ ...chipInputStyle, width: 70 }}
-                />
-              </span>
-
-              {/* CSAT */}
-              <UISelect value={csat} onChange={(e) => setCsat(e.target.value)} style={chipInputStyle}>
-                <option value="">All CSAT</option>
-                <option value="5">Good</option>
-                <option value="3">Could be better</option>
-                <option value="1">Bad</option>
-              </UISelect>
-
-              {/* Quality Param Filter */}
-              <UISelect value={qualityParam} onChange={(e) => setQualityParam(e.target.value)} style={{ ...chipInputStyle, maxWidth: 150 }}>
-                <option value="">All Param Failures</option>
-                {PARAM_LIST.map((p) => (
-                  <option key={p.key} value={p.key}>
-                    Failed: {p.label}
-                  </option>
-                ))}
-              </UISelect>
-
-              <DateRangeChip from={dateFrom} to={dateTo} onChange={(f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }} />
-              <button type="button" className="qf-chip" disabled={!(hasFilters)}
-                onClick={resetFilters}
-              >
-                Reset Filters
-              </button>
-            </div>
-
-            {/* Right Side: Page size icon dropdown + Range in single line */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, marginLeft: 'auto' }}>
-              <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-                Showing {totalEntries === 0 ? 0 : `${page * pageSize + 1}–${Math.min((page + 1) * pageSize, totalEntries)}`} of {totalEntries}
-              </span>
-              <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-                <button
-                  title="Rows per page"
-                  onClick={() => setOpenPageDrop(openPageDrop === 'tab1' ? null : 'tab1')}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    border: '1px solid var(--qa-border, var(--qa-border))',
-                    borderRadius: 6,
-                    background: 'var(--qa-card, #FFFFFF)',
-                    color: 'var(--qa-text-2, var(--qa-text-2))',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="8" y1="6" x2="21" y2="6" />
-                    <line x1="8" y1="12" x2="21" y2="12" />
-                    <line x1="8" y1="18" x2="21" y2="18" />
-                    <line x1="3" y1="6" x2="3.01" y2="6" />
-                    <line x1="3" y1="12" x2="3.01" y2="12" />
-                    <line x1="3" y1="18" x2="3.01" y2="18" />
-                  </svg>
-                </button>
-                {openPageDrop === 'tab1' && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '100%',
-                      marginTop: 4,
-                      zIndex: 50,
-                      background: 'var(--qa-card, #FFFFFF)',
-                      border: '1px solid var(--qa-border, var(--qa-border))',
-                      borderRadius: 8,
-                      boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-                      minWidth: 130,
-                      overflow: 'hidden',
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, var(--qa-text-2))' }}>
-                      Rows per page
-                    </div>
-                    {[20, 50, 100].map((n) => (
-                      <div
-                        key={n}
-                        onClick={() => {
-                          setPageSize(n);
-                          setPage(0);
-                          setOpenPageDrop(null);
-                        }}
-                        style={{
-                          padding: '8px 14px',
-                          fontSize: 13,
-                          cursor: 'pointer',
-                          background: pageSize === n ? 'var(--qa-gray-100, var(--qa-fill-light))' : 'transparent',
-                          color: 'var(--qa-text, #111111)',
-                          fontWeight: pageSize === n ? 600 : 400,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        {pageSize === n && <span style={{ fontSize: 10 }}>✓</span>} {n} / page
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <QueueBar
+            leading={<AgentFilterSelect value={agentFilter} onChange={(v) => { setAgentFilter(v as 'all' | 'has_calls'); setPage(0); }} options={[{ value: 'all', label: 'All Interactions' }, { value: 'has_calls', label: 'Has Calls' }]} />}
+            count={`Showing ${totalEntries === 0 ? 0 : `${page * pageSize + 1}–${Math.min((page + 1) * pageSize, totalEntries)}`} of ${totalEntries}`}
+            items={[
+              listItem('Disposition', disposition, [{ value: '', label: 'All' }, ...dispositions.map(d => ({ value: d, label: d }))], v => { setDisposition(v); setSubDisposition(''); }),
+              ...(disposition && subDispsForPicked.length > 0 ? [listItem('Sub-disposition', subDisposition, [{ value: '', label: 'All' }, ...subDispsForPicked.map(d => ({ value: d, label: d }))], setSubDisposition)] : []),
+              rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+              listItem('CSAT', csat, [{ value: '', label: 'All' }, { value: '5', label: 'Good' }, { value: '3', label: 'Could be better' }, { value: '1', label: 'Bad' }], setCsat),
+              listItem('Failed check', qualityParam, [{ value: '', label: 'Any' }, ...PARAM_LIST.map(p => ({ value: p.key, label: p.label }))], setQualityParam),
+              dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }),
+            ]}
+            onReset={resetFilters}
+            search={chatIdSearch} onSearch={v => { setChatIdSearch(v); setPage(0); }} placeholder="Search chat ID…"
+            pageSize={pageSize} onPageSize={n => { setPageSize(n); setPage(0); }}
+          />
 
           {/* Evaluated Chats Table */}
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -627,8 +463,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               <col style={{ width: 85 }} />
               <col style={{ width: 90 }} />
               <col style={{ width: 110 }} />
-              <col style={{ width: 150 }} />
-              <col style={{ width: 90 }} />
+              <col style={{ width: 140 }} />
             </colgroup>
             <thead>
               <tr>
@@ -638,20 +473,19 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                 <SortTh k="call" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>Call IQS</SortTh>
                 <SortTh k="csat" sort={sort} onSort={toggleSort} style={TH_BASE}>CSAT</SortTh>
                 <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                <th style={TH_BASE}>Status</th>
                 <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {loadingEntries ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     Loading evaluated chats…
                   </td>
                 </tr>
               ) : entries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     No evaluated chats found
                   </td>
                 </tr>
@@ -686,63 +520,23 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
                           {e.date || '—'}
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
-                          {isPending ? (
-                            <span
-                              style={{
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: '#fefce8',
-                                color: '#854d0e',
-                                fontWeight: 500,
-                              }}
-                            >
-                              Pending TL Review
-                            </span>
-                          ) : isReviewed ? (
-                            <span
-                              style={{
-                                padding: '2px 6px',
-                                borderRadius: 4,
-                                background: '#f0fdf4',
-                                color: '#166534',
-                                fontWeight: 500,
-                              }}
-                            >
-                              Reviewed
-                            </span>
-                          ) : (
-                            <span style={{ color: 'var(--qa-text-3)' }}>—</span>
-                          )}
-                        </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
-                          <button
-                            onClick={() => setExpandedEvalId(isOpen ? null : e.id)}
-                            style={{
-                              background: 'none',
-                              border: 0,
-                              fontSize: 12,
-                              color: 'var(--qa-text)',
-                              fontWeight: 500,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              fontFamily: SANS,
-                            }}
-                          >
-                            {isOpen ? 'Close' : 'View'}
-                            <span
-                              style={{
-                                color: 'var(--qa-text-2)',
-                                fontSize: 11,
-                                transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                transition: 'transform 0.15s',
-                              }}
-                            >
-                              ▾
-                            </span>
-                          </button>
+                          {(() => {
+                            const actionState: IrDisputeActionState = isPending
+                              ? 'pending'
+                              : isReviewed
+                                ? (reviewedFlag && isDisputeRejected(reviewedFlag.status, reviewedFlag.reviewNote, reviewedFlag.parameters) ? 'rejected' : 'reviewed')
+                                : 'none';
+                            return (
+                              <IrDisputeActionCell
+                                state={actionState}
+                                onRaiseDispute={() => {
+                                  setRaisingChatId(e.chatId);
+                                  setExpandedEvalId(e.id);
+                                }}
+                              />
+                            );
+                          })()}
                         </td>
                       </tr>
                       {isOpen && (
@@ -754,6 +548,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                           botIqsScore={e.botIqsScore}
                           closedAt={e.date || e.scoredAt || ''}
                           parameters={buildParams(e)}
+                          gates={(e as any).gates}
                           mode={panelMode}
                           flagStatus={pendingFlag?.status || reviewedFlag?.status}
                           reviewedBy={e.updatedBy || reviewedFlag?.reviewedBy}
@@ -763,9 +558,12 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                           agentNote={reviewedFlag?.agentNote || pendingFlag?.agentNote}
                           flagId={pendingFlag?.flagId || reviewedFlag?.flagId}
                           originalScore={pendingFlag?.originalScore ?? reviewedFlag?.originalScore}
-                          colSpan={8}
-                          onClose={() => setExpandedEvalId(null)}
+                          initialDisputing={raisingChatId === e.chatId}
+                          hideRaiseDisputeButton
+                          colSpan={7}
+                          onClose={() => { setExpandedEvalId(null); setRaisingChatId(null); }}
                           onDisputeRaised={() => {
+                            setRaisingChatId(null);
                             fetchDisputes();
                             fetchEvaluatedChats();
                           }}
@@ -835,114 +633,13 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
       {activeTab === 'disputes' && (
         <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, var(--qa-border))', borderRadius: 8 }}>
           {/* Single-line Filter & Pagination Bar */}
-          <div className="qfilters">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <UISelect
-                value={pendingOutcomeFilter}
-                onChange={(e) => {
-                  setPendingOutcomeFilter(e.target.value);
-                  setPendingPage(0);
-                }}
-                style={chipInputStyle}
-              >
-                <option value="">All Statuses</option>
-                <option value="raised_ir">Dispute raised by IR</option>
-                <option value="raised_tl">Dispute raised by TL</option>
-              </UISelect>
-
-
-              <DateRangeChip from={pendingFromFilter} to={pendingToFilter} onChange={(f, t) => { setPendingFromFilter(f); setPendingToFilter(t); }} />
-              <button type="button" className="qf-chip" disabled={!(pendingOutcomeFilter || pendingFromFilter || pendingToFilter)}
-                onClick={() => {
-                  setPendingOutcomeFilter('');
-                  setPendingFromFilter('');
-                  setPendingToFilter('');
-                  setPendingPage(0);
-                }}
-              >
-                Reset Filters
-              </button>
-            </div>
-
-            {/* Right Side: Page size icon dropdown + Range in single line */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, marginLeft: 'auto' }}>
-              <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-                Showing {filteredPendingDisputes.length === 0 ? 0 : `${pendingPage * pendingPageSize + 1}–${Math.min((pendingPage + 1) * pendingPageSize, filteredPendingDisputes.length)}`} of {filteredPendingDisputes.length}
-              </span>
-              <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-                <button
-                  title="Rows per page"
-                  onClick={() => setOpenPageDrop(openPageDrop === 'tab2' ? null : 'tab2')}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    border: '1px solid var(--qa-border, var(--qa-border))',
-                    borderRadius: 6,
-                    background: 'var(--qa-card, #FFFFFF)',
-                    color: 'var(--qa-text-2, var(--qa-text-2))',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="8" y1="6" x2="21" y2="6" />
-                    <line x1="8" y1="12" x2="21" y2="12" />
-                    <line x1="8" y1="18" x2="21" y2="18" />
-                    <line x1="3" y1="6" x2="3.01" y2="6" />
-                    <line x1="3" y1="12" x2="3.01" y2="12" />
-                    <line x1="3" y1="18" x2="3.01" y2="18" />
-                  </svg>
-                </button>
-                {openPageDrop === 'tab2' && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '100%',
-                      marginTop: 4,
-                      zIndex: 50,
-                      background: 'var(--qa-card, #FFFFFF)',
-                      border: '1px solid var(--qa-border, var(--qa-border))',
-                      borderRadius: 8,
-                      boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-                      minWidth: 130,
-                      overflow: 'hidden',
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, var(--qa-text-2))' }}>
-                      Rows per page
-                    </div>
-                    {[20, 50, 100].map((n) => (
-                      <div
-                        key={n}
-                        onClick={() => {
-                          setPendingPageSize(n);
-                          setPendingPage(0);
-                          setOpenPageDrop(null);
-                        }}
-                        style={{
-                          padding: '8px 14px',
-                          fontSize: 13,
-                          cursor: 'pointer',
-                          background: pendingPageSize === n ? 'var(--qa-gray-100, var(--qa-fill-light))' : 'transparent',
-                          color: 'var(--qa-text, #111111)',
-                          fontWeight: pendingPageSize === n ? 600 : 400,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        {pendingPageSize === n && <span style={{ fontSize: 10 }}>✓</span>} {n} / page
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <QueueBar
+            count={`Showing ${filteredPendingDisputes.length === 0 ? 0 : `${pendingPage * pendingPageSize + 1}–${Math.min((pendingPage + 1) * pendingPageSize, filteredPendingDisputes.length)}`} of ${filteredPendingDisputes.length}`}
+            items={[dateItem(pendingFromFilter, pendingToFilter, (f, t) => { setPendingFromFilter(f); setPendingToFilter(t); setPendingPage(0); })]}
+            onReset={() => { setPendingSearch(''); setPendingOutcomeFilter(''); setPendingFromFilter(''); setPendingToFilter(''); setPendingPage(0); }}
+            search={pendingSearch} onSearch={v => { setPendingSearch(v); setPendingPage(0); }} placeholder="Search chat ID…"
+            pageSize={pendingPageSize} onPageSize={n => { setPendingPageSize(n); setPendingPage(0); }}
+          />
 
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
@@ -950,10 +647,8 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
               <col style={{ width: 130 }} />
               <col style={{ width: 95 }} />
               <col style={{ width: 85 }} />
-              <col style={{ width: 90 }} />
               <col style={{ width: 120 }} />
               <col style={{ width: 120 }} />
-              <col style={{ width: 140 }} />
             </colgroup>
             <thead>
               <tr>
@@ -961,22 +656,20 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                 <th style={TH_BASE}>Agent</th>
                 <th style={{ ...TH_BASE, textAlign: 'right' }}>IQS</th>
                 <th style={{ ...TH_BASE, textAlign: 'right' }}>Call IQS</th>
-                <th style={TH_BASE}>CSAT</th>
                 <th style={TH_BASE}>Raised</th>
                 <th style={TH_BASE}>Status</th>
-                <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {loadingPending ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     Loading raised disputes…
                   </td>
                 </tr>
               ) : filteredPendingDisputes.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={6} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     No pending disputes raised
                   </td>
                 </tr>
@@ -994,7 +687,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
 
                   return (
                     <Fragment key={row.flagId}>
-                      <tr data-row-click onClick={rowClick(() => setExpandedDisputeId(isOpen ? null : row.flagId))} style={{ background: isOpen ? 'var(--accent-weak)' : '#FFFFFF' }}>
+                      <tr {...rowProps(() => setExpandedDisputeId(isOpen ? null : row.flagId))} style={{ background: isOpen ? 'var(--accent-weak)' : '#FFFFFF' }}>
                         <td style={{ ...TD_MONO, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
                           <ChatIdCell chatId={row.chatId} />
                         </td>
@@ -1007,9 +700,6 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                         <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
                           <IQSBadge score={row.callIqsScore ?? null} />
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                          <CSATBadge score={row.csatScore ?? null} />
-                        </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
                           {dateStr}
                         </td>
@@ -1021,8 +711,12 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             parameters={row.parameters}
                           />
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      </tr>
+                      {isOpen && (
+                        <>
+                          <tr>
+                            <td colSpan={6} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)' }}>
+                              <div style={{ textAlign: 'right' }}>
                             {(row.status === 'pending' || row.status === 'ir_pending_tl') && (
                               <button
                                 disabled={cancellingId === row.flagId}
@@ -1044,40 +738,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                                 {cancellingId === row.flagId ? 'Cancelling…' : 'Cancel'}
                               </button>
                             )}
-                            <button
-                              onClick={() => setExpandedDisputeId(isOpen ? null : row.flagId)}
-                              style={{
-                                background: 'none',
-                                border: 0,
-                                fontSize: 12,
-                                color: 'var(--qa-text)',
-                                fontWeight: 500,
-                                cursor: 'pointer',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 4,
-                                fontFamily: SANS,
-                              }}
-                            >
-                              {isOpen ? 'Close' : 'View'}
-                              <span
-                                style={{
-                                  color: 'var(--qa-text-2)',
-                                  fontSize: 11,
-                                  transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                  transition: 'transform 0.15s',
-                                }}
-                              >
-                                ▾
-                              </span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                      {isOpen && (
-                        <>
-                          <tr>
-                            <td colSpan={8} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)' }}>
+                              </div>
                               {row.challengedParams.length > 0 && (() => {
                                 const targetInfo = getDisputeClassification(row.challengedParams);
                                 return (
@@ -1124,6 +785,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             botIqsScore={row.botIqsScore}
                             closedAt={row.closedAt}
                             parameters={row.parameters}
+                            gates={(row as any).gates}
                             mode="pending"
                             challengedParams={row.challengedParams}
                             agentNote={row.agentNote}
@@ -1132,7 +794,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             flagId={row.flagId}
                             flagStatus={row.status}
                             originalScore={row.originalScore}
-                            colSpan={8}
+                            colSpan={6}
                             onClose={() => setExpandedDisputeId(null)}
                           />
                         </>
@@ -1201,153 +863,50 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
       {activeTab === 'reviewed' && (
         <div style={{ background: 'var(--qa-card, #FFFFFF)', border: '1px solid var(--qa-border, var(--qa-border))', borderRadius: 8 }}>
           {/* Single-line Filter & Pagination Bar */}
-          <div className="qfilters">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-              <UISelect
-                value={reviewedOutcomeFilter}
-                onChange={(e) => {
-                  setReviewedOutcomeFilter(e.target.value);
-                  setReviewedPage(0);
-                }}
-                style={chipInputStyle}
-              >
-                <option value="">All Outcomes</option>
-                <option value="updated">Updated by QA</option>
-                <option value="resolved_qa">Resolved by QA</option>
-                <option value="resolved_tl">Resolved by TL</option>
-                <option value="forwarded">Forwarded by TL</option>
-                <option value="cancelled">Cancelled</option>
-              </UISelect>
-
-
-              <DateRangeChip from={reviewedFromFilter} to={reviewedToFilter} onChange={(f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); }} />
-              <button type="button" className="qf-chip" disabled={!(reviewedOutcomeFilter || reviewedFromFilter || reviewedToFilter)}
-                onClick={() => {
-                  setReviewedOutcomeFilter('');
-                  setReviewedFromFilter('');
-                  setReviewedToFilter('');
-                  setReviewedPage(0);
-                }}
-              >
-                Reset Filters
-              </button>
-            </div>
-
-            {/* Right Side: Page size icon dropdown + Range in single line */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0, marginLeft: 'auto' }}>
-              <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-                Showing {filteredReviewedDisputes.length === 0 ? 0 : `${reviewedPage * reviewedPageSize + 1}–${Math.min((reviewedPage + 1) * reviewedPageSize, filteredReviewedDisputes.length)}`} of {filteredReviewedDisputes.length}
-              </span>
-              <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-                <button
-                  title="Rows per page"
-                  onClick={() => setOpenPageDrop(openPageDrop === 'tab3' ? null : 'tab3')}
-                  style={{
-                    width: 28,
-                    height: 28,
-                    border: '1px solid var(--qa-border, var(--qa-border))',
-                    borderRadius: 6,
-                    background: 'var(--qa-card, #FFFFFF)',
-                    color: 'var(--qa-text-2, var(--qa-text-2))',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="8" y1="6" x2="21" y2="6" />
-                    <line x1="8" y1="12" x2="21" y2="12" />
-                    <line x1="8" y1="18" x2="21" y2="18" />
-                    <line x1="3" y1="6" x2="3.01" y2="6" />
-                    <line x1="3" y1="12" x2="3.01" y2="12" />
-                    <line x1="3" y1="18" x2="3.01" y2="18" />
-                  </svg>
-                </button>
-                {openPageDrop === 'tab3' && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      right: 0,
-                      top: '100%',
-                      marginTop: 4,
-                      zIndex: 50,
-                      background: 'var(--qa-card, #FFFFFF)',
-                      border: '1px solid var(--qa-border, var(--qa-border))',
-                      borderRadius: 8,
-                      boxShadow: '0 4px 16px rgba(0,0,0,0.08)',
-                      minWidth: 130,
-                      overflow: 'hidden',
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, var(--qa-text-2))' }}>
-                      Rows per page
-                    </div>
-                    {[20, 50, 100].map((n) => (
-                      <div
-                        key={n}
-                        onClick={() => {
-                          setReviewedPageSize(n);
-                          setReviewedPage(0);
-                          setOpenPageDrop(null);
-                        }}
-                        style={{
-                          padding: '8px 14px',
-                          fontSize: 13,
-                          cursor: 'pointer',
-                          background: reviewedPageSize === n ? 'var(--qa-gray-100, var(--qa-fill-light))' : 'transparent',
-                          color: 'var(--qa-text, #111111)',
-                          fontWeight: reviewedPageSize === n ? 600 : 400,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 8,
-                        }}
-                      >
-                        {reviewedPageSize === n && <span style={{ fontSize: 10 }}>✓</span>} {n} / page
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
+          <QueueBar
+            count={`Showing ${filteredReviewedDisputes.length === 0 ? 0 : `${reviewedPage * reviewedPageSize + 1}–${Math.min((reviewedPage + 1) * reviewedPageSize, filteredReviewedDisputes.length)}`} of ${filteredReviewedDisputes.length}`}
+            items={[
+              listItem('Outcome', reviewedOutcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], v => { setReviewedOutcomeFilter(v); setReviewedPage(0); }),
+              dateItem(reviewedFromFilter, reviewedToFilter, (f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); setReviewedPage(0); }),
+            ]}
+            onReset={() => { setReviewedSearch(''); setReviewedOutcomeFilter(''); setReviewedFromFilter(''); setReviewedToFilter(''); setReviewedPage(0); }}
+            search={reviewedSearch} onSearch={v => { setReviewedSearch(v); setReviewedPage(0); }} placeholder="Search chat ID…"
+            pageSize={reviewedPageSize} onPageSize={n => { setReviewedPageSize(n); setReviewedPage(0); }}
+          />
 
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
             <colgroup>
-              <col style={{ width: 180 }} />
-              <col style={{ width: 130 }} />
-              <col style={{ width: 95 }} />
-              <col style={{ width: 85 }} />
-              <col style={{ width: 90 }} />
               <col style={{ width: 120 }} />
-              <col style={{ width: 130 }} />
               <col style={{ width: 100 }} />
-              <col style={{ width: 90 }} />
+              <col style={{ width: 105 }} />
+              <col style={{ width: 105 }} />
+              <col style={{ width: 80 }} />
+              <col style={{ width: 115 }} />
+              <col style={{ width: 205 }} />
+              <col style={{ width: 135 }} />
             </colgroup>
             <thead>
               <tr>
                 <th style={TH_BASE}>Chat ID</th>
                 <th style={TH_BASE}>Agent</th>
-                <th style={{ ...TH_BASE, textAlign: 'right' }}>IQS</th>
+                <th style={{ ...TH_BASE, textAlign: 'right' }}>Old IQS</th>
+                <th style={{ ...TH_BASE, textAlign: 'right' }}>Updated IQS</th>
                 <th style={{ ...TH_BASE, textAlign: 'right' }}>Call IQS</th>
-                <th style={TH_BASE}>CSAT</th>
                 <th style={TH_BASE}>Reviewed</th>
                 <th style={TH_BASE}>Reviewed By</th>
                 <th style={TH_BASE}>Outcome</th>
-                <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
               </tr>
             </thead>
             <tbody>
               {loadingReviewed ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     Loading reviewed disputes…
                   </td>
                 </tr>
               ) : filteredReviewedDisputes.length === 0 ? (
                 <tr>
-                  <td colSpan={9} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
                     No reviewed disputes found
                   </td>
                 </tr>
@@ -1367,7 +926,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
 
                   return (
                     <Fragment key={row.flagId}>
-                      <tr data-row-click onClick={rowClick(() => setExpandedDisputeId(isOpen ? null : row.flagId))} style={{ background: isOpen ? 'var(--accent-weak)' : '#FFFFFF' }}>
+                      <tr {...rowProps(() => setExpandedDisputeId(isOpen ? null : row.flagId))} style={{ background: isOpen ? 'var(--accent-weak)' : '#FFFFFF' }}>
                         <td style={{ ...TD_MONO, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
                           <ChatIdCell chatId={row.chatId} />
                         </td>
@@ -1375,28 +934,27 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                           {agentName}
                         </td>
                         <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                          {row.originalScore != null && row.iqsScore != null && row.originalScore !== row.iqsScore ? (
-                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <span style={{ textDecoration: 'line-through', opacity: 0.65 }}>
-                                <IQSBadge score={row.originalScore} />
-                              </span>
-                              <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
-                              <IQSBadge score={row.iqsScore} />
-                            </div>
-                          ) : (
-                            <IQSBadge score={row.iqsScore} />
-                          )}
+                          <IQSBadge score={scoreChange(row.originalScore, row.iqsScore).old} />
+                        </td>
+                        <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
+                          {scoreChange(row.originalScore, row.iqsScore).updated != null ? <IQSBadge score={scoreChange(row.originalScore, row.iqsScore).updated} /> : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
                         </td>
                         <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
                           <IQSBadge score={row.callIqsScore ?? null} />
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                          <CSATBadge score={row.csatScore ?? null} />
-                        </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
                           {dateStr}
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
+                        <td
+                          title={row.reviewedBy || 'QA'}
+                          style={{
+                            ...TD_BASE,
+                            borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
                           {row.reviewedBy || 'QA'}
                         </td>
                         <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
@@ -1407,40 +965,11 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             parameters={row.parameters}
                           />
                         </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
-                          <button
-                            onClick={() => setExpandedDisputeId(isOpen ? null : row.flagId)}
-                            style={{
-                              background: 'none',
-                              border: 0,
-                              fontSize: 12,
-                              color: 'var(--qa-text)',
-                              fontWeight: 500,
-                              cursor: 'pointer',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              fontFamily: SANS,
-                            }}
-                          >
-                            {isOpen ? 'Close' : 'View'}
-                            <span
-                              style={{
-                                color: 'var(--qa-text-2)',
-                                fontSize: 11,
-                                transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                transition: 'transform 0.15s',
-                              }}
-                            >
-                              ▾
-                            </span>
-                          </button>
-                        </td>
                       </tr>
                       {isOpen && (
                         <>
                           <tr>
-                            <td colSpan={9} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)' }}>
+                            <td colSpan={8} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)' }}>
                               {row.challengedParams.length > 0 && (() => {
                                 const targetInfo = getDisputeClassification(row.challengedParams);
                                 return (
@@ -1487,6 +1016,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             botIqsScore={row.botIqsScore}
                             closedAt={row.closedAt}
                             parameters={row.parameters}
+                            gates={(row as any).gates}
                             mode="reviewed"
                             challengedParams={row.challengedParams}
                             agentNote={row.agentNote}
@@ -1497,7 +1027,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                             flagId={row.flagId}
                             flagStatus={row.status}
                             originalScore={row.originalScore}
-                            colSpan={9}
+                            colSpan={8}
                             onClose={() => setExpandedDisputeId(null)}
                           />
                         </>

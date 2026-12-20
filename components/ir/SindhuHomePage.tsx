@@ -1,5 +1,6 @@
 'use client';
 
+import WorkspaceSwitcher from '@/components/WorkspaceSwitcher';
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -525,11 +526,7 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
         {/* Left Side Panel: CX QA Tools */}
         <aside className={`quality-shell-sidebar${collapsed ? ' collapsed' : ''}`}>
           <div className="quality-shell-sidebar-head">
-            {!collapsed && (
-              <div className="quality-shell-sidebar-title font-semibold text-xs tracking-wider uppercase text-gray-500">
-                CX QA Tools
-              </div>
-            )}
+            {!collapsed && <WorkspaceSwitcher />}
             <button
               type="button"
               className="quality-shell-sidebar-toggle"
@@ -847,28 +844,28 @@ ${HOLIDAY_LIST.map((h) => `• ${h.displayDate} (${h.day}): ${h.name} - ${h.note
                 <button
                   type="button"
                   onClick={() => setHolidayTab('all')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'all' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'all' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   All ({HOLIDAY_LIST.length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setHolidayTab('company')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'company' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'company' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   Company
                 </button>
                 <button
                   type="button"
                   onClick={() => setHolidayTab('market')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'market' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'market' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   Market
                 </button>
                 <button
                   type="button"
                   onClick={() => setHolidayTab('long_weekend')}
-                  className={`px-3 py-1 rounded-lg transition cursor-pointer ${holidayTab === 'long_weekend' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
+                  className={`px-3 py-1 rounded-md transition cursor-pointer ${holidayTab === 'long_weekend' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500 hover:text-gray-900'}`}
                 >
                   Long Weekends ({HOLIDAY_LIST.filter(h => h.isLongWeekend).length})
                 </button>

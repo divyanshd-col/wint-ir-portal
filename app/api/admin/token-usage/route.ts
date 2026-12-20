@@ -16,10 +16,19 @@ export async function GET(req: NextRequest) {
     const model = searchParams.get('model') || undefined;
     const feature = searchParams.get('feature') || undefined;
 
+    const from = searchParams.get('from') || '';
+    const to = searchParams.get('to') || '';
+    const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+    if (timeframe === 'custom' && !(isDay(from) && isDay(to) && from <= to)) {
+      return NextResponse.json({ error: 'Pick a start date and an end date' }, { status: 400 });
+    }
+
     const metrics = await getTokenUsageMetrics({
       timeframe,
       model,
       feature,
+      from,
+      to,
     });
 
     return NextResponse.json(metrics, {

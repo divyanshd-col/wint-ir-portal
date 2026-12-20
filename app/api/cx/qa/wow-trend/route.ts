@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_NAMES } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { calculateWeightedOverallIQS, extractPooledParams } from '@/lib/quality';
 
@@ -35,9 +36,6 @@ function secsToLabel(secs: number): string {
   return `${m}m ${s.toString().padStart(2, '0')}s`;
 }
 
-// Agent names treated as bot/AI-handled
-const BOT_AGENT_NAMES = ['Robylon', 'Robylon AI', 'Myra'];
-
 export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -67,21 +65,17 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Resolve dispositions for this QA
   const config = await readConfig();
   let dispositions: string[];
-  if (role === 'admin' || role === 'tl') {
-    const explicit = searchParams.getAll('disposition_filter');
-    if (explicit.length) {
-      dispositions = explicit;
-    } else {
-      const rows = await query<{ d: string }>(
-        `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
-         WHERE tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''`
-      );
-      dispositions = rows.map(r => r.d);
-    }
+  const explicit = searchParams.getAll('disposition_filter');
+  if (explicit.length) {
+    dispositions = explicit;
   } else {
-    const map = config.qaDispositionMap ?? [];
-    const entry = map.find(e => e.email.toLowerCase() === email.toLowerCase());
-    dispositions = entry?.dispositions ?? [];
+    const rows = await query<{ d: string }>(
+      `SELECT DISTINCT tags->>'disposition' AS d FROM conversations
+       WHERE closed_at >= NOW() - INTERVAL '60 days'
+         AND tags->>'disposition' IS NOT NULL AND tags->>'disposition' != ''
+       LIMIT 100`
+    );
+    dispositions = rows.map(r => r.d);
   }
 
   if (!dispositions.length) return NextResponse.json([]);

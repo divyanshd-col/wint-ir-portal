@@ -13,19 +13,13 @@ export default async function AgentQualityEmailsPage() {
   if (role === 'agent') {
     redirect('/quality');
   }
-  const config = await readConfig().catch(() => ({} as any));
+  const { getUserByEmail } = await import('@/lib/users');
+  const [config, dbUser] = await Promise.all([
+    readConfig().catch(() => ({} as any)),
+    email ? getUserByEmail(email).catch(() => null) : Promise.resolve(null),
+  ]);
   const configUser = config.users?.find((u: any) => (u.email || u.username)?.toLowerCase() === email.toLowerCase());
-  let agentName: string = configUser?.agentName || '';
-  if (!agentName && email) {
-    const { getUserByEmail } = await import('@/lib/users');
-    const dbUser = await getUserByEmail(email).catch(() => null);
-    if (dbUser?.name) {
-      agentName = dbUser.name;
-    }
-  }
-  if (!agentName) {
-    agentName = email.split('@')[0] || 'Agent';
-  }
+  const agentName: string = configUser?.agentName || dbUser?.name || email.split('@')[0] || 'Agent';
 
   return <MyQualityEmailsPage agentName={agentName} />;
 }

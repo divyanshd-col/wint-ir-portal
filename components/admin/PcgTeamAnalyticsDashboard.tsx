@@ -1,5 +1,6 @@
 'use client';
 
+import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import DateRangePicker from '@/components/quality/DateRangePicker';
 import { isSamePcgAgent, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
@@ -279,51 +280,7 @@ function ChannelSeg({
   onChange: (c: Channel) => void;
   channels?: Channel[];
 }) {
-  return (
-    <div
-      style={{
-        display: 'inline-flex',
-        background: 'var(--qa-fill-light, #f4f4f5)',
-        border: '1px solid var(--qa-border, #e4e4e7)',
-        borderRadius: 8,
-        padding: 2,
-        gap: 2,
-      }}
-    >
-      {channels.map((ch) => (
-        <button
-          key={ch}
-          onClick={() => onChange(ch)}
-          style={{
-            height: 28,
-            padding: '0 14px',
-            background: value === ch ? 'var(--qa-card, #ffffff)' : 'transparent',
-            border: 0,
-            borderRadius: 6,
-            fontSize: 13,
-            fontFamily: 'inherit',
-            color: value === ch ? 'var(--qa-text, #18181b)' : 'var(--qa-text-2, #71717a)',
-            fontWeight: value === ch ? 600 : 400,
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-            boxShadow: value === ch ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
-          }}
-        >
-          <span
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: '50%',
-              background: value === ch ? 'var(--qa-text, #18181b)' : 'var(--qa-text-4, #d4d4d8)',
-            }}
-          />
-          {CHANNEL_LABELS[ch]}
-        </button>
-      ))}
-    </div>
-  );
+  return <ChannelSwitch value={value} onChange={v => onChange(v as Channel)} options={channels.map(ch => [ch, CHANNEL_LABELS[ch]] as [string, string])} />;
 }
 
 function StatCard({
@@ -377,7 +334,7 @@ function StatCard({
           >
             Team
           </span>
-          <span style={{ fontSize: 32, fontWeight: 700, color: 'var(--qa-text, #18181b)', lineHeight: 1 }}>
+          <span className="tabular-nums" style={{ fontSize: 32, fontWeight: 700, color: 'var(--qa-text, #18181b)', lineHeight: 1 }}>
             {teamValue}
           </span>
           {teamSubtext && (
@@ -402,7 +359,7 @@ function StatCard({
           >
             {cxLabel}
           </span>
-          <span style={{ fontSize: 24, fontWeight: 600, color: 'var(--qa-text-2, #71717a)', lineHeight: 1 }}>
+          <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 600, color: 'var(--qa-text-2, #71717a)', lineHeight: 1 }}>
             {cxValue}
           </span>
           {cxSubtext && (

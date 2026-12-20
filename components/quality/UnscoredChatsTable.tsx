@@ -1,5 +1,6 @@
 'use client';
 
+import { QueueBar, dateItem, listItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import EvalPanel from './EvalPanel';
 import { ErrorBoundary } from '../../scratch/ErrorBoundary';
@@ -39,7 +40,6 @@ export default function UnscoredChatsTable({ leadingFilter, agentFilter = 'all',
   const [skippedCount, setSkippedCount] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [openDrop, setOpenDrop] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [scoringChatId, setScoringChatId] = useState<string | null>(null);
   const [scoringBatch, setScoringBatch] = useState(false);
@@ -132,124 +132,42 @@ export default function UnscoredChatsTable({ leadingFilter, agentFilter = 'all',
   const th: React.CSSProperties = T.th;
   const td: React.CSSProperties = T.td;
   const tdMono: React.CSSProperties = T.tdMono;
-  const inputStyle: React.CSSProperties = {
-    height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8,
-    background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
-    outline: 'none',
-  };
 
   return (
     <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
       {/* Header bar */}
-      <div style={{
-        minHeight: 56, borderBottom: '1px solid var(--qa-border)',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, padding: '12px 16px',
-        borderRadius: '8px 8px 0 0',
-      }}>
-        {/* Filters */}
-        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-          {leadingFilter}
-          <input
-            type="text"
-            placeholder="Search Chat ID..."
-            value={chatIdSearch}
-            onChange={e => setChatIdSearch(e.target.value)}
-            style={{ ...inputStyle, width: 140 }}
-          />
-
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value as any)}
-            style={{ ...inputStyle, cursor: 'pointer' }}
-          >
-            <option value="all">All Statuses ({total})</option>
-            <option value="no_iqs_row">No IQS Row ({unscoredCount})</option>
-            <option value="skipped">Skipped Sentinels ({skippedCount})</option>
-          </select>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <input
-              type="date"
-              value={customFrom}
-              onChange={e => setCustomFrom(e.target.value)}
-              title="From Date"
-              style={{ ...inputStyle, padding: '0 6px' }}
-            />
-            <span style={{ fontSize: 12, color: 'var(--qa-text-3)' }}>to</span>
-            <input
-              type="date"
-              value={customTo}
-              onChange={e => setCustomTo(e.target.value)}
-              title="To Date"
-              style={{ ...inputStyle, padding: '0 6px' }}
-            />
-          </div>
-        </div>
-
-        {/* Action Button & Rows selector */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          {batchStatus && (
-            <span style={{ fontSize: 12, color: 'var(--qa-text-2)', fontStyle: 'italic' }}>
-              {batchStatus}
-            </span>
-          )}
-          <button
-            onClick={handleScoreBatch}
-            disabled={scoringBatch || loading}
-            style={{
-              height: 32, padding: '0 14px', borderRadius: 8, border: 'none',
-              background: scoringBatch ? 'var(--qa-text-4)' : '#2563eb',
-              color: '#fff', fontSize: 13, fontWeight: 500, cursor: scoringBatch ? 'not-allowed' : 'pointer',
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-            }}
-          >
-            {scoringBatch ? 'Running Batch...' : 'Score Pending Batch'}
-          </button>
-
-          {/* Rows per page selector */}
-          <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
+      <QueueBar
+        leading={leadingFilter}
+        count=""
+        items={[
+          listItem('Status', statusFilter === 'all' ? '' : statusFilter, [{ value: '', label: `All (${total})` }, { value: 'no_iqs_row', label: `No IQS row (${unscoredCount})` }, { value: 'skipped', label: `Skipped (${skippedCount})` }], v => setStatusFilter((v || 'all') as typeof statusFilter)),
+          dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
+        ]}
+        onReset={() => { setChatIdSearch(''); setStatusFilter('all'); setCustomFrom(''); setCustomTo(''); }}
+        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
+        pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
+        actions={
+          <>
+            {batchStatus && (
+              <span style={{ fontSize: 12, color: 'var(--qa-text-2)', fontStyle: 'italic' }}>
+                {batchStatus}
+              </span>
+            )}
             <button
-              title="Rows per page"
-              onClick={() => setOpenDrop(openDrop === 'pagesize' ? null : 'pagesize')}
+              onClick={handleScoreBatch}
+              disabled={scoringBatch || loading}
               style={{
-                width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
-                background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                height: 32, padding: '0 14px', borderRadius: 8, border: 'none',
+                background: scoringBatch ? 'var(--qa-text-4)' : '#2563eb',
+                color: '#fff', fontSize: 13, fontWeight: 500, cursor: scoringBatch ? 'not-allowed' : 'pointer',
+                display: 'inline-flex', alignItems: 'center', gap: 6,
               }}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-              </svg>
+              {scoringBatch ? 'Running Batch...' : 'Score Pending Batch'}
             </button>
-            {openDrop === 'pagesize' && (
-              <div style={{
-                position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50,
-                background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-                boxShadow: '0 4px 16px rgba(0,0,0,0.08)', minWidth: 130, overflow: 'hidden',
-              }} onClick={e => e.stopPropagation()}>
-                <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                  Rows per page
-                </div>
-                {[20, 50, 100].map(n => (
-                  <div
-                    key={n}
-                    style={{
-                      padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--qa-text)',
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      fontWeight: pageSize === n ? 600 : 400,
-                      background: pageSize === n ? 'var(--qa-gray-50)' : 'transparent',
-                    }}
-                    onClick={() => { setPageSize(n); fetchData(1, n); setOpenDrop(null); }}
-                  >
-                    {pageSize === n && <span style={{ fontSize: 10 }}>✓</span>} {n}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Table */}
       <div style={{ overflowX: 'auto' }}>

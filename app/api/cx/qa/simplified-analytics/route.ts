@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { storeGetIQSFlags, type IQSFlag } from '@/lib/store';
 import { readConfig } from '@/lib/config';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -23,22 +24,6 @@ async function ensureAuditColumns() {
       ALTER TABLE email_reply_evaluations ADD COLUMN IF NOT EXISTS ai_hallucinated BOOLEAN;
       ALTER TABLE email_reply_evaluations ADD COLUMN IF NOT EXISTS ai_hallucination_reason TEXT;
       ALTER TABLE email_reply_evaluations ADD COLUMN IF NOT EXISTS ai_audited_at TIMESTAMPTZ;
-
-      ALTER TABLE call_evaluations ALTER COLUMN ai_hallucinated DROP DEFAULT;
-      ALTER TABLE conversations ALTER COLUMN ai_hallucinated DROP DEFAULT;
-      ALTER TABLE email_reply_evaluations ALTER COLUMN ai_hallucinated DROP DEFAULT;
-
-      UPDATE call_evaluations
-      SET ai_hallucinated = NULL
-      WHERE ai_hallucinated = false
-        AND (ai_hallucination_reason IS NULL OR ai_hallucination_reason = '')
-        AND call_id NOT IN (SELECT call_id FROM call_review_comparisons WHERE action IN ('submit', 'override'));
-
-      UPDATE conversations
-      SET ai_hallucinated = NULL
-      WHERE ai_hallucinated = false
-        AND (ai_hallucination_reason IS NULL OR ai_hallucination_reason = '')
-        AND id NOT IN (SELECT chat_id FROM chat_review_comparisons WHERE action IN ('submit', 'override'));
     `);
     columnsEnsured = true;
   } catch (err) {
@@ -143,8 +128,8 @@ export async function GET(req: NextRequest) {
             OR (i.iqs_score IS NULL AND (c.csat_score = 1 OR c.csat_label = 'bad'))
           )
           AND (a.status IS NULL OR a.status != 'inactive')
-          AND (a.name IS NULL OR a.name != 'Robylon AI')
-          AND (c.agent_id IS NULL OR c.agent_id NOT IN (15, 447, 784))
+          AND (a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL}))
+          AND (c.agent_id IS NULL OR c.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))
       `, chatParams);
       return parseInt(rows[0]?.cnt ?? '0', 10);
     })(),
@@ -422,7 +407,7 @@ export async function GET(req: NextRequest) {
       (async () => {
         const params: any[] = [];
         const whereParts: string[] = [
-          `(a.name IN ('Robylon', 'Robylon AI', 'Robylon Automation') OR c.agent_id IN (15, 447, 784))`,
+          `(a.name IN (${BOT_AGENT_NAMES_SQL}) OR c.agent_id IN (${BOT_AGENT_IDS_SQL}))`,
           `c.tags->>'disposition' IS NOT NULL`,
           `c.tags->>'disposition' != ''`,
           `c.tags->>'disposition' NOT ILIKE '%junk%'`,

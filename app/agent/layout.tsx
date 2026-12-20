@@ -2,7 +2,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
 import { readConfig } from '@/lib/config';
-import IRShell from '@/components/ir/IRShell';
 import QualityShell from '@/components/quality/QualityShell';
 
 export default async function AgentLayout({ children }: { children: React.ReactNode }) {
@@ -12,33 +11,22 @@ export default async function AgentLayout({ children }: { children: React.ReactN
   const role = (session.user as any)?.role || '';
   if (!['agent', 'admin'].includes(role)) redirect('/');
 
+  // IR agents have the shared sidebar (components/tl/TLNav.tsx), so their pages need no shell of their own.
+  if (role !== 'admin') return <>{children}</>;
+
   const email = (session.user as any)?.email || '';
-  const config = await readConfig();
+  const { getUserByEmail } = await import('@/lib/users');
+  const [config, dbUser] = await Promise.all([
+    readConfig(),
+    email ? getUserByEmail(email).catch(() => null) : Promise.resolve(null),
+  ]);
   const configUser = config.users.find((u: any) => (u.email || u.username)?.toLowerCase() === email.toLowerCase());
-  let name: string = configUser?.agentName || '';
-  if (!name && email) {
-    const { getUserByEmail } = await import('@/lib/users');
-    const dbUser = await getUserByEmail(email).catch(() => null);
-    if (dbUser?.name) {
-      name = dbUser.name;
-    }
-  }
-  if (!name) {
-    name = email.split('@')[0] || 'Agent';
-  }
+  const name: string = configUser?.agentName || dbUser?.name || email.split('@')[0] || 'Agent';
 
-  // Admin visiting an agent page keeps the admin sidebar instead of switching to the IR Agent one.
-  if (role === 'admin') {
-    return (
-      <QualityShell role={role} email={email} name={name}>
-        {children}
-      </QualityShell>
-    );
-  }
-
+  // Admin visiting an agent page keeps the admin sidebar.
   return (
-    <IRShell role={role} name={name}>
+    <QualityShell role={role} email={email} name={name}>
       {children}
-    </IRShell>
+    </QualityShell>
   );
 }

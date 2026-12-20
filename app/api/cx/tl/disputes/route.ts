@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { isBotAgent } from '@/lib/cx/bots';
 import { storeGetIQSFlags } from '@/lib/store';
 import type { IQSFlag } from '@/lib/store';
 import { log, withLogging } from '@/lib/log';
@@ -218,9 +219,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       }
 
       const isBot = db ? (
-        db.agent_name === 'Robylon AI'
-        || db.conversation_type === 'bot'
-        || (db.agent_id !== null && [15, 447, 784].includes(Number(db.agent_id)))
+        db.conversation_type === 'bot'
+        || isBotAgent(db.agent_id, db.agent_name)
       ) : false;
 
       if (iqsScore === null && !isBot && !callDb) {

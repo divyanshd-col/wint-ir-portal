@@ -5,6 +5,7 @@ import * as os from 'os';
 import { randomUUID } from 'crypto';
 import { readConfig } from './config';
 import { diarizeAudioWithPyannote, pyannoteToPass1 } from './pyannote';
+import { recordLlmUsage } from './tokens/usage';
 import type { Pass1Result } from './call-analyzer';
 
 /**
@@ -77,7 +78,7 @@ export async function geminiGenerate(
           setTimeout(() => reject(new Error('geminiGenerate timeout')), timeoutMs)
         );
         // systemInstruction must live inside config, not at the top level
-        const { systemInstruction, config: extraConfig, ...rest } = (extra ?? {}) as any;
+        const { systemInstruction, config: extraConfig, feature = 'general', ...rest } = (extra ?? {}) as any;
         const resolvedConfig = {
           ...(systemInstruction ? { systemInstruction } : {}),
           ...(extraConfig ?? {}),
@@ -92,27 +93,9 @@ export async function geminiGenerate(
           }),
           timeoutPromise,
         ]);
-        const latencyMs = Date.now() - startTime;
         if (currentModel !== model) console.warn(`[gemini] ${model} unavailable — used ${currentModel} fallback`);
 
-        // Record token usage if metadata is returned
-        try {
-          const usage = (response as any)?.usageMetadata;
-          if (usage) {
-            const { recordTokenUsage } = await import('@/lib/tokens/tracker');
-            const inputTokens = usage.promptTokenCount || 0;
-            const outputTokens = usage.candidatesTokenCount || 0;
-            const feature = (extra as any)?.feature || 'general';
-            recordTokenUsage({
-              provider: 'gemini',
-              model: currentModel,
-              feature,
-              inputTokens,
-              outputTokens,
-              latencyMs,
-            });
-          }
-        } catch { }
+        await recordLlmUsage(response, { model: currentModel, feature, startedAt: startTime });
 
         return response.text || '';
       } catch (err: any) {
@@ -188,19 +171,7 @@ export async function callGeminiForCall(
           if (isCapacity) { lastError = new Error(errMsg || `HTTP ${res.status}`); break; }
           if (!res.ok) throw new Error(errMsg || `API error ${res.status}`);
 
-          // Record token usage if usageMetadata present
-          try {
-            if (data.usageMetadata) {
-              const { recordTokenUsage } = await import('@/lib/tokens/tracker');
-              recordTokenUsage({
-                provider: 'gemini',
-                model,
-                feature: 'call_analysis',
-                inputTokens: data.usageMetadata.promptTokenCount || 0,
-                outputTokens: data.usageMetadata.candidatesTokenCount || 0,
-              });
-            }
-          } catch { }
+          await recordLlmUsage(data, { model, feature: 'call_analysis' });
 
           // Reverse-iterate parts to skip thought:true entries (Gemini 3.5 Pro)
           const parts: any[] = data.candidates?.[0]?.content?.parts ?? [];
@@ -226,12 +197,26 @@ export async function callGeminiForCall(
   throw lastError ?? new Error('All Gemini call-quality models failed');
 }
 
+/** Yields the stream unchanged. Each chunk's usage is a running total, so the last one is recorded, even if the reader stops early. */
+async function* recordStream<T>(stream: AsyncIterable<T>, model: string, feature: string, startedAt: number) {
+  let last: any;
+  try {
+    for await (const chunk of stream) {
+      if ((chunk as any).usageMetadata) last = chunk;
+      yield chunk;
+    }
+  } finally {
+    await recordLlmUsage(last, { model, feature, startedAt });
+  }
+}
+
 /** Streaming Gemini call with automatic key rotation on 429/503, then model fallback chain. */
 export async function geminiStream(
   keys: string[],
   model: string,
   contents: any[],
-  systemInstruction: string
+  systemInstruction: string,
+  feature = 'chat'
 ) {
   const modelsToTry = buildModelChain(model);
   let lastError: any;
@@ -245,11 +230,13 @@ export async function geminiStream(
       try {
         const ai = new GoogleGenAI({ apiKey: key });
         if (currentModel !== model) console.warn(`[gemini] ${model} unavailable — used ${currentModel} fallback`);
-        return await ai.models.generateContentStream({
+        const startedAt = Date.now();
+        const stream = await ai.models.generateContentStream({
           model: currentModel,
           contents,
           config: { systemInstruction, ...thinkingConfig },
         });
+        return recordStream(stream, currentModel, feature, startedAt);
       } catch (err: any) {
         if (isRetryable(err)) { lastError = err; continue; }
         throw err;

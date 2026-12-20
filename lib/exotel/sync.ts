@@ -3,6 +3,8 @@ import { query } from '@/lib/cx/db';
 export interface ExotelSyncOptions {
   limit?: number;
   startDateOverride?: string;
+  /** End of a backfill window. Only used with startDateOverride. */
+  endDateOverride?: string;
 }
 
 export interface ExotelSyncResult {
@@ -16,6 +18,60 @@ export interface ExotelSyncResult {
 // Default initial cutoff: 2026-11-13 17:45:00 IST (implementation start time)
 // Any call created before this timestamp is strictly excluded.
 const DEFAULT_INITIAL_CUTOFF = '2026-11-13T17:45:00+05:30';
+
+// Exotel lists a call only after it ends, but dates it by when it started. Re-read this
+// far behind the newest stored call, or anything longer than the gap between syncs is lost.
+const OVERLAP_MS = 6 * 60 * 60 * 1000;
+const MAX_PAGES = 200;
+
+/** Exotel sends IST wall-clock time with no zone ("2026-12-12 16:02:58"). */
+export function parseExotelDate(value: string): Date {
+  return new Date(`${value.replace(' ', 'T')}+05:30`);
+}
+
+/**
+ * Without a DateCreated filter Exotel only returns recent history, so a backfill has to ask
+ * for its range. One request spans at most a month; `to` defaults to 30 days after `from`.
+ */
+export function exotelDateFilter(from: Date, to?: Date, now: Date = new Date()): string {
+  const end = to || new Date(Math.min(from.getTime() + 30 * 24 * 60 * 60 * 1000, now.getTime()));
+  const ist = (d: Date) => new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  return new URLSearchParams({ DateCreated: `gte:${ist(from)};lte:${ist(end)}` }).toString();
+}
+
+/** Every call started at or after `since`, oldest first. The API returns newest first. */
+export async function fetchExotelCallsSince(
+  origin: string,
+  firstPath: string,
+  since: Date,
+  headers: Record<string, string>,
+  fetchFn: typeof fetch = fetch,
+): Promise<{ call: any; calledAt: Date }[]> {
+  const found: { call: any; calledAt: Date }[] = [];
+  let path: string | null = firstPath;
+
+  for (let page = 0; path; page++) {
+    // Fail rather than store a partial window: the next run would skip past the rest.
+    if (page >= MAX_PAGES) throw new Error(`Exotel paging passed ${MAX_PAGES} pages; use a later start date`);
+    const res: Response = await fetchFn(`${origin}${path}`, { headers });
+    if (!res.ok) {
+      throw new Error(`Exotel API error (${res.status} ${res.statusText}): ${await res.text()}`);
+    }
+    const data: any = await res.json();
+    const calls: any[] = Array.isArray(data?.Calls) ? data.Calls : [];
+    let inWindow = 0;
+    for (const call of calls) {
+      if (!call.Sid || !call.DateCreated) continue;
+      const calledAt = parseExotelDate(call.DateCreated);
+      if (calledAt < since) continue;
+      found.push({ call, calledAt });
+      inWindow++;
+    }
+    path = inWindow > 0 ? data?.Metadata?.NextPageUri || null : null;
+  }
+
+  return found.sort((a, b) => a.calledAt.getTime() - b.calledAt.getTime());
+}
 
 export async function syncExotelCalls(options?: ExotelSyncOptions): Promise<ExotelSyncResult> {
   const accountSid = process.env.EXOTEL_ACCOUNT_SID || 'wintwealth1';
@@ -48,41 +104,38 @@ export async function syncExotelCalls(options?: ExotelSyncOptions): Promise<Exot
     watermarkDate = new Date(envCutoff);
   }
 
-  const limit = options?.limit || 100;
+  const pageSize = options?.limit || 100;
   const authHeader = Buffer.from(`${apiKey}:${apiToken}`).toString('base64');
-  const url = `https://${subdomain}/v1/Accounts/${accountSid}/Calls.json?SortBy=DateCreated:desc&Limit=${limit}`;
+  const since = options?.startDateOverride
+    ? watermarkDate
+    : new Date(watermarkDate.getTime() - OVERLAP_MS);
 
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Basic ${authHeader}`,
-    },
-  });
+  const from = new Date(Math.max(since.getTime(), new Date(DEFAULT_INITIAL_CUTOFF).getTime()));
+  const range = options?.startDateOverride
+    ? `&${exotelDateFilter(from, options.endDateOverride ? new Date(options.endDateOverride) : undefined)}`
+    : '';
 
-  if (!res.ok) {
-    const errorText = await res.text();
+  let calls: { call: any; calledAt: Date }[];
+  try {
+    calls = await fetchExotelCallsSince(
+      `https://${subdomain}`,
+      `/v1/Accounts/${accountSid}/Calls.json?PageSize=${pageSize}${range}`,
+      from,
+      { Authorization: `Basic ${authHeader}` },
+    );
+  } catch (err: any) {
     return {
       success: false,
       insertedCount: 0,
       totalFetched: 0,
       watermark: watermarkDate.toISOString(),
-      error: `Exotel API error (${res.status} ${res.statusText}): ${errorText}`,
+      error: err?.message || String(err),
     };
   }
 
-  const data = await res.json();
-  const rawCalls: any[] = Array.isArray(data?.Calls) ? data.Calls : [];
-
   let insertedCount = 0;
 
-  for (const call of rawCalls) {
-    if (!call.Sid || !call.DateCreated) continue;
-
-    const callDate = new Date(call.DateCreated);
-    // Strictly filter out calls created before the watermark
-    if (callDate < watermarkDate) {
-      continue;
-    }
-
+  for (const { call, calledAt } of calls) {
     const durationSec = parseInt(call.Duration || '0', 10);
     const recordingUrl = call.RecordingUrl && call.RecordingUrl.trim().length > 0 ? call.RecordingUrl.trim() : null;
 
@@ -103,7 +156,7 @@ export async function syncExotelCalls(options?: ExotelSyncOptions): Promise<Exot
         recordingUrl,
         call.Status || null,
         call.Direction || null,
-        callDate.toISOString(),
+        calledAt.toISOString(),
         JSON.stringify(call),
       ]
     );
@@ -114,7 +167,7 @@ export async function syncExotelCalls(options?: ExotelSyncOptions): Promise<Exot
   return {
     success: true,
     insertedCount,
-    totalFetched: rawCalls.length,
+    totalFetched: calls.length,
     watermark: watermarkDate.toISOString(),
   };
 }

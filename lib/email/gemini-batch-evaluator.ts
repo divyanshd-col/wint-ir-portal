@@ -17,6 +17,7 @@ import { readConfig } from '@/lib/config';
 import { getKbContextForScoring } from '../scoring/engine';
 import { buildEmailEvaluationPrompt, calculateEmailIQS, emailWeightMap, resolveEmailParameters, stripQuotedEmailChain, ThreadSummary } from './context-builder';
 import { sendEmailComplianceSlackAlert } from './compliance-alert';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 
@@ -50,15 +51,15 @@ async function buildCxThreadContext(opts: {
 
   const events = ids.length > 0
     ? await query<any>(
-        `SELECT event_type, received_at, payload
+      `SELECT event_type, received_at, payload
          FROM robylon_webhook_payloads
          WHERE source = 'email'
            AND chat_id = ANY($1::text[])
            AND event_type IN ('TICKET_CREATED', 'NEW_MESSAGE', 'REPLY_SENT', 'INTERNAL_NOTE_ADDED')
            AND COALESCE((payload->'data'->'message'->>'created_at')::timestamptz, received_at) <= ($2::timestamptz + INTERVAL '5 seconds')
          ORDER BY COALESCE((payload->'data'->'message'->>'created_at')::timestamptz, received_at) ASC`,
-        [ids, sentIso]
-      ).catch(() => [])
+      [ids, sentIso]
+    ).catch(() => [])
     : [];
 
   const turns: string[] = [];
@@ -150,6 +151,7 @@ async function fetchMultimodalAttachments(attachments: CxAttachment[]): Promise<
       if (!res.ok) continue;
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.byteLength === 0 || buf.byteLength > 4 * 1024 * 1024) continue;
+      if (/pdf/i.test(att.contentType) && buf.subarray(0, 5).toString('ascii') !== '%PDF-') continue;
       parts.push({ text: `[Attachment: ${att.filename} (${att.contentType}) from ${att.source}]` });
       parts.push({ inlineData: { mimeType: att.contentType, data: buf.toString('base64') } });
     } catch {
@@ -247,6 +249,7 @@ export async function submitPendingEmailBatchJob(options?: {
     FROM email_reply_evaluations e
     JOIN email_conversations c ON e.ticket_id = c.id
     WHERE e.evaluation_status = 'Pending'
+      AND e.sent_at >= NOW() - INTERVAL '7 days'
   `;
   const params: any[] = [];
 
@@ -378,7 +381,7 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
   evaluatedRepliesCount: number;
   details: any[];
 }> {
-  const { ai } = await getGeminiClient();
+  const { ai, model } = await getGeminiClient();
   const emailWeights = emailWeightMap((await loadEmailParameters()).parameters);
 
   // Find all distinct batch jobs currently In_Batch
@@ -420,7 +423,15 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
           (job as any).inlinedResponses ||
           [];
 
+        // A job can be collected again (asked for by name, or after a run that died), so count only replies still waiting.
+        const waiting = new Set((await query(
+          `SELECT message_id FROM email_reply_evaluations WHERE batch_job_id = $1 AND evaluation_status = 'In_Batch'`,
+          [jobName]
+        ) || []).map((r: any) => r.message_id));
+        const jobModel = String((job as any).model || model).replace(/^models\//, '');
+
         for (const item of inlinedResponses) {
+          if (waiting.has(item.metadata?.message_id)) await recordLlmUsage(item.response, { model: jobModel, feature: 'email_evaluation', batch: true });
           const messageId = item.metadata?.message_id;
           if (!messageId) continue;
 
@@ -483,8 +494,8 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
             const qualityScore = isJunkEmail || calculatedScore === null
               ? null
               : (calculatedScore !== null && !isNaN(calculatedScore) && Object.keys(rawParamScores).length > 0
-                  ? calculatedScore
-                  : Number(parsedResult.quality_score ?? 0));
+                ? calculatedScore
+                : Number(parsedResult.quality_score ?? 0));
             const compliancePassed = Boolean(parsedResult.compliance_passed ?? true);
             const complianceIssues = Array.isArray(parsedResult.compliance_issues)
               ? parsedResult.compliance_issues
@@ -629,11 +640,32 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
   const attachmentParts = await fetchMultimodalAttachments(ctx.attachments);
   const parts: any[] = [{ text: promptText }, ...attachmentParts];
 
-  const response = await ai.models.generateContent({
-    model,
-    contents: [{ role: 'user', parts }],
-    config: EVAL_GENERATION,
-  });
+  let response: any;
+  try {
+    response = await ai.models.generateContent({
+      model,
+      contents: [{ role: 'user', parts }],
+      config: EVAL_GENERATION,
+    });
+  } catch (genErr: any) {
+    const msg = String(genErr?.message || genErr || '');
+    if (
+      attachmentParts.length > 0 &&
+      /no pages|INVALID_ARGUMENT|Unable to process|Could not process/i.test(msg)
+    ) {
+      console.warn(
+        `[email-eval] Retrying ${messageId} without attachments after Gemini rejected attachment: ${msg.slice(0, 160)}`
+      );
+      response = await ai.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: [{ text: promptText }] }],
+        config: EVAL_GENERATION,
+      });
+    } else {
+      throw genErr;
+    }
+  }
+  await recordLlmUsage(response, { model, feature: 'email_evaluation' });
 
   const text = response.text || '{}';
   let parsed: any = {};
@@ -658,8 +690,8 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
   const qualityScore = isJunkEmail || calculatedScore === null
     ? null
     : (calculatedScore !== null && !isNaN(calculatedScore) && Object.keys(rawParamScores).length > 0
-        ? calculatedScore
-        : Number(parsed.quality_score ?? 0));
+      ? calculatedScore
+      : Number(parsed.quality_score ?? 0));
   const compliancePassed = Boolean(parsed.compliance_passed ?? true);
   const complianceIssues = Array.isArray(parsed.compliance_issues)
     ? parsed.compliance_issues

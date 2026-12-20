@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { query } from '@/lib/cx/db';
+import { isBotAgent } from '@/lib/cx/bots';
 import { getAgentNamesByTL } from '@/lib/robylon/db';
 import { log, withLogging } from '@/lib/log';
 import { readConfig } from '@/lib/config';
@@ -221,10 +222,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     }
 
     const isBotOnly = r.conversation_type === 'bot'
-      || r.agent_name === 'Robylon AI'
-      || r.agent_name === 'Robylon'
-      || r.agent_name === 'Robylon Automation'
-      || (r.agent_id !== null && [15, 447, 784].includes(Number(r.agent_id)));
+      || isBotAgent(r.agent_id, r.agent_name);
 
     const isJunk = isJunkDisposition(r.disposition, r.sub_disposition);
 

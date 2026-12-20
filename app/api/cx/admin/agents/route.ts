@@ -41,12 +41,13 @@ export async function GET(req: NextRequest) {
   if (!agents.length) return NextResponse.json([]);
 
   const agentIds = agents.map(a => a.agent_id);
-  const cx = await getCxBenchmark(weekStart);
-  const allComposites = await getCompositeRankings(weekStart);
-  const compositeMap  = Object.fromEntries(allComposites.map(r => [r.agentId, r]));
-
   const prevW = prevWeek(weekStart);
-  await getCxBenchmark(prevW); // pre-warm (not used directly here)
+  const [cx, allComposites] = await Promise.all([
+    getCxBenchmark(weekStart),
+    getCompositeRankings(weekStart),
+    getCxBenchmark(prevW), // pre-warm
+  ]);
+  const compositeMap = Object.fromEntries(allComposites.map(r => [r.agentId, r]));
 
   const rows = await Promise.all(agents.map(async agent => {
     const aid = agent.agent_id;

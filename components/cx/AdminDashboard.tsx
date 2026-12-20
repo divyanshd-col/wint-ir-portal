@@ -461,14 +461,13 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchOverview();
-    fetchGroups(viewTab);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateFrom, dateTo]);
 
   useEffect(() => {
     fetchGroups(viewTab);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewTab]);
+  }, [dateFrom, dateTo, viewTab]);
 
   const toggleRow = (name: string) => {
     setExpandedRows(prev => {

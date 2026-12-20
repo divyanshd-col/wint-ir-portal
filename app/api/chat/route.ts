@@ -7,6 +7,7 @@ import { readConfig } from '@/lib/config';
 import { logChatMessage } from '@/lib/log';
 import { getOrderedGeminiKeys, geminiGenerate, geminiStream } from '@/lib/gemini';
 import { DEFAULT_CHAT_PROCESS_PROMPT } from '@/lib/prompts';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 
 /**
@@ -62,7 +63,7 @@ Query: ${query}
 Output:`,
         }],
       }],
-      undefined,
+      { feature: 'chat' },
       15000
     );
     const expanded = result.trim();
@@ -335,6 +336,7 @@ ${kbSection}`;
               }
             }
           }
+          await recordLlmUsage(await stream.finalMessage(), { model: modelName, feature: 'chat' });
         } else {
           const history = messages.slice(0, -1).map((m: any) => ({
             role: m.role === 'assistant' ? 'model' : 'user',
@@ -388,7 +390,7 @@ Return ONLY valid JSON with no markdown fencing:
             geminiKeys,
             'gemini-3.5-flash',
             [{ role: 'user', parts: [{ text: educationPrompt }] }],
-            undefined,
+            { feature: 'chat' },
             20000
           );
           const cleaned = raw.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();

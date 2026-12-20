@@ -6,6 +6,7 @@ import { readConfig } from '@/lib/config';
 import { getOrderedGeminiKeys, geminiGenerate } from '@/lib/gemini';
 import fs from 'fs';
 import path from 'path';
+import { recordLlmUsage } from '@/lib/tokens/usage';
 
 interface AnalyzeRequest {
   messages: { role: string; content: string }[];
@@ -421,13 +422,14 @@ RETURN FORMAT — return ONLY valid JSON:
         max_tokens: 256,
         messages: [{ role: 'user', content: claudeContent }],
       });
+      await recordLlmUsage(response, { model: 'claude-sonnet-4-6', feature: 'analytics' });
       routerRaw = response.content[0].type === 'text' ? response.content[0].text : '';
     } else {
       routerRaw = await geminiGenerate(
         geminiKeys,
         'gemini-3.5-flash',
         [{ role: 'user', parts: routerParts }],
-        { config: { responseMimeType: 'application/json' } },
+        { config: { responseMimeType: 'application/json' }, feature: 'analytics' },
         15000
       );
     }
@@ -529,13 +531,14 @@ ${schema}`;
         max_tokens: 1024,
         messages: [{ role: 'user', content: claudeContent }],
       });
+      await recordLlmUsage(response, { model: 'claude-sonnet-4-6', feature: 'analytics' });
       extractRaw = response.content[0].type === 'text' ? response.content[0].text : '';
     } else {
       extractRaw = await geminiGenerate(
         geminiKeys,
         'gemini-3.5-flash',
         [{ role: 'user', parts: extractParts }],
-        { config: { responseMimeType: 'application/json' } },
+        { config: { responseMimeType: 'application/json' }, feature: 'analytics' },
         40000
       );
     }

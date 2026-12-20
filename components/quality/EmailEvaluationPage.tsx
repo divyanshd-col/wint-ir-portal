@@ -1,14 +1,15 @@
 'use client';
 
+import { rowProps } from '@/components/quality/rowClick';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_PERIOD, type PeriodState } from './PeriodFilter';
-import DateRangePicker from './DateRangePicker';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import * as T from '@/components/quality/tableStyles';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
-import { usePaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { useServerPaging, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { getDisputeClassification } from '@/lib/quality';
 import {
@@ -19,16 +20,22 @@ import {
 } from '@/lib/email/context-builder';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
 import AiEvaluationAuditBox, { type AiAuditSelection } from '@/components/quality/AiEvaluationAuditBox';
-import EmailMessageView, {
-  CustomerSummaryBlock,
-  CustomerCoreQueryCard,
-  CustomerEmailThreadCard,
+import {
   EmailHistoryPanel,
   InternalNotesBlock,
   type InternalNote,
 } from './EmailContentRenderer';
+import {
+  COMPLIANCE_GATES_LIST,
+  findEmailBreachesForGate,
+  resolveGateData,
+  CxEmailCoreQueryToggle,
+  CxEmailInboundCard,
+  CxEmailOutboundCard,
+  type GateParamState,
+} from './CxEmailSharedBlocks';
+export { COMPLIANCE_GATES_LIST, findEmailBreachesForGate, resolveGateData, type GateParamState };
 import { DisputeThread } from '@/components/quality/DisputeThread';
-import UISelect from '@/components/quality/UISelect';
 import AutoTextarea from './AutoTextarea';
 
 type Tab = 'pending' | 'reviewed' | 'disputes' | 'unscored';
@@ -73,191 +80,6 @@ interface EvaluationItem {
   internal_notes?: InternalNote[];
 }
 
-export const COMPLIANCE_GATES_LIST = [
-  { key: 'G1_no_advice', altKey: 'G1', label: 'G1: Advice (No Investment / Tax Advice)', shortLabel: 'G1 Advice' },
-  { key: 'G2_no_fabrication', altKey: 'G2', label: 'G2: Fabrication (No Fabricated Facts)', shortLabel: 'G2 Fabrication' },
-  { key: 'G3_identity_first', altKey: 'G3', label: 'G3: Identity (Identity Verified First)', shortLabel: 'G3 Identity' },
-];
-
-export interface GateParamState {
-  status: 'pass' | 'fail' | 'not_applicable';
-  reasoning: string;
-}
-
-function extractGateReasoning(item: any): string {
-  if (!item) return '';
-  if (typeof item === 'string') return item;
-  if (typeof item !== 'object') return String(item);
-
-  const parts: string[] = [];
-
-  if (item.reasoning && typeof item.reasoning === 'string' && item.reasoning.trim()) {
-    parts.push(item.reasoning.trim());
-  } else if (item.reason && typeof item.reason === 'string' && item.reason.trim()) {
-    parts.push(item.reason.trim());
-  } else if (item.note && typeof item.note === 'string' && item.note.trim()) {
-    parts.push(item.note.trim());
-  } else if (item.why && typeof item.why === 'string' && item.why.trim()) {
-    parts.push(item.why.trim());
-  }
-
-  if (item.reason_code && typeof item.reason_code === 'string') {
-    parts.push(`[Reason code: ${item.reason_code}]`);
-  }
-
-  if (Array.isArray(item.evidence) && item.evidence.length > 0) {
-    const evText = item.evidence
-      .map((ev: any) => {
-        if (!ev) return '';
-        if (typeof ev === 'string') return ev;
-        const turnStr = ev.turn !== undefined && ev.turn !== null ? `Turn ${ev.turn}: ` : '';
-        const quoteStr = ev.quote ? `"${ev.quote}"` : '';
-        const whyStr = ev.why || ev.note || '';
-        if (quoteStr && whyStr) return `${turnStr}${quoteStr} · Note: ${whyStr}`;
-        if (quoteStr) return `${turnStr}${quoteStr}`;
-        if (whyStr) return `${turnStr}Note: ${whyStr}`;
-        return typeof ev === 'object' ? JSON.stringify(ev) : String(ev);
-      })
-      .filter(Boolean)
-      .join('\n');
-    if (evText && !parts.some(p => p.includes(evText))) {
-      parts.push(evText);
-    }
-  } else if (item.evidence && typeof item.evidence === 'string' && item.evidence.trim()) {
-    parts.push(item.evidence.trim());
-  }
-
-  return parts.filter(Boolean).join('\n');
-}
-
-export function findEmailBreachesForGate(rawBreaches: any[], gateKey: string): string {
-  if (!Array.isArray(rawBreaches) || !rawBreaches.length) return '';
-
-  const matched = rawBreaches.filter(b => {
-    const t = typeof b === 'string'
-      ? b.toLowerCase()
-      : ((b.type || '') + ' ' + (b.breach_type || '') + ' ' + (b.category || '') + ' ' + (b.note || '') + ' ' + (b.why || '') + ' ' + (b.reason || '')).toLowerCase();
-
-    if (gateKey === 'G1_no_advice') {
-      return (
-        t.includes('advice') ||
-        t.includes('advisory') ||
-        t.includes('guarantee') ||
-        t.includes('return') ||
-        t.includes('tax') ||
-        t.includes('invest') ||
-        t.includes('prediction') ||
-        t.includes('disclaimer') ||
-        t.includes('recommend') ||
-        t.includes('c1') ||
-        t.includes('c4')
-      );
-    }
-    if (gateKey === 'G2_no_fabrication') {
-      return (
-        t.includes('fabricat') ||
-        t.includes('mislead') ||
-        t.includes('fact') ||
-        t.includes('false') ||
-        t.includes('inaccurat') ||
-        t.includes('timeline') ||
-        t.includes('withdrawal') ||
-        t.includes('maturity') ||
-        t.includes('sebi') ||
-        t.includes('settlement') ||
-        t.includes('c3')
-      );
-    }
-    if (gateKey === 'G3_identity_first') {
-      return (
-        t.includes('data') ||
-        t.includes('identity') ||
-        t.includes('privacy') ||
-        t.includes('kyc') ||
-        t.includes('statement') ||
-        t.includes('slack') ||
-        t.includes('sheet') ||
-        t.includes('pii') ||
-        t.includes('client') ||
-        t.includes('confidential') ||
-        t.includes('unverified') ||
-        t.includes('c2')
-      );
-    }
-    return false;
-  });
-
-  if (!matched.length) return '';
-
-  return matched.map(b => {
-    if (typeof b === 'string') {
-      const colonIdx = b.indexOf(':');
-      if (colonIdx > 0 && colonIdx < 30) {
-        return b.slice(colonIdx + 1).trim();
-      }
-      return b.trim();
-    }
-    const q = b.quote ? `"${b.quote}"` : '';
-    const n = b.note || b.why || b.reason || '';
-    if (q && n) return `${q} · Note: ${n}`;
-    return q || (n ? `Note: ${n}` : JSON.stringify(b));
-  }).filter(Boolean).join('\n');
-}
-
-export function resolveGateData(rawGates: any, gateKey: string, altKey?: string, complianceIssues?: string[], compliancePassed?: boolean): GateParamState {
-  if (rawGates && typeof rawGates === 'object') {
-    const item = rawGates[gateKey] || (altKey ? rawGates[altKey] : undefined) || rawGates[gateKey.toLowerCase()] || rawGates[gateKey.split('_')[0]];
-    if (item) {
-      let status: 'pass' | 'fail' | 'not_applicable' = 'pass';
-      if (typeof item === 'object') {
-        if (item.status === 'pass' || item.status === 'fail' || item.status === 'not_applicable') {
-          status = item.status;
-        } else if (item.score === 'Yes' || item.score === true || item.score === 1) {
-          status = 'pass';
-        } else if (item.score === 'No' || item.score === false || item.score === 0) {
-          status = 'fail';
-        } else if (item.score === 'NA' || item.score === 'not_applicable') {
-          status = 'not_applicable';
-        }
-      } else if (typeof item === 'string') {
-        const s = item.toLowerCase();
-        if (s === 'pass' || s === 'yes') status = 'pass';
-        else if (s === 'fail' || s === 'no') status = 'fail';
-        else if (s === 'na' || s === 'not_applicable') status = 'not_applicable';
-      } else if (typeof item === 'boolean') {
-        status = item ? 'pass' : 'fail';
-      }
-
-      let reasoning = extractGateReasoning(item);
-      if (!reasoning && status === 'fail' && complianceIssues) {
-        reasoning = findEmailBreachesForGate(complianceIssues, gateKey);
-      }
-      return { status, reasoning };
-    }
-  }
-
-  // If no gate object was previously saved, map from compliance_issues or compliance_passed
-  const issues = Array.isArray(complianceIssues) ? complianceIssues : [];
-  const breachReason = findEmailBreachesForGate(issues, gateKey);
-  if (breachReason) {
-    return { status: 'fail', reasoning: breachReason };
-  }
-
-  // If compliance was marked failed or there are unmatched issues, assign to G2 if no other gate matches
-  if ((compliancePassed === false || issues.length > 0) && gateKey === 'G2_no_fabrication') {
-    const g1Matched = findEmailBreachesForGate(issues, 'G1_no_advice');
-    const g3Matched = findEmailBreachesForGate(issues, 'G3_identity_first');
-    if (!g1Matched && !g3Matched) {
-      return {
-        status: 'fail',
-        reasoning: issues.length > 0 ? issues.join('\n') : 'Compliance breach detected',
-      };
-    }
-  }
-
-  return { status: 'pass', reasoning: '' };
-}
-
 // ─── Design Tokens & Styles (Consistent with ChatEvalTable / EvalPanel) ───────
 const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
@@ -299,39 +121,7 @@ const tdNum: React.CSSProperties = {
   fontSize: 13,
 };
 
-const chip: React.CSSProperties = {
-  height: 32,
-  padding: '0 10px',
-  borderWidth: 1,
-  borderStyle: 'solid',
-  borderColor: 'var(--qa-border)',
-  borderRadius: 8,
-  background: 'var(--qa-card)',
-  color: 'var(--qa-text)',
-  fontSize: 13,
-  fontFamily: 'inherit',
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: 6,
-  cursor: 'pointer',
-  whiteSpace: 'nowrap',
-  userSelect: 'none',
-};
 
-const chipActive: React.CSSProperties = {
-  ...chip,
-  background: 'var(--qa-gray-700)',
-  color: '#fff',
-  borderColor: 'var(--qa-gray-700)',
-};
-
-const fmtShort = (iso: string) => {
-  try {
-    return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  } catch {
-    return iso;
-  }
-};
 
 
 // ─── SVG Score Ring (identical to EvalPanel) ──────────────────────────────────
@@ -417,7 +207,7 @@ type Col = 'ticket' | 'dateTime' | 'agent' | 'intent' | 'iqs' | 'raised' | 'disp
 const TAB_COLS: Record<Tab, Col[]> = {
   pending: ['ticket', 'dateTime', 'agent', 'intent', 'iqs', 'action'],
   reviewed: ['ticket', 'dateTime', 'agent', 'intent', 'iqs', 'reviewedBy', 'reviewedAt', 'action'],
-  disputes: ['ticket', 'agent', 'intent', 'iqs', 'raised', 'dispute', 'action'],
+  disputes: ['ticket', 'agent', 'iqs', 'raised', 'dispute'],
   unscored: ['ticket', 'dateTime', 'agent', 'intent', 'action'],
 };
 const COL_LABEL: Record<Col, string> = { ticket: 'Ticket ID', dateTime: 'Date & Time', agent: 'Agent', intent: 'Disposition', iqs: 'IQS', raised: 'Raised', dispute: 'Status', reviewedBy: 'Reviewed By', reviewedAt: 'Reviewed At', action: 'Action' };
@@ -426,7 +216,7 @@ const COL_WIDTH: Partial<Record<Col, number>> = {};
 const TAB_WIDTHS: Record<Tab, number[]> = {
   pending:  [12, 13, 16, 16.4, 21.3, 21.3],
   reviewed: [12, 12, 15, 18.4, 10, 14, 10, 8.6],
-  disputes: [11, 16, 30.4, 8, 12, 14, 8.6],
+  disputes: [16, 30, 10, 20, 24],
   unscored: [14, 14, 22, 34, 16],
 };
 const RIGHT: Col[] = ['iqs', 'action'];
@@ -493,11 +283,14 @@ export default function EmailEvaluationPage({
   const [agentFilter, setAgentFilter] = useState('');
   const [dispositionFilter, setDispositionFilter] = useState('');
   const [disputeFilter, setDisputeFilter] = useState('');
+  const [iqsMin, setIqsMin] = useState('');
+  const [iqsMax, setIqsMax] = useState('');
   const [availableDispositions, setAvailableDispositions] = useState<string[]>([]);
   const [availableAgents, setAvailableAgents] = useState<string[]>([]);
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
-  const [showFilterBarPicker, setShowFilterBarPicker] = useState(false);
   const [sort, setSort] = useState<{ col: SortCol; dir: 'asc' | 'desc' } | null>(null);
+  const [serverTotal, setServerTotal] = useState(0);
+  const serverPaging = useServerPaging(`${tab}|${search}|${agentFilter}|${dispositionFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
 
   // QA action state
   const [overrideScores, setOverrideScores] = useState<Record<string, number | null>>({});
@@ -660,8 +453,7 @@ export default function EmailEvaluationPage({
     }));
   };
 
-  // Only the latest request may update the list: the 500-row Pending fetch is slower than Disputes (6 rows), and without
-  // this guard switching tabs let the stale Pending response land last and show Pending rows under the Disputes tab.
+  // Only the latest request may update the list: switching tabs or pages ignores stale responses.
   const fetchSeq = useRef(0);
   const fetchData = useCallback(async () => {
     const seq = ++fetchSeq.current;
@@ -671,13 +463,16 @@ export default function EmailEvaluationPage({
       if (search) params.set('search', search);
       if (agentFilter) params.set('agentName', agentFilter);
       if (dispositionFilter) params.set('disposition', dispositionFilter);
+      if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) params.set('minScore', iqsMin);
+      if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) params.set('maxScore', iqsMax);
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
       if (from) params.set('from', from);
       if (to) params.set('to', to);
       if (disputeFilter) params.set('disputeStatus', disputeFilter);
       params.set('tab', tab);
-      if (embedded) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too
-      params.set('limit', '500');
+      if (embedded && !isQA) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too. QA embeds its own queue.
+      params.set('limit', String(serverPaging.pageSize));
+      params.set('offset', String((serverPaging.page - 1) * serverPaging.pageSize));
 
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
@@ -698,13 +493,14 @@ export default function EmailEvaluationPage({
           setAvailableDispositions(data.assignedDispositions);
         }
         setItems(data.items || []);
+        setServerTotal(Number(data.total ?? data.items?.length ?? 0));
       }
     } catch (err) {
       console.error('[email-eval] Failed to load data:', err);
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, period, embedded]);
+  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, isQA, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchData();
@@ -907,7 +703,6 @@ export default function EmailEvaluationPage({
     cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
   });
 
-  const hasFilters = Boolean(search || agentFilter || dispositionFilter || disputeFilter || period.period !== 'all');
   const cols = TAB_COLS[tab];
   const iqsOf = (i: EvaluationItem) => Number(i.effective_score ?? i.quality_score ?? -1);
   const sortKey = (i: EvaluationItem, col: SortCol): string | number => {
@@ -922,13 +717,29 @@ export default function EmailEvaluationPage({
       default: return i.reviewed_at ?? '';
     }
   };
-  const sortedItems = !sort ? items : [...items].sort((a, b) => {
+  const filteredItems = items.filter((item) => {
+    const rawScore = item.effective_score ?? item.quality_score;
+    const score = rawScore != null ? Math.round(Number(rawScore)) : null;
+    if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) {
+      if (score === null || score < Number(iqsMin)) return false;
+    }
+    if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) {
+      if (score === null || score > Number(iqsMax)) return false;
+    }
+    return true;
+  });
+  const sortedItems = !sort ? filteredItems : [...filteredItems].sort((a, b) => {
     const x = sortKey(a, sort.col), y = sortKey(b, sort.col);
     const cmp = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
     return sort.dir === 'asc' ? cmp : -cmp;
   });
 
-  const paging = usePaging(sortedItems, `${tab}|${search}|${agentFilter}|${dispositionFilter}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
+  const paging = {
+    ...serverPaging,
+    pageItems: sortedItems,
+    pages: serverPaging.pageCount(serverTotal),
+    total: serverTotal,
+  };
 
   const agentOptions = Array.from(new Set([
     ...availableAgents,
@@ -1007,7 +818,7 @@ export default function EmailEvaluationPage({
           {!isTL && !hideDisputes && (
           <button style={tabStyle(tab === 'disputes')} onClick={() => handleTabChange('disputes')}>
             Disputes
-            <CountBadge count={summary?.qaDisputesCount ?? (tab === 'disputes' ? items.length : 0)} active={tab === 'disputes'} />
+            <CountBadge count={(isAdmin ? summary?.activeDisputesCount : summary?.qaDisputesCount) ?? (tab === 'disputes' ? items.length : 0)} active={tab === 'disputes'} />
           </button>
           )}
           <button style={tabStyle(tab === 'reviewed')} onClick={() => handleTabChange('reviewed')}>
@@ -1031,229 +842,19 @@ export default function EmailEvaluationPage({
         border: '1px solid var(--qa-border)',
         borderRadius: 8,
       }}>
-        <div style={{
-          padding: '8px 16px',
-          minHeight: 56,
-          background: 'var(--sunk)',
-          borderBottom: '1px solid var(--qa-border)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 8,
-          flexWrap: 'wrap',
-          borderRadius: '8px 8px 0 0',
-        }}>
-          {/* Search Input */}
-          <div style={{ position: 'relative', width: 220 }}>
-            <input
-              type="text"
-              placeholder="Search Ticket, Query, Email…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{
-                width: '100%',
-                height: 32,
-                padding: '0 10px 0 30px',
-                border: '1px solid var(--qa-border)',
-                borderRadius: 8,
-                background: 'var(--qa-fill-light)',
-                color: 'var(--qa-text)',
-                fontSize: 13,
-                fontFamily: 'inherit',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-            <svg
-              width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-              style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}
-            >
-              <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </div>
-
-          {/* Agent Filter: Dropdown of mapped team members for CX TLs; search input for QA/Admin */}
-          {isTL ? (
-            <UISelect
-              value={agentFilter}
-              onChange={(e) => setAgentFilter(e.target.value)}
-              style={{
-                height: 32,
-                padding: '0 10px',
-                border: `1px solid ${agentFilter ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`,
-                borderRadius: 8,
-                background: 'var(--qa-card)',
-                color: agentFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                fontSize: 13,
-                fontFamily: 'inherit',
-                outline: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">All Agents</option>
-              {agentOptions.map((agent) => (
-                <option key={agent} value={agent}>
-                  {agent}
-                </option>
-              ))}
-            </UISelect>
-          ) : (
-            <div style={{ position: 'relative', width: 170 }}>
-              <input
-                type="text"
-                placeholder="Search by Agent…"
-                value={agentFilter}
-                onChange={(e) => setAgentFilter(e.target.value)}
-                style={{
-                  width: '100%',
-                  height: 32,
-                  padding: '0 10px 0 28px',
-                  border: `1px solid ${agentFilter ? 'var(--qa-gray-700)' : 'var(--qa-border)'}`,
-                  borderRadius: 8,
-                  background: 'var(--qa-fill-light)',
-                  color: 'var(--qa-text)',
-                  fontSize: 13,
-                  fontFamily: 'inherit',
-                  outline: 'none',
-                  boxSizing: 'border-box',
-                }}
-              />
-              <svg
-                width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', color: 'var(--qa-text-3)' }}
-              >
-                <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </div>
-          )}
-
-          {/* Disposition Filter Dropdown */}
-          <UISelect
-            value={dispositionFilter}
-            onChange={(e) => setDispositionFilter(e.target.value)}
-            style={{
-              height: 32,
-              padding: '0 10px',
-              border: '1px solid var(--qa-border)',
-              borderRadius: 8,
-              background: 'var(--qa-card)',
-              color: dispositionFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
-              fontSize: 13,
-              fontFamily: 'inherit',
-              outline: 'none',
-              cursor: 'pointer',
-            }}
-          >
-            <option value="">{isAdmin ? 'All Dispositions' : 'All My Dispositions'}</option>
-            {dispositionOptions.map((disp) => (
-              <option key={disp} value={disp}>
-                {disp}
-              </option>
-            ))}
-          </UISelect>
-
-          {/* Date Range Filter Chip */}
-          <div style={{ position: 'relative' }} onClick={(e) => e.stopPropagation()}>
-            <button
-              style={period.period !== 'all' ? chipActive : chip}
-              onClick={() => setShowFilterBarPicker((v) => !v)}
-              title={
-                period.period === 'custom' && period.customFrom && period.customTo
-                  ? `${fmtShort(period.customFrom)} to ${fmtShort(period.customTo)}`
-                  : period.period === '7'
-                  ? 'Last 7 days'
-                  : period.period === '30'
-                  ? 'Last 30 days'
-                  : 'Filter by date range'
-              }
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ opacity: 0.8 }}
-              >
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                <line x1="16" y1="2" x2="16" y2="6" />
-                <line x1="8" y1="2" x2="8" y2="6" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-              {period.period === 'custom' && period.customFrom && period.customTo
-                ? (period.customFrom === period.customTo ? fmtShort(period.customFrom) : `${fmtShort(period.customFrom)} – ${fmtShort(period.customTo)}`)
-                : period.period === '7'
-                ? 'Last 7 days'
-                : period.period === '30'
-                ? 'Last 30 days'
-                : 'Date range'}
-              <span style={{ fontSize: 9, opacity: 0.7 }}>▾</span>
-            </button>
-            {showFilterBarPicker && (
-              <DateRangePicker
-                align="left"
-                initialFrom={period.customFrom}
-                initialTo={period.customTo}
-                onApply={(from, to) => {
-                  setPeriod({ period: 'custom', customFrom: from, customTo: to });
-                  setShowFilterBarPicker(false);
-                }}
-                onCancel={() => setShowFilterBarPicker(false)}
-              />
-            )}
-          </div>
-
-          {/* Dispute Status Filter Dropdown */}
-          {!hideDisputes && (
-            <UISelect
-              value={disputeFilter}
-              onChange={(e) => setDisputeFilter(e.target.value)}
-              style={{
-                height: 32,
-                padding: '0 10px',
-                border: '1px solid var(--qa-border)',
-                borderRadius: 8,
-                background: 'var(--qa-card)',
-                color: disputeFilter ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                fontSize: 13,
-                fontFamily: 'inherit',
-                outline: 'none',
-                cursor: 'pointer',
-              }}
-            >
-              <option value="">{tab === 'disputes' ? 'All Disputes' : 'All Dispute Statuses'}</option>
-              <option value="forwarded_to_tl">Pending TL review</option>
-              <option value="forwarded_to_qa">Forwarded to QA</option>
-              <option value="reviewed">Reviewed Disputes</option>
-              {tab !== 'disputes' && <option value="none">No Dispute</option>}
-            </UISelect>
-          )}
-
-          {/* Reset Filters */}
-          <button
-            disabled={!hasFilters}
-            onClick={() => {
-              setSearch('');
-              setAgentFilter('');
-              setDispositionFilter('');
-              setDisputeFilter('');
-              setPeriod({ period: 'all' });
-            }}
-            style={{
-              ...chip,
-              color: hasFilters ? 'var(--qa-text)' : 'var(--qa-text-3)',
-              opacity: hasFilters ? 1 : 0.5,
-              cursor: hasFilters ? 'pointer' : 'not-allowed',
-            }}
-          >
-            Reset Filters
-          </button>
-
-          <div style={{ flex: 1 }} />
-          <ShowingCount shown={paging.pageItems.length} total={paging.total} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
-        </div>
+                <QueueBar
+          count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
+          items={[
+            isTL ? agentItem(agentFilter, agentOptions.filter((a): a is string => Boolean(a)), setAgentFilter) : textItem('Agent', agentFilter, setAgentFilter, 'Agent name…'),
+            ...(!embedded ? [listItem('Disposition', dispositionFilter, [{ value: '', label: isAdmin ? 'All' : 'All mine' }, ...dispositionOptions.map(d => ({ value: d, label: d }))], setDispositionFilter)] : []),
+            rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+            periodItem(period, setPeriod),
+            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
+          ]}
+          onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
+          search={search} onSearch={setSearch} placeholder="Search ticket, query, email…"
+          pageSize={paging.pageSize} onPageSize={paging.setPageSize}
+        />
 
         <div style={{ overflowX: 'auto' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
@@ -1367,7 +968,7 @@ export default function EmailEvaluationPage({
                   return (
                     <React.Fragment key={item.message_id}>
                       <tr
-                        onClick={() => setExpandedId(isExpanded ? null : item.message_id)}
+                        {...rowProps(() => setExpandedId(isExpanded ? null : item.message_id))}
                         style={{
                           background: isExpanded ? 'var(--accent-weak)' : undefined,
                           cursor: 'pointer',
@@ -1417,114 +1018,35 @@ export default function EmailEvaluationPage({
                                 )}
 
 
-                                {/* 1. Customer Core Query (Collapsed/hidden by default, toggle to open) */}
-                                <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 10, padding: coreQueryOpen[item.message_id] ? '10px 14px 14px' : '9px 14px' }}>
-                                  <div
-                                    onClick={() => setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }))}
-                                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer', marginBottom: coreQueryOpen[item.message_id] ? 10 : 0 }}
-                                  >
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                                      <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
-                                        Customer Core Query
-                                      </span>
-                                      <span style={{ fontSize: 10, fontWeight: 600, padding: '1px 7px', borderRadius: 4, background: '#f1f5f9', color: '#475569', border: '1px solid #e2e8f0' }}>
-                                        AI Synthesized
-                                      </span>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }));
-                                      }}
-                                      style={{ fontSize: 11, fontWeight: 600, color: '#334155', padding: '2px 8px', borderRadius: 5, border: '1px solid #e2e8f0', background: '#FFFFFF', cursor: 'pointer' }}
-                                    >
-                                      {coreQueryOpen[item.message_id] ? 'Hide ▲' : 'View ▼'}
-                                    </button>
-                                  </div>
-                                  {coreQueryOpen[item.message_id] && (
-                                    <CustomerCoreQueryCard
-                                      threadSummary={item.thread_summary}
-                                      customerMessage={item.customer_message}
-                                      subjectLine={item.subject_line}
-                                      customerEmail={item.customer_email}
-                                      parameterScores={item.parameter_scores}
-                                      showHeader={false}
-                                    />
-                                  )}
-                                </div>
+                                <CxEmailCoreQueryToggle
+                                  isOpen={Boolean(coreQueryOpen[item.message_id])}
+                                  onToggle={() => setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }))}
+                                  threadSummary={item.thread_summary}
+                                  customerMessage={item.customer_message}
+                                  subjectLine={item.subject_line}
+                                  customerEmail={item.customer_email}
+                                  parameterScores={item.parameter_scores}
+                                />
 
-                                {/* 2. Inbound Customer Query Card (PCG style) */}
-                                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #e2e8f0', paddingBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#dbeafe', color: '#1d4ed8', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: 12 }}>
-                                        {(item.customer_email || 'C').charAt(0).toUpperCase()}
-                                      </div>
-                                      <div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                          <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>
-                                            {item.customer_email ? item.customer_email.split('@')[0] : 'Customer'}
-                                          </span>
-                                          <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 6px', borderRadius: 4, background: '#dbeafe', color: '#1e40af', border: '1px solid #bfdbfe', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                                            Customer
-                                          </span>
-                                        </div>
-                                        {item.customer_email && (
-                                          <div style={{ fontSize: 11, color: '#64748b' }}>{item.customer_email}</div>
-                                        )}
-                                      </div>
-                                    </div>
-                                    <span style={{ fontSize: 10, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                                      Inbound Query
-                                    </span>
-                                  </div>
-
-                                  {item.subject_line && (
-                                    <div style={{ fontSize: 12, fontWeight: 600, color: '#1e293b', background: '#FFFFFF', padding: '6px 10px', borderRadius: 6, border: '1px solid #e2e8f0' }}>
-                                      <span style={{ color: '#94a3b8', fontWeight: 400 }}>Subject: </span>
-                                      {item.subject_line}
-                                    </div>
-                                  )}
-
-                                  <div style={{ background: '#FFFFFF', padding: '12px 14px', borderRadius: 8, border: '1px solid #e2e8f0' }}>
-                                    <EmailMessageView
-                                      content={item.customer_message}
-                                      fallback="No inbound customer email text recorded."
-                                    />
-                                  </div>
-                                </div>
+                                <CxEmailInboundCard
+                                  customerEmail={item.customer_email}
+                                  subjectLine={item.subject_line}
+                                  customerMessage={item.customer_message}
+                                  showHistoryButton={false}
+                                />
 
                                 {/* Internal Working Notes (kept in CX format) */}
                                 {item.internal_notes && item.internal_notes.length > 0 && (
                                   <InternalNotesBlock notes={item.internal_notes} />
                                 )}
 
-                                {/* 3. Agent Outbound Reply Card (PCG style) */}
-                                <div style={{ background: '#FFFFFF', border: '1px solid #86efac', borderRadius: 12, padding: '14px 16px' }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid #f1f5f9', paddingBottom: 10, marginBottom: 12 }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                      <div style={{ width: 28, height: 28, borderRadius: 999, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
-                                        {(item.agent_name || 'A').charAt(0).toUpperCase()}
-                                      </div>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                        <span style={{ fontSize: 13, fontWeight: 700, color: '#0f172a' }}>{item.agent_name || 'Agent'}</span>
-                                        <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', padding: '1px 6px', borderRadius: 4, background: '#d1fae5', color: '#065f46', border: '1px solid #a7f3d0' }}>
-                                          IR
-                                        </span>
-                                      </div>
-                                    </div>
-                                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
-                                      {new Date(item.sent_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                    </span>
-                                  </div>
-                                  <div style={{ fontSize: 13, lineHeight: '1.6', color: 'var(--qa-text)', maxHeight: 420, overflowY: 'auto' }}>
-                                    <EmailMessageView
-                                      content={item.agent_reply_text}
-                                      fallback="No message content available."
-                                    />
-                                  </div>
-                                </div>
+                                <CxEmailOutboundCard
+                                  authorName={item.agent_name || 'Agent'}
+                                  role="agent"
+                                  sentAt={item.sent_at}
+                                  content={item.agent_reply_text}
+                                  isHighlighted
+                                />
 
                                 {tab === 'disputes' && item.dispute_status && item.dispute_status !== 'None' && (
                                   <div>

@@ -111,6 +111,30 @@ export async function storeDeleteScoringLock(chatId: string): Promise<void> {
   }
 }
 
+// --- Missed call-slot alert deduplication ---
+// Keyed by the offer's timestamp: a re-closed chat must not re-alert for the same
+// offer. Fails open, since a duplicate is cheaper than a missed callback.
+export async function storeClaimSlotAlert(chatId: string, offeredAt: string): Promise<boolean> {
+  if (!ready()) return true;
+  try {
+    const data = await kv_pipeline([['SET', `wint_slot_missed:${chatId}:${offeredAt}`, '1', 'EX', '2592000', 'NX']]);
+    const result = Array.isArray(data) ? data[0]?.result : data?.result;
+    return result === 'OK';
+  } catch {
+    console.warn(`[store] Slot alert KV error for chat ${chatId} — allowing alert`);
+    return true;
+  }
+}
+
+export async function storeReleaseSlotAlert(chatId: string, offeredAt: string): Promise<void> {
+  if (!ready()) return;
+  try {
+    await kv_pipeline([['DEL', `wint_slot_missed:${chatId}:${offeredAt}`]]);
+  } catch {
+    console.warn(`[store] Could not release slot alert claim for chat ${chatId}`);
+  }
+}
+
 // --- Webhook event_id deduplication ---
 // Prevents the same Robylon webhook event from being processed twice
 // (Robylon retries on timeout — both can arrive before scoring completes).

@@ -1,7 +1,9 @@
+import { callSearchTerms } from '@/lib/call-search';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { readConfig } from '@/lib/config';
 import { query } from '@/lib/cx/db';
+import { BOT_AGENT_IDS_SQL, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { extractDurationFromTranscript } from '@/lib/call-quality';
 import { reviewThreshold } from '@/lib/quality-thresholds';
@@ -40,7 +42,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const { searchParams } = new URL(req.url);
   log.info(ROUTE, 'params', { raw: req.url.split('?')[1] ?? '' });
 
-  // Resolve dispositions — admin sees ALL dispositions (unscoped), QA sees assigned (except Manorathi sees all)
+  // Reviewed vs pending mode
+  const reviewedMode = searchParams.get('reviewed') === 'true';
+
+  // Resolve dispositions — admin sees ALL dispositions (unscoped); QA sees assigned in the pending queue, all when reading reviewed calls
   const config = await readConfig();
   let dispositions: string[] = [];
   const map = config.qaDispositionMap ?? [];
@@ -49,11 +54,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const configUser = config.users.find((u: any) => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
   const userDisps = qaEntry?.dispositions ?? configUser?.assignedDispositions;
 
-  if (role === 'quality') {
+  if (role === 'quality' && !reviewedMode) {
     dispositions = userDisps ?? [];
-  } else if (role === 'admin') {
+  } else if (role === 'admin' || role === 'quality') {
     const rows = await query<{ d: string }>(
-      `SELECT DISTINCT call_disposition AS d FROM call_recordings WHERE call_disposition IS NOT NULL AND call_disposition != ''`
+      `SELECT DISTINCT call_disposition AS d FROM call_recordings
+       WHERE called_at >= NOW() - INTERVAL '60 days'
+         AND call_disposition IS NOT NULL AND call_disposition != ''
+       LIMIT 100`
     );
     dispositions = rows.map(r => r.d);
   } else {
@@ -72,15 +80,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const cleanMobile = mobile ? mobile.replace(/\D/g, '') : '';
   const hasMobile = Boolean(cleanMobile);
 
-  const isDirectLookup = hasCallId || hasMobile;
+  const search = (searchParams.get('q') || '').trim(); // one box: call id or phone
+
+  const isDirectLookup = hasCallId || hasMobile || Boolean(search);
 
   if (!dispositions.length && !isDirectLookup) {
     log.warn(ROUTE, 'no dispositions assigned to QA', { email, role });
     return NextResponse.json({ calls: [], total: 0 });
   }
-
-  // Reviewed vs pending mode
-  const reviewedMode = searchParams.get('reviewed') === 'true';
 
   // Optional narrowing by one or more dispositions within the QA's set
   const dispositionFilters = searchParams.getAll('disposition_filter').filter(d => dispositions.includes(d));
@@ -92,23 +99,11 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let baseWhere = '';
 
   if (!isDirectLookup) {
-    if (role === 'admin') {
-      sqlParams.push(effectiveDispositions);
-      const dispParam = paramIdx++;
-      baseWhere = reviewedMode
-        ? `ce.status = 'reviewed' AND (EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) OR ce.reviewed_by IS NOT NULL)`
-        : `EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) AND ce.status IN ('pending', 'reopened') AND ce.iqs_percent IS NOT NULL AND (ce.iqs_percent <= ${reviewThreshold(config, 'call')} OR ce.verdict = 'FAILED_CRITICAL' OR (ce.borderline_items IS NOT NULL AND ce.borderline_items::text NOT IN ('[]', 'null', ''))) AND (a.status IS NULL OR a.status != 'inactive')`;
-    } else {
-      sqlParams.push(effectiveDispositions);
-      const dispParam = paramIdx++;
-      if (reviewedMode) {
-        const emailIdx = paramIdx++;
-        sqlParams.push(email.toLowerCase());
-        baseWhere = `ce.status = 'reviewed' AND (EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) OR LOWER(COALESCE(ce.reviewed_by, '')) = $${emailIdx})`;
-      } else {
-        baseWhere = `EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) AND ce.status IN ('pending', 'reopened') AND ce.iqs_percent IS NOT NULL AND (ce.iqs_percent <= ${reviewThreshold(config, 'call')} OR ce.verdict = 'FAILED_CRITICAL' OR (ce.borderline_items IS NOT NULL AND ce.borderline_items::text NOT IN ('[]', 'null', ''))) AND (a.status IS NULL OR a.status != 'inactive')`;
-      }
-    }
+    sqlParams.push(effectiveDispositions);
+    const dispParam = paramIdx++;
+    baseWhere = reviewedMode
+      ? `ce.status = 'reviewed' AND (EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) OR ce.reviewed_by IS NOT NULL)`
+      : `EXISTS (SELECT 1 FROM unnest($${dispParam}::text[]) d WHERE LOWER(cr.call_disposition) = LOWER(d)) AND ce.status IN ('pending', 'reopened') AND ce.iqs_percent IS NOT NULL AND (ce.iqs_percent <= ${reviewThreshold(config, 'call')} OR ce.verdict = 'FAILED_CRITICAL' OR (ce.borderline_items IS NOT NULL AND ce.borderline_items::text NOT IN ('[]', 'null', ''))) AND (a.status IS NULL OR a.status != 'inactive')`;
   } else {
     // When searching directly by mobile number or call ID, match ALL calls across statuses, agents, and dispositions
     baseWhere = '1=1';
@@ -136,6 +131,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     extraWhere += ` AND (ct_cr.phone LIKE $${pIdx} OR ct_c.phone LIKE $${pIdx} OR c.phone_number LIKE $${pIdx})`;
     sqlParams.push(`%${noLeadingZero}%`);
     filters.mobile = noLeadingZero;
+  }
+
+  if (search) {
+    const { id, phone } = callSearchTerms(search);
+    const idIdx = paramIdx++;
+    const phoneIdx = paramIdx++;
+    extraWhere += ` AND (ce.call_id ILIKE $${idIdx} OR ce.chat_id ILIKE $${idIdx} OR ct_cr.phone ILIKE $${phoneIdx} OR ct_c.phone ILIKE $${phoneIdx} OR c.phone_number ILIKE $${phoneIdx})`;
+    sqlParams.push(`%${id}%`, `%${phone}%`);
   }
 
   const subDispos = searchParams.getAll('sub_disposition');
@@ -193,7 +196,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Agent / Interaction filter: all | human_only (default: human_only for QA if applicable or 'all')
   const agentFilter = searchParams.get('agent_filter') || 'all';
   if (agentFilter === 'human_only') {
-    extraWhere += ` AND (a.name IS NULL OR a.name NOT IN ('Robylon AI', 'Robylon Automation')) AND (ce.agent_id IS NULL OR ce.agent_id NOT IN (15, 447, 784))`;
+    extraWhere += ` AND (a.name IS NULL OR a.name NOT IN (${BOT_AGENT_NAMES_SQL})) AND (ce.agent_id IS NULL OR ce.agent_id NOT IN (${BOT_AGENT_IDS_SQL}))`;
     filters.agentFilter = 'human_only';
   }
 
@@ -201,43 +204,43 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const limit = Math.min(100, Math.max(1, parseInt(searchParams.get('limit') ?? '50')));
   const offset = (page - 1) * limit;
 
-  // Count query
-  const countRows = await query<{ total: string }>(
-    `SELECT COUNT(*) AS total
-     FROM call_evaluations ce
-     JOIN call_recordings cr ON cr.id = ce.call_id
-     LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
-     LEFT JOIN agents a ON a.id = ce.agent_id
-     LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
-     LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
-     WHERE ${baseWhere}${extraWhere}`,
-    sqlParams
-  );
-  const total = parseInt(countRows[0]?.total ?? '0');
-
-  // Data query
   const dataSqlParams = [...sqlParams, limit, offset];
   const limitParamIdx = paramIdx++;
   const offsetParamIdx = paramIdx++;
 
-  const rows = await query<any>(
-    `SELECT ce.call_id, COALESCE(ce.chat_id, cr.chat_id) as chat_id, COALESCE(a.name, 'Unknown') as agent_name,
-            ce.iqs_percent, ce.verdict, cr.called_at, cr.call_disposition, cr.call_sub_disposition,
-            cr.duration_seconds, cr.transcript, cr.language, cr.interruption_count, cr.dead_air_count,
-            ce.reviewed_by, ce.reviewed_at, ce.review_note, ce.status, ce.gates, ce.iqs_scores,
-            c.tags AS chat_tags,
-            COALESCE(ct_cr.phone, ct_c.phone, c.phone_number) AS mobile_number
-     FROM call_evaluations ce
-     JOIN call_recordings cr ON cr.id = ce.call_id
-     LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
-     LEFT JOIN agents a ON a.id = ce.agent_id
-     LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
-     LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
-     WHERE ${baseWhere}${extraWhere}
-     ORDER BY cr.called_at DESC NULLS LAST, ${reviewedMode ? 'ce.reviewed_at DESC NULLS LAST' : 'ce.scored_at DESC NULLS LAST'}
-     LIMIT $${limitParamIdx} OFFSET $${offsetParamIdx}`,
-    dataSqlParams
-  );
+  // Count and data queries in parallel
+  const [countRows, rows] = await Promise.all([
+    query<{ total: string }>(
+      `SELECT COUNT(*) AS total
+       FROM call_evaluations ce
+       JOIN call_recordings cr ON cr.id = ce.call_id
+       LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
+       LEFT JOIN agents a ON a.id = ce.agent_id
+       LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
+       LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
+       WHERE ${baseWhere}${extraWhere}`,
+      sqlParams
+    ),
+    query<any>(
+      `SELECT ce.call_id, COALESCE(ce.chat_id, cr.chat_id) as chat_id, COALESCE(a.name, 'Unknown') as agent_name,
+              ce.iqs_percent, ce.verdict, cr.called_at, cr.call_disposition, cr.call_sub_disposition,
+              cr.duration_seconds, cr.transcript, cr.language, cr.interruption_count, cr.dead_air_count,
+              ce.reviewed_by, ce.reviewed_at, ce.review_note, ce.status, ce.gates, ce.iqs_scores,
+              c.tags AS chat_tags,
+              COALESCE(ct_cr.phone, ct_c.phone, c.phone_number) AS mobile_number
+       FROM call_evaluations ce
+       JOIN call_recordings cr ON cr.id = ce.call_id
+       LEFT JOIN conversations c ON c.id = COALESCE(ce.chat_id, cr.chat_id)
+       LEFT JOIN agents a ON a.id = ce.agent_id
+       LEFT JOIN contacts ct_cr ON ct_cr.id = cr.contact_id
+       LEFT JOIN contacts ct_c ON ct_c.id = c.contact_id
+       WHERE ${baseWhere}${extraWhere}
+       ORDER BY cr.called_at DESC NULLS LAST, ${reviewedMode ? 'ce.reviewed_at DESC NULLS LAST' : 'ce.scored_at DESC NULLS LAST'}
+       LIMIT $${limitParamIdx} OFFSET $${offsetParamIdx}`,
+      dataSqlParams
+    ),
+  ]);
+  const total = parseInt(countRows[0]?.total ?? '0');
 
   const calls: CallToReviewRow[] = rows.map(r => {
     let dur = r.duration_seconds && r.duration_seconds > 0 ? Number(r.duration_seconds) : null;

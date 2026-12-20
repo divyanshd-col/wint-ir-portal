@@ -4,6 +4,8 @@ import { storeGetFlagThread, storeAppendFlagComment } from '@/lib/store';
 import type { IQSFlagComment } from '@/lib/store';
 import { randomUUID } from 'crypto';
 
+let disputeCommentsEnsured = false;
+
 // GET — load thread for a flag
 export async function GET(req: NextRequest) {
   const { session, response } = await requireRole(['admin', 'quality', 'tl', 'agent']);
@@ -73,9 +75,12 @@ export async function POST(req: NextRequest) {
   // Also sync to pcg_call_evaluations if flagId is a call
   try {
     const { query } = await import('@/lib/cx/db');
-    await query(
-      `ALTER TABLE pcg_call_evaluations ADD COLUMN IF NOT EXISTS dispute_comments JSONB DEFAULT '[]'::jsonb`
-    );
+    if (!disputeCommentsEnsured) {
+      await query(
+        `ALTER TABLE pcg_call_evaluations ADD COLUMN IF NOT EXISTS dispute_comments JSONB DEFAULT '[]'::jsonb`
+      );
+      disputeCommentsEnsured = true;
+    }
     await query(
       `UPDATE pcg_call_evaluations
        SET dispute_comments = COALESCE(dispute_comments, '[]'::jsonb) || $1::jsonb,
