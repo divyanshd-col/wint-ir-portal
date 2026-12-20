@@ -25,7 +25,7 @@ export function IsinCell({ g, p }: { g: IsinGroup; p: Platform }) {
   return (
     <div className={held.status === 'live' ? '' : C.muted} title={offers.map((o) => `${pct(o.xirrPct)} · ${months(o.tenureMonths)} · ${EARLY_EXIT.has(o.instrumentType) ? o.instrumentType : 'maturity'} · ${o.status.replace('_', ' ')}`).join('\n')}>
       <span className="font-semibold">{pct(held.xirrPct)}</span>
-      {more > 0 && <span className="ml-1 px-1 rounded bg-[var(--color-background-info)] text-[var(--color-text-info)] text-[10px]">+{more}</span>}
+      {more > 0 && <span className="ml-1 px-1 rounded bg-[var(--color-background-info)] text-[var(--color-text-info)] text-[11px]">+{more}</span>}
       <Muted>{months(held.tenureMonths)}{held.position !== null ? ` · #${held.position}` : ''}{held.status !== 'live' ? ` · ${held.status.replace('_', ' ')}` : ''}</Muted>
     </div>
   );

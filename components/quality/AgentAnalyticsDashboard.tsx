@@ -4,7 +4,7 @@ import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import Link from 'next/link';
 
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
-import DateRangePicker from '@/components/quality/DateRangePicker';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 // ─────────────────────────────── Types ────────────────────────────────────────
 
@@ -108,8 +108,6 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
   const [period, setPeriod] = useState<'7' | '30' | 'custom'>('30');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [showPicker, setShowPicker] = useState(false);
-  const timerangeRef = useRef<HTMLDivElement>(null);
 
   // ── Data ────────────────────────────────────────────────────────────────────
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -151,13 +149,13 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
 
   // ── Time range handler ──────────────────────────────────────────────────────
   function selectPeriod(p: '7' | '30') {
-    setPeriod(p); setShowPicker(false);
+    setPeriod(p);
     fetchData(p);
   }
 
   function applyCustom(from: string, to: string) {
     setCustomFrom(from); setCustomTo(to);
-    setPeriod('custom'); setShowPicker(false);
+    setPeriod('custom');
     fetchData('custom', from, to);
   }
 
@@ -227,33 +225,11 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
               <h1 className="dup-title" style={S({ fontSize: 24, fontWeight: 600, margin: 0 })}>My Analytics</h1>
 
               {/* Time range + date picker */}
-              <div ref={timerangeRef} style={S({ position: 'relative' })}>
-                <div style={S({ display: 'inline-flex', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' })}>
-                  {(['7', '30'] as const).map(p => (
-                    <button key={p} onClick={() => selectPeriod(p)} style={S({
-                      height: 32, padding: '0 14px', background: period === p ? 'var(--qa-text)' : 'transparent',
-                      border: 0, borderRight: '1px solid var(--qa-border)',
-                      fontSize: 13, color: period === p ? '#fff' : 'var(--qa-text-2)',
-                      cursor: 'pointer', fontFamily: 'inherit',
-                    })}>
-                      {p === '7' ? '7 days' : '30 days'}
-                    </button>
-                  ))}
-                  <button onClick={() => setShowPicker(v => !v)} style={S({
-                    height: 32, padding: '0 14px', background: period === 'custom' ? 'var(--qa-text)' : 'transparent',
-                    border: 0, fontSize: 13, color: period === 'custom' ? '#fff' : 'var(--qa-text-2)',
-                    cursor: 'pointer', fontFamily: 'inherit',
-                  })}>
-                    {period === 'custom' && customFrom ? `${customFrom} – ${customTo}` : 'Custom range'}
-                  </button>
-                </div>
-                {showPicker && (
-                  <DateRangePicker
-                    onApply={(from, to) => applyCustom(from, to)}
-                    onCancel={() => setShowPicker(false)}
-                  />
-                )}
-              </div>
+              <PeriodFilter
+                showAll={false}
+                value={{ period, customFrom, customTo }}
+                onChange={v => v.period === 'custom' ? applyCustom(v.customFrom!, v.customTo!) : selectPeriod(v.period as '7' | '30')}
+              />
             </div>
 
             {loading && (
@@ -276,7 +252,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                     const c = data.statCards[ch];
                     const isEmpty = ch === 'emails' ? (c.volume === 0 && c.iqs === null) : (c.volume === 0 && c.iqs === null && c.csat === null);
                     return (
-                      <div key={ch} style={S({ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: 20, minHeight: 132 })}>
+                      <div key={ch} className="stat-card" style={{ minHeight: 132 }}>
                         <div style={S({ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 12 })}>
                           {ch.charAt(0).toUpperCase() + ch.slice(1)}
                         </div>
@@ -289,7 +265,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                             <div key={item.label} style={S({ display: 'flex', alignItems: 'stretch' })}>
                               {idx > 0 && <span style={S({ width: 1, alignSelf: 'stretch', background: 'var(--qa-border)', marginTop: 2, marginBottom: 2 })} />}
                               <div style={S({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start', lineHeight: 1.1, padding: idx === 0 ? '0 18px 0 0' : '0 18px' })}>
-                                <span style={S({ fontSize: 24, fontWeight: 700, color: isEmpty ? 'var(--qa-text-4)' : 'var(--qa-text)', fontFamily: 'ui-monospace, monospace', lineHeight: 1 })}>
+                                <span style={S({ fontSize: 28, fontWeight: 600, color: isEmpty ? 'var(--qa-text-4)' : 'var(--qa-text)', fontFamily: 'ui-monospace, monospace', lineHeight: 1 })}>
                                   {item.value}
                                 </span>
                                 <span style={S({ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)', marginTop: 8 })}>

@@ -26,21 +26,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const response = NextResponse.json({
+    // The switch itself is the client's session update() (auth.ts jwt callback); this only checks it is allowed.
+    return NextResponse.json({
       success: true,
       activeDomain: domain,
       message: `Switched active workspace profile to ${domain.toUpperCase()}`,
     });
-
-    // Set cookie for middleware and client components (30 days persistence)
-    response.cookies.set('wint_active_domain', domain, {
-      path: '/',
-      httpOnly: false, // accessible to client scripts
-      sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60,
-    });
-
-    return response;
   } catch (err: any) {
     console.error('[switch-domain] Error switching profile domain:', err);
     return NextResponse.json({ error: 'Failed to switch workspace profile' }, { status: 500 });

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import WoWChart, { formatWeek, type TrendMetric } from '@/components/cx/WoWChart';
 
 interface WeekData {
   weekStart:          string;
@@ -20,13 +21,16 @@ const DownloadIcon = () => (
   </svg>
 );
 
-function clamp(n: number, lo = 8, hi = 100) {
-  return Math.max(lo, Math.min(hi, n));
-}
+const minutes = (secs: number) => {
+  const m = Math.floor(secs / 60);
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m ${Math.round(secs % 60)}s`;
+};
 
-function barHeightIQS(v: number)  { return clamp((v - 60) / 35 * 100); }
-function barHeightAuto(v: number) { return clamp(v * 1.4); }
-function barHeightTime(secs: number) { return clamp(35 + (secs - 180) * (50 / 300)); }
+const TREND_METRICS: TrendMetric[] = [
+  { key: 'iqsPct',            label: 'IQS avg',             domain: [0, 100],    format: v => `${v}` },
+  { key: 'automationPct',     label: 'Automation %',        domain: [0, 100],    format: v => `${v}%` },
+  { key: 'avgResolutionSecs', label: 'Avg Resolution Time', domain: [0, 'auto'], format: minutes, tick: v => `${Math.round(v / 60)}m` },
+];
 
 function downloadCSV(weeks: WeekData[], disposition: string) {
   const lines = [['Week','IQS Avg','Automation %','Avg Resolution Time'].join(',')];
@@ -116,96 +120,15 @@ export default function WoWTrendChart({ dispositions }: Props) {
           </div>
         </div>
 
-        {/* Bar chart */}
-        <div style={{
-          height: 240, position: 'relative', padding: '28px 12px 36px',
-          border: '1px dashed var(--qa-border)', borderRadius: 6, marginTop: 12,
-          background: `
-            linear-gradient(to right, transparent 0, transparent calc(100% - 1px), var(--qa-border-sub) calc(100% - 1px)),
-            linear-gradient(to bottom, var(--qa-border-sub) 1px, transparent 1px)
-          `,
-          backgroundSize: '20% 100%, 100% 25%',
-        }}>
-          {loading ? (
-            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--qa-text-3)', fontSize: 13 }}>
-              Loading…
-            </div>
-          ) : weeks.length === 0 ? (
-            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--qa-text-3)', fontSize: 13 }}>
-              No data for this period
-            </div>
-          ) : (
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '100%', gap: 8 }}>
-              {weeks.map(w => (
-                <div key={w.weekStart} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, flex: 1, height: '100%' }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 6, height: '100%', width: '100%', justifyContent: 'center', paddingTop: 18 }}>
-                    {/* IQS bar */}
-                    {w.iqsPct != null && (
-                      <div style={{ width: 22, height: `${barHeightIQS(w.iqsPct)}%`, position: 'relative', borderRadius: '2px 2px 0 0', background: 'var(--qa-gray-700)', flexShrink: 0 }}>
-                        <span style={{ position: 'absolute', top: -18, left: '50%', transform: 'translateX(-50%)', fontSize: 11, color: 'var(--qa-text-2)', fontFamily: 'ui-monospace, monospace', whiteSpace: 'nowrap' }}>
-                          {w.iqsPct}
-                        </span>
-                      </div>
-                    )}
-                    {/* Automation bar */}
-                    {w.automationPct != null && (
-                      <div style={{
-                        width: 22, height: `${barHeightAuto(w.automationPct)}%`, position: 'relative',
-                        borderRadius: '2px 2px 0 0', flexShrink: 0,
-                        background: 'var(--qa-fill-med)',
-                        backgroundImage: 'repeating-linear-gradient(45deg, transparent 0 4px, rgba(0,0,0,0.06) 4px 8px)',
-                      }}>
-                        <span style={{ position: 'absolute', top: -18, left: '50%', transform: 'translateX(-50%)', fontSize: 11, color: 'var(--qa-text-2)', fontFamily: 'ui-monospace, monospace', whiteSpace: 'nowrap' }}>
-                          {w.automationPct}%
-                        </span>
-                      </div>
-                    )}
-                    {/* Resolution time bar */}
-                    {w.avgResolutionSecs != null && (
-                      <div style={{
-                        width: 22, height: `${barHeightTime(w.avgResolutionSecs)}%`, position: 'relative',
-                        borderRadius: '2px 2px 0 0', flexShrink: 0,
-                        background: 'var(--qa-text-3)',
-                        backgroundImage: 'repeating-linear-gradient(-45deg, transparent 0 4px, rgba(255,255,255,0.25) 4px 8px)',
-                      }}>
-                        <span style={{ position: 'absolute', top: -18, left: '50%', transform: 'translateX(-50%)', fontSize: 11, color: 'var(--qa-text-2)', fontFamily: 'ui-monospace, monospace', whiteSpace: 'nowrap' }}>
-                          {w.avgResolutionLabel}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--qa-text-2)', textAlign: 'center' }}>
-                    {w.weekLabel}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Legend */}
-      <div style={{ display: 'flex', gap: 20, padding: '16px 24px 24px', fontSize: 12, color: 'var(--qa-text-2)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ width: 14, height: 10, borderRadius: 2, background: 'var(--qa-gray-700)', display: 'inline-block' }} />
-          IQS avg
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{
-            width: 14, height: 10, borderRadius: 2, display: 'inline-block',
-            background: 'var(--qa-fill-med)',
-            backgroundImage: 'repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,0.08) 3px 6px)',
-          }} />
-          Automation %
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{
-            width: 14, height: 10, borderRadius: 2, display: 'inline-block',
-            background: 'var(--qa-text-3)',
-            backgroundImage: 'repeating-linear-gradient(-45deg, transparent 0 3px, rgba(255,255,255,0.25) 3px 6px)',
-          }} />
-          Avg Resolution Time
-        </div>
+        {loading || weeks.length === 0 ? (
+          <div style={{ height: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--qa-text-3)', fontSize: 13 }}>
+            {loading ? 'Loading…' : 'No data for this period'}
+          </div>
+        ) : (
+          <div style={{ marginTop: 12 }}>
+            <WoWChart data={weeks.map(w => ({ ...w, week: formatWeek(w.weekStart) }))} metrics={TREND_METRICS} />
+          </div>
+        )}
       </div>
     </div>
   );

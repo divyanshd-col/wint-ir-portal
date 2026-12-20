@@ -75,7 +75,7 @@ export default function QualityThresholdsSection({ initial, initialDisputeOwner 
             <input
               id={`thr-${r.key}`} type="number" min={0} max={100} step={1} value={vals[r.key]}
               onChange={e => setVals(v => ({ ...v, [r.key]: e.target.value }))}
-              className="w-24 shrink-0 border border-gray-200 rounded-xl px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+              className="w-24 shrink-0 border border-gray-200 rounded-xl px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-accent"
             />
           </div>
         ))}
@@ -85,7 +85,7 @@ export default function QualityThresholdsSection({ initial, initialDisputeOwner 
           <button
             onClick={() => save({ chatReview: num('chatReview'), callReview: num('callReview'), emailReview: num('emailReview') })}
             disabled={saving || invalid || !dirty}
-            className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition"
+            className="ui-btn ui-btn-primary transition"
           >{saving ? 'Saving…' : 'Save'}</button>
           <button
             onClick={() => save(DEFAULT_QUALITY_THRESHOLDS)} disabled={saving}
@@ -114,7 +114,7 @@ export default function QualityThresholdsSection({ initial, initialDisputeOwner 
         {ownerError && <p role="alert" className="text-xs text-red-600">{ownerError}</p>}
         <button
           onClick={saveOwner} disabled={savingOwner || owner === savedOwner}
-          className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition"
+          className="ui-btn ui-btn-primary transition"
         >{savingOwner ? 'Saving…' : 'Save'}</button>
       </div>
 

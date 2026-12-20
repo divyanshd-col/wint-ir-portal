@@ -635,7 +635,7 @@ export default function SettingsClient({
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-3">
               <h3 className="text-sm font-bold text-gray-900">QA Scoring Model</h3>
               <select value={scoringModel} onChange={e => switchScoringModel(e.target.value)}
-                className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30 min-w-[240px]">
+                className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-accent min-w-[240px]">
                 {SCORING_MODELS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
               <p className="text-xs text-gray-400">Used for chat QA (IQS) scoring. Claude models need an Anthropic key; without one scoring falls back to Gemini 3.6 Flash.</p>
@@ -647,7 +647,7 @@ export default function SettingsClient({
               <div className="flex rounded-xl overflow-hidden border border-gray-200 w-fit">
                 {(['gemini', 'claude'] as const).map(p => (
                   <button key={p} onClick={() => switchProvider(p)}
-                    className={`px-6 py-2 text-sm font-semibold transition ${llmProvider === p ? 'bg-[#1f7a4d] text-white' : 'bg-white text-gray-500 hover:text-gray-800'}`}>
+                    className={`px-6 py-2 text-sm font-semibold transition ${llmProvider === p ? 'bg-accent text-accent-on' : 'bg-white text-gray-500 hover:text-gray-800'}`}>
                     {p === 'gemini' ? 'Gemini' : 'Claude'}
                   </button>
                 ))}
@@ -658,7 +658,7 @@ export default function SettingsClient({
                   <div>
                     <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">Routing Model</label>
                     <select value={geminiModel} onChange={e => switchGeminiModel(e.target.value)}
-                      className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30 min-w-[240px]">
+                      className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-accent min-w-[240px]">
                       <optgroup label="Gemini 3">
                         <option value="gemini-3-flash-preview">3 Flash (default)</option>
                       </optgroup>
@@ -679,7 +679,7 @@ export default function SettingsClient({
                     <div className="flex rounded-xl overflow-hidden border border-gray-200 w-fit">
                       {([1, 2, 3, 4, 5] as const).map(k => (
                         <button key={k} onClick={() => switchGeminiKey(k)}
-                          className={`w-10 py-2 text-sm font-semibold transition ${activeGeminiKey === k ? 'bg-[#1f7a4d] text-white' : geminiKeysSet[k] ? 'bg-white text-gray-700 hover:bg-gray-50' : 'bg-white text-gray-300 hover:bg-gray-50'}`}
+                          className={`w-10 py-2 text-sm font-semibold transition ${activeGeminiKey === k ? 'bg-accent text-accent-on' : geminiKeysSet[k] ? 'bg-white text-gray-700 hover:bg-gray-50' : 'bg-white text-gray-300 hover:bg-gray-50'}`}
                           title={geminiKeysSet[k] ? `Key ${k} (set)` : `Key ${k} (not set)`}>
                           {k}
                         </button>
@@ -688,15 +688,15 @@ export default function SettingsClient({
                     <p className="text-xs text-gray-400 mt-1">{geminiKeysSet[activeGeminiKey] ? `✓ Key ${activeGeminiKey} configured` : `Key ${activeGeminiKey} not set`}</p>
                     {editingKeySlot !== activeGeminiKey ? (
                       <button onClick={() => setEditingKeySlot(activeGeminiKey)}
-                        className="mt-2 text-xs text-[#1f7a4d] font-semibold hover:underline">
+                        className="mt-2 text-xs text-accent font-semibold hover:underline">
                         {geminiKeysSet[activeGeminiKey] ? `Replace Key ${activeGeminiKey}` : `+ Set Key ${activeGeminiKey}`}
                       </button>
                     ) : (
                       <div className="mt-2 flex gap-2 max-w-sm">
                         <input type="password" value={newKeyInput} onChange={e => setNewKeyInput(e.target.value)} placeholder="AIza..."
-                          className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                          className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                         <button onClick={() => saveNewKey(activeGeminiKey)} disabled={savingNewKey || !newKeyInput.trim()}
-                          className="px-4 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                          className="ui-btn ui-btn-primary transition">
                           {savingNewKey ? 'Saving…' : 'Save'}
                         </button>
                         <button onClick={() => { setEditingKeySlot(null); setNewKeyInput(''); }}
@@ -720,9 +720,9 @@ export default function SettingsClient({
                   ) : (
                     <div className="flex gap-2 max-w-sm">
                       <input type="password" value={anthropicKey} onChange={e => setAnthropicKey(e.target.value)} placeholder="sk-ant-..."
-                        className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                        className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                       <button onClick={saveAnthropicKey} disabled={savingAnthropicKey || !anthropicKey.trim()}
-                        className="px-4 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                        className="ui-btn ui-btn-primary transition">
                         {savingAnthropicKey ? 'Saving…' : 'Save'}
                       </button>
                     </div>
@@ -747,7 +747,7 @@ export default function SettingsClient({
                     </div>
                   ) : (
                     <input type="password" value={iqsGeminiKey} onChange={e => setIqsGeminiKey(e.target.value)} placeholder="AIza..."
-                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                   )}
                 </div>
                 <div>
@@ -759,13 +759,13 @@ export default function SettingsClient({
                     </div>
                   ) : (
                     <input type="password" value={iqsAnthropicKey} onChange={e => setIqsAnthropicKey(e.target.value)} placeholder="sk-ant-..."
-                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                      className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                   )}
                 </div>
               </div>
               {(iqsGeminiKey.trim() || iqsAnthropicKey.trim()) && (
                 <button onClick={saveIqsKeys} disabled={savingIqsKeys}
-                  className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                  className="ui-btn ui-btn-primary transition">
                   {savingIqsKeys ? 'Saving…' : 'Save IQS Keys'}
                 </button>
               )}
@@ -780,7 +780,7 @@ export default function SettingsClient({
                 </div>
                 <button
                   onClick={toggleHistory}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${historyEnabled ? 'bg-[#1f7a4d]' : 'bg-gray-200'}`}
+                  className={`relative w-12 h-6 rounded-full transition-colors ${historyEnabled ? 'bg-accent' : 'bg-gray-200'}`}
                 >
                   <span className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-all ${historyEnabled ? 'left-7' : 'left-1'}`} />
                 </button>
@@ -796,7 +796,7 @@ export default function SettingsClient({
                 </div>
                 <button
                   onClick={toggleCallAnalysis}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${callAnalysisEnabled ? 'bg-[#1f7a4d]' : 'bg-gray-200'}`}
+                  className={`relative w-12 h-6 rounded-full transition-colors ${callAnalysisEnabled ? 'bg-accent' : 'bg-gray-200'}`}
                 >
                   <span className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-all ${callAnalysisEnabled ? 'left-7' : 'left-1'}`} />
                 </button>
@@ -812,7 +812,7 @@ export default function SettingsClient({
                 </div>
                 <button
                   onClick={toggleCxDashboard}
-                  className={`relative w-12 h-6 rounded-full transition-colors ${cxDashboardEnabled ? 'bg-[#1f7a4d]' : 'bg-gray-200'}`}
+                  className={`relative w-12 h-6 rounded-full transition-colors ${cxDashboardEnabled ? 'bg-accent' : 'bg-gray-200'}`}
                 >
                   <span className={`absolute top-1 w-4 h-4 bg-white rounded-full shadow transition-all ${cxDashboardEnabled ? 'left-7' : 'left-1'}`} />
                 </button>
@@ -861,17 +861,17 @@ export default function SettingsClient({
                               onKeyDown={e => { if (e.key === 'Enter') saveDocName(url); if (e.key === 'Escape') setEditingDocId(null); }}
                               placeholder="Document name…"
                               autoFocus
-                              className="flex-1 border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+                              className="flex-1 border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                             />
-                            <button onClick={() => saveDocName(url)} className="text-xs px-2 py-1 bg-[#1f7a4d] text-white rounded-lg font-semibold hover:bg-[#1a6a42] transition">Save</button>
-                            <button onClick={() => setEditingDocId(null)} className="text-xs px-2 py-1 border border-gray-200 text-gray-500 rounded-lg hover:bg-gray-100 transition">Cancel</button>
+                            <button onClick={() => saveDocName(url)} className="ui-btn ui-btn-primary ui-btn-sm transition">Save</button>
+                            <button onClick={() => setEditingDocId(null)} className="ui-btn ui-btn-sm transition">Cancel</button>
                           </div>
                         ) : (
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-medium text-gray-800 truncate" title={url}>{docDisplayName(url)}</span>
                             <button
                               onClick={() => { setEditingDocId(driveId); setEditingDocName(docNames[driveId] || ''); }}
-                              className="text-[10px] text-gray-400 hover:text-[#1f7a4d] opacity-0 group-hover:opacity-100 transition shrink-0"
+                              className="text-[11px] text-gray-400 hover:text-accent opacity-0 group-hover:opacity-100 transition shrink-0"
                               title="Rename"
                             >
                               Rename
@@ -883,7 +883,7 @@ export default function SettingsClient({
                         )}
                       </div>
                       <div className="flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 transition">
-                        <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs text-[#1f7a4d] hover:underline">Open</a>
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs text-accent hover:underline">Open</a>
                         <button onClick={() => removeDoc(url)} className="text-gray-400 hover:text-red-500 transition" title="Remove">
                           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 4h12M5 4V2h6v2M6 7v6M10 7v6M3 4l1 10h8l1-10" /></svg>
                         </button>
@@ -898,15 +898,15 @@ export default function SettingsClient({
                 <div className="flex gap-2">
                   <input type="url" value={newUrl} onChange={e => setNewUrl(e.target.value)}
                     placeholder="https://docs.google.com/document/d/..."
-                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                 </div>
                 <div className="flex gap-2">
                   <input type="text" value={newDocName} onChange={e => setNewDocName(e.target.value)}
                     onKeyDown={e => e.key === 'Enter' && addDoc()}
                     placeholder="Display name (e.g. KYC Process Guide)"
-                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                   <button onClick={addDoc} disabled={addingDoc || !newUrl.trim()}
-                    className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                    className="ui-btn ui-btn-primary transition">
                     {addingDoc ? 'Adding…' : '+ Add'}
                   </button>
                 </div>
@@ -1005,7 +1005,7 @@ export default function SettingsClient({
               </div>
               <a
                 href="/tokens"
-                className="px-4 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] transition inline-flex items-center gap-2 shadow-xs"
+                className="px-4 py-2 bg-accent text-accent-on rounded-xl text-sm font-semibold hover:bg-accent-hover transition inline-flex items-center gap-2 shadow-xs"
               >
                 <span>Open Full Dashboard</span>
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
@@ -1022,7 +1022,7 @@ export default function SettingsClient({
               <div className="pt-2">
                 <a
                   href="/tokens"
-                  className="inline-flex items-center gap-2 text-sm font-semibold text-[#1f7a4d] hover:underline"
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline"
                 >
                   View Model Breakdown, Cost Calculations &amp; Charts →
                 </a>
@@ -1051,9 +1051,9 @@ export default function SettingsClient({
               ) : (
                 <div className="flex gap-2 max-w-sm">
                   <input type="password" value={slackToken} onChange={e => setSlackToken(e.target.value)} placeholder="xoxp-... user token"
-                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                   <button onClick={saveSlackToken} disabled={savingSlack || !slackToken.trim()}
-                    className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                    className="ui-btn ui-btn-primary transition">
                     {savingSlack ? 'Saving…' : slackSaved ? '✓' : 'Save'}
                   </button>
                 </div>
@@ -1076,9 +1076,9 @@ export default function SettingsClient({
               ) : (
                 <div className="flex gap-2 max-w-sm">
                   <input type="password" value={pyannoteKey} onChange={e => setPyannoteKey(e.target.value)} placeholder="API key"
-                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30" />
+                    className="flex-1 border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent" />
                   <button onClick={savePyannoteKey} disabled={savingPyannote || !pyannoteKey.trim()}
-                    className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+                    className="ui-btn ui-btn-primary transition">
                     {savingPyannote ? 'Saving…' : pyannoteSaved ? '✓' : 'Save'}
                   </button>
                 </div>
@@ -1112,13 +1112,13 @@ export default function SettingsClient({
                     value={qualitySheetUrl}
                     onChange={e => setQualitySheetUrl(e.target.value)}
                     placeholder="https://script.google.com/macros/s/.../exec"
-                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30 font-mono"
+                    className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent font-mono"
                   />
                 </div>
                 <button
                   onClick={saveQualitySheet}
                   disabled={savingSheet || !qualitySheetUrl.trim()}
-                  className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition"
+                  className="ui-btn ui-btn-primary transition"
                 >
                   {savingSheet ? 'Saving…' : sheetSaved ? '✓ Saved' : 'Save'}
                 </button>

@@ -94,7 +94,7 @@ export default function CorrectionPanel({
             value={correctedAnswer}
             onChange={e => { setCorrectedAnswer(e.target.value); setError(''); }}
             rows={6}
-            className="w-full bg-white border border-amber-200 rounded-xl px-3.5 py-3 text-[13.5px] text-[#111827] leading-[1.6] focus:outline-none focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400/60 resize-none transition"
+            className="w-full bg-white border border-amber-200 rounded-xl px-3.5 py-3 text-[13.5px] text-content leading-[1.6] focus:outline-none focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400/60 resize-none transition"
           />
         </div>
         <div>
@@ -106,7 +106,7 @@ export default function CorrectionPanel({
             value={agentNote}
             onChange={e => setAgentNote(e.target.value)}
             placeholder="e.g. Wrong escalation channel, incorrect SLA mentioned..."
-            className="w-full bg-white border border-amber-200 rounded-xl px-3.5 py-2.5 text-[13px] text-[#111827] focus:outline-none focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400/60 placeholder-gray-400 transition"
+            className="w-full bg-white border border-amber-200 rounded-xl px-3.5 py-2.5 text-[13px] text-content focus:outline-none focus:ring-2 focus:ring-amber-400/40 focus:border-amber-400/60 placeholder-gray-400 transition"
           />
         </div>
         {sourceChunks.length > 0 && (

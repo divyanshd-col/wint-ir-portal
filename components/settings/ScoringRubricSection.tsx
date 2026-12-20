@@ -8,7 +8,7 @@ interface Row { key: string; name: string; weight: string; description: string; 
 const toRows = (params: EvaluationParameterConfig[]): Row[] =>
   params.map(p => ({ key: p.key, name: p.name, weight: String(p.defaultWeight), description: p.description, instructions: p.instructions }));
 
-const field = 'w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30';
+const field = 'w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent';
 
 /** Settings → Scoring Rubric: the email QA parameters (name, weight, help text, and what the evaluator is told). */
 export default function ScoringRubricSection({ initial, onSaved }: { initial: EvaluationParameterConfig[]; onSaved: (msg: string) => void }) {
@@ -68,10 +68,10 @@ export default function ScoringRubricSection({ initial, onSaved }: { initial: Ev
                     Weight
                     <input
                       aria-label={`${r.name} weight`} type="number" min={0} max={100} step={1} value={r.weight}
-                      onChange={e => set(r.key, { weight: e.target.value })} className="w-20 border border-gray-200 rounded-xl px-3 py-2 text-sm text-right text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+                      onChange={e => set(r.key, { weight: e.target.value })} className="w-20 border border-gray-200 rounded-xl px-3 py-2 text-sm text-right text-gray-900 focus:outline-none focus:ring-2 focus:ring-accent"
                     />
                   </label>
-                  <button type="button" onClick={() => setOpen(isOpen ? null : r.key)} aria-expanded={isOpen} className="text-xs text-[#1f7a4d] font-semibold hover:underline w-16 text-right">
+                  <button type="button" onClick={() => setOpen(isOpen ? null : r.key)} aria-expanded={isOpen} className="text-xs text-accent font-semibold hover:underline w-16 text-right">
                     {isOpen ? 'Hide' : 'Edit text'}
                   </button>
                 </div>
@@ -100,7 +100,7 @@ export default function ScoringRubricSection({ initial, onSaved }: { initial: Ev
             <button onClick={onReset} disabled={saving} className="text-xs text-gray-400 hover:text-gray-600 underline disabled:opacity-50">Reset to defaults</button>
             <button
               onClick={onSave} disabled={saving || !dirty || !totalOk || badWeight || empty}
-              className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition"
+              className="ui-btn ui-btn-primary transition"
             >{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </div>

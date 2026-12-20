@@ -58,9 +58,9 @@ function RoleBadge({ role }: { role: string }) {
     border = '#bfdbfe';
     label = 'AGENT';
   } else if (r === 'tl') {
-    bg = '#f3e8ff';
-    color = '#6b21a8';
-    border = '#e9d5ff';
+    bg = 'var(--alt-bg)';
+    color = 'var(--alt-fg)';
+    border = 'var(--alt-bd)';
     label = 'TEAM LEAD';
   } else if (r === 'quality' || r === 'qa' || r === 'admin') {
     bg = '#ecfdf5';
@@ -300,9 +300,9 @@ export function DisputeThread({
                     <span style={{
                       fontSize: 10,
                       fontWeight: 600,
-                      background: '#f3e8ff',
-                      color: '#6b21a8',
-                      border: '1px solid #e9d5ff',
+                      background: 'var(--alt-bg)',
+                      color: 'var(--alt-fg)',
+                      border: '1px solid var(--alt-bd)',
                       borderRadius: 4,
                       padding: '1px 5px',
                     }}>

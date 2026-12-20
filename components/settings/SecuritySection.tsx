@@ -69,7 +69,7 @@ export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
               type="password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
               placeholder="Enter current password"
             />
           </div>
@@ -81,7 +81,7 @@ export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
               placeholder="At least 8 characters"
             />
           </div>
@@ -93,7 +93,7 @@ export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1f7a4d]/30"
+              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
               placeholder="Repeat new password"
             />
           </div>
@@ -107,7 +107,7 @@ export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
           type="button"
           onClick={changePassword}
           disabled={changingPassword || !currentPassword || !newPassword || !confirmPassword}
-          className="px-5 py-2 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition cursor-pointer"
+          className="ui-btn ui-btn-primary transition cursor-pointer"
         >
           {changingPassword ? 'Saving…' : 'Update Password'}
         </button>

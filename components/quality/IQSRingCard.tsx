@@ -1,37 +1,14 @@
+import ScoreRing from './ScoreRing';
+
 interface Props {
   data:    { chat: number | null; call: number | null; email: number | null } | null;
   loading: boolean;
 }
 
-const RADIUS = 27;
-const CIRC   = 2 * Math.PI * RADIUS; // ≈ 169.6
-
 function Ring({ value, label }: { value: number | null; label: string }) {
-  const offset = value != null ? CIRC * (1 - value / 100) : CIRC;
-  const hasData = value != null;
-
   return (
     <div>
-      <div style={{ width: 64, height: 64, position: 'relative' }}>
-        <svg width="64" height="64" viewBox="0 0 64 64" style={{ transform: 'rotate(-90deg)' }}>
-          <circle cx="32" cy="32" r={RADIUS} stroke="var(--qa-fill-med)" strokeWidth="6" fill="none" />
-          {hasData && (
-            <circle
-              cx="32" cy="32" r={RADIUS}
-              stroke="var(--qa-gray-700)" strokeWidth="6" fill="none"
-              strokeDasharray={CIRC}
-              strokeDashoffset={offset}
-              strokeLinecap="round"
-            />
-          )}
-        </svg>
-        <div style={{
-          position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 16, fontWeight: 700, color: hasData ? 'var(--qa-text)' : 'var(--qa-text-3)',
-        }}>
-          {hasData ? value : '—'}
-        </div>
-      </div>
+      <ScoreRing score={value} />
       <div style={{ fontSize: 11, color: 'var(--qa-text-2)', textAlign: 'center', marginTop: 4 }}>
         {label}
       </div>
@@ -41,9 +18,8 @@ function Ring({ value, label }: { value: number | null; label: string }) {
 
 export default function IQSRingCard({ data, loading }: Props) {
   return (
-    <div style={{
-      background: 'var(--qa-card)', border: '1px solid var(--qa-border)',
-      borderRadius: 8, padding: 20, minHeight: 132,
+    <div className="stat-card" style={{
+      minHeight: 132,
       display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
     }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

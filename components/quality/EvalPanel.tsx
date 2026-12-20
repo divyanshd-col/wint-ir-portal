@@ -1,5 +1,6 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
+import ScoreRing from './ScoreRing';
 import { useSession } from 'next-auth/react';
 import {
   PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, isJunkDisposition,
@@ -72,36 +73,6 @@ interface TMessage {
   content:      string;
   timestamp?:   string;
   sender_type?: string;
-}
-
-// ── SVG Score Ring ────────────────────────────────────────────────────────────
-
-function ScoreRing({ score }: { score: number | null }) {
-  if (score == null) {
-    return (
-      <svg width="64" height="64" viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
-        <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-fill-med)" strokeWidth="5" />
-        <text x="32" y="33" textAnchor="middle" dominantBaseline="central"
-          fontSize="14" fontWeight="700" fill="var(--qa-text-3)" fontFamily="inherit">
-          NIL
-        </text>
-      </svg>
-    );
-  }
-  const RING_C   = 169.6;
-  const offset   = ((100 - Math.max(0, Math.min(100, score))) / 100 * RING_C).toFixed(1);
-  return (
-    <svg width="64" height="64" viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
-      <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-fill-med)" strokeWidth="5" />
-      <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-gray-700)" strokeWidth="5"
-        strokeLinecap="round" strokeDasharray="169.6" strokeDashoffset={offset}
-        transform="rotate(-90 32 32)" style={{ transition: 'stroke-dashoffset 0.3s' }} />
-      <text x="32" y="33" textAnchor="middle" dominantBaseline="central"
-        fontSize="18" fontWeight="700" fill="var(--qa-text)" fontFamily="inherit">
-        {score}
-      </text>
-    </svg>
-  );
 }
 
 function ScoreBadge({ score }: { score?: string | number | null | boolean }) {

@@ -69,8 +69,8 @@ export default function PageNav({ role, isAdmin, skills: propSkills, flags }: Pa
     !!flags?.callAnalysis && can('call_analysis:access') && { href: '/call-analysis', label: 'Call Analysis', icon: ICONS.call },
   ].filter(Boolean) as { href: string; label: string; icon: React.ReactNode }[];
 
-  // Admins, team leads and IR agents have their own sidebar everywhere (components/tl/TLNav.tsx).
-  if (['admin', 'tl', 'agent'].includes(userRole)) return null;
+  // Admins, team leads, QA and IR agents have their own sidebar everywhere (components/tl/TLNav.tsx).
+  if (['admin', 'tl', 'quality', 'agent'].includes(userRole)) return null;
 
   // A sidebar that only repeats the page it sits on is noise: show it once there is somewhere else to go.
   if (items.length <= 1) return null;

@@ -38,12 +38,12 @@ export interface CategoryBadgeConfig {
 export const CATEGORY_BADGE_STYLES: Record<PcgProductCategory, CategoryBadgeConfig> = {
   AIF: {
     label: 'AIF',
-    bgLight: 'bg-purple-100',
-    textLight: 'text-purple-800',
-    borderLight: 'border-purple-200',
-    bgDark: 'dark:bg-purple-950/60',
-    textDark: 'dark:text-purple-300',
-    borderDark: 'dark:border-purple-800',
+    bgLight: 'bg-cyan-100',
+    textLight: 'text-cyan-800',
+    borderLight: 'border-cyan-200',
+    bgDark: 'dark:bg-cyan-950/60',
+    textDark: 'dark:text-cyan-300',
+    borderDark: 'dark:border-cyan-800',
   },
   PMS: {
     label: 'PMS',
