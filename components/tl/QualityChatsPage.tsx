@@ -137,6 +137,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
   const [iqsMax, setIqsMax] = useState('');
   const [csat, setCsat] = useState<string[]>([]);
   const [disputeFilter, setDisputeFilter] = useState('');
+  const [compliance, setCompliance] = useState('');
 
   // Auto-expand target chat
   const autoExpandedRef = React.useRef(false);
@@ -163,6 +164,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
       if (iqsMin) params.set('iqs_min', iqsMin);
       if (iqsMax) params.set('iqs_max', iqsMax);
       if (disputeFilter) params.set('dispute_status', disputeFilter);
+      if (compliance) params.set('compliance', compliance);
       csat.forEach(v => params.append('csat', v));
       const res = await fetch(`/api/cx/tl/chats?${params}`);
       if (!res.ok) return;
@@ -175,11 +177,11 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
     } finally {
       setLoading(false);
     }
-  }, [chatIdSearch, agent, from, to, iqsMin, iqsMax, csat, disputeFilter, limit, onTotalChange]);
+  }, [chatIdSearch, agent, from, to, iqsMin, iqsMax, csat, disputeFilter, compliance, limit, onTotalChange]);
 
   useEffect(() => { fetchChats(page); }, [fetchChats, page]);
 
-  useEffect(() => { setPage(1); }, [chatIdSearch, agent, from, to, iqsMin, iqsMax, csat, disputeFilter, limit]);
+  useEffect(() => { setPage(1); }, [chatIdSearch, agent, from, to, iqsMin, iqsMax, csat, disputeFilter, compliance, limit]);
 
   const totalPages = Math.ceil(total / limit);
 
@@ -197,9 +199,10 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
           rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
           multiItem('CSAT', csat, ['5', '3', '1'].map(v => ({ value: v, label: csatLabel(v) ?? v })), setCsat),
           dateItem(from, to, (f, t) => { setFrom(f); setTo(t); }),
+          listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
           listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
         ]}
-        onReset={() => { setChatIdSearch(''); setAgent(''); setFrom(''); setTo(''); setIqsMin(''); setIqsMax(''); setCsat([]); setDisputeFilter(''); setPage(1); }}
+        onReset={() => { setChatIdSearch(''); setAgent(''); setFrom(''); setTo(''); setIqsMin(''); setIqsMax(''); setCsat([]); setDisputeFilter(''); setCompliance(''); setPage(1); }}
         search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
         pageSize={limit} onPageSize={n => { setLimit(n); setPage(1); }}
       />
@@ -590,11 +593,10 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                   {/* Dispute detail: agent note + challenged params + eval panel */}
                   {expandedId === d.chatId && (
                     <>
-                      {/* Note + challenged params row */}
-                      <tr>
-                        <td colSpan={colCount} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border-sub)', background: 'var(--qa-gray-50)' }}>
-                          <div style={{ display: 'flex', gap: 16, alignItems: 'stretch' }}>
-                            <div style={{ flex: '2 1 0', minWidth: 0, display: 'grid' }}>
+                      <EvalPanel
+                        thread={<>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                            <div style={{ minWidth: 0, display: 'grid' }}>
                               <DisputeThread
                                 flagId={d.flagId}
                                 agentNote={d.agentNote}
@@ -603,7 +605,6 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                                 raisedByRole={d.raisedByRole || (d.raisedBy === 'TL' ? 'tl' : 'agent')}
                                 raisedByName={d.raisedByName || d.agentName}
                                 reviewedBy={(d as any).reviewedBy}
-                                flush
                                 reviewerRole={d.status === 'tl_resolved' ? 'tl' : ((d as any).reviewedByRole || 'quality')}
                                 flaggedAt={(d as any).flaggedAt || d.raisedAt}
                                 reviewedAt={(d as any).reviewedAt}
@@ -613,7 +614,7 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                             {(d.challengedParams.length > 0 || status === 'pending') && (
                               <>
                                 {d.challengedParams.length > 0 && (
-                                  <div style={{ flex: '2 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
+                                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
                                     <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)' }}>Disputed Params</span>
                                     <span style={{
                                       fontSize: 10, fontWeight: 700,
@@ -633,7 +634,7 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                                   </div>
                                 )}
                                 {status === 'pending' && ownerTl && (
-                                  <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
+                                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
                                     <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)', marginBottom: 4 }}>Action</div>
                                     <div style={{ fontSize: 12, color: 'var(--qa-text-2)', lineHeight: 1.5 }}>
                                       Review the transcript, change any score you disagree with in the panel below, add a note and resolve. Chats at or below the review threshold still go to QA for audit.
@@ -641,7 +642,7 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                                   </div>
                                 )}
                                 {status === 'pending' && !ownerTl && (
-                                  <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
+                                  <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
                                     <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)', marginBottom: 4 }}>Action</div>
                                     {definedTopics.length > 0 && !definedTopics.some(t => t.trim().toLowerCase() === (d.disposition || '').trim().toLowerCase()) && (
                                       <UISelect aria-label="Disposition" value={topicPick[d.flagId] ?? ''} onChange={e => setTopicPick(p => ({ ...p, [d.flagId]: e.target.value }))} style={{ width: '100%' }}>
@@ -680,9 +681,7 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
                               </>
                             )}
                           </div>
-                        </td>
-                      </tr>
-                      <EvalPanel
+                        </>}
                         chatId={d.chatId}
                         agentName={d.agentName}
                         iqsScore={d.iqsScore ?? 0}

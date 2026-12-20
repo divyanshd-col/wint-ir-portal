@@ -24,6 +24,7 @@ export default function ParamScoreRow({
   onReasonChange,
   last,
   disputed,
+  leading,
 }: {
   name: string;
   description?: string;
@@ -35,6 +36,8 @@ export default function ParamScoreRow({
   onReasonChange?: (r: string) => void;
   last?: boolean;
   disputed?: boolean;
+  /** Sits before the name (the IR's dispute checkbox). */
+  leading?: React.ReactNode;
 }) {
   const selected = paramChoice(value);
   const editable = Boolean(onChange);
@@ -46,8 +49,9 @@ export default function ParamScoreRow({
 
   return (
     <div style={{ padding: '14px 16px', borderBottom: last ? 'none' : '1px solid var(--qa-border-sub)' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span title={description} style={{ fontSize: 13, fontWeight: 500, flex: 1, minWidth: 0, color: 'var(--qa-text)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <span title={description} style={{ fontSize: 13, fontWeight: 500, flex: 1, minWidth: 120, color: 'var(--qa-text)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          {leading}
           {name}
           {disputed && (
             <span style={{

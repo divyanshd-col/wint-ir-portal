@@ -630,9 +630,19 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                           </td>
                         </tr>
 
-                        {isOpen && !(ownerTl && dispute.raisedByRole !== 'tl') && (
-                          <tr>
-                            <td colSpan={7} style={{ padding: '12px 20px', textAlign: 'right', background: 'var(--qa-gray-50)' }}>
+                        {isOpen && (
+                          <CallEvalPanel
+                            callId={callKey}
+                            chatId={dispute.chatId}
+                            agentName={dispute.agentName}
+                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
+                            calledAt={dispute.closedAt || dispute.raisedAt}
+                            disposition={dispute.disposition}
+                            gates={dispute.gates || dispute.parameters?.gates}
+                            iqsScores={dispute.parameters || {}}
+                            mode={ownerTl && dispute.raisedByRole !== 'tl' ? 'resolve' : 'view'}
+                            disputeActions={!(ownerTl && dispute.raisedByRole !== 'tl') ? (
+                              <div style={{ textAlign: 'right' }}>
                               <div style={{ display: 'inline-flex', gap: 6 }}>
                                 <button
                                   onClick={() => handleForwardToQA(dispute.flagId)}
@@ -667,20 +677,8 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                                   Resolve
                                 </button>
                               </div>
-                            </td>
-                          </tr>
-                        )}
-                        {isOpen && (
-                          <CallEvalPanel
-                            callId={callKey}
-                            chatId={dispute.chatId}
-                            agentName={dispute.agentName}
-                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
-                            calledAt={dispute.closedAt || dispute.raisedAt}
-                            disposition={dispute.disposition}
-                            gates={dispute.gates || dispute.parameters?.gates}
-                            iqsScores={dispute.parameters || {}}
-                            mode={ownerTl && dispute.raisedByRole !== 'tl' ? 'resolve' : 'view'}
+                              </div>
+                            ) : undefined}
                             dispute={dispute}
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}

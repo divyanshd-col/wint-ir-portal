@@ -240,8 +240,9 @@ export default function DisputesTable({ leadingFilter, onCountChange, agentFilte
                     />
                   ) : (
                     <React.Fragment>
-                      <tr>
-                        <td colSpan={colCount} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border-sub)', background: 'var(--qa-gray-50)' }}>
+                      <ErrorBoundary>
+                        <EvalPanel
+                          thread={<>
                           <DisputeThread
                             flagId={d.flagId}
                             agentNote={d.agentNote}
@@ -251,10 +252,7 @@ export default function DisputesTable({ leadingFilter, onCountChange, agentFilte
                             flaggedAt={(d as any).raisedAt || (d as any).flaggedAt}
                             compact
                           />
-                        </td>
-                      </tr>
-                      <ErrorBoundary>
-                        <EvalPanel
+                          </>}
                           chatId={d.chatId}
                           agentName={d.agentName}
                           iqsScore={d.iqsScore ?? 0}

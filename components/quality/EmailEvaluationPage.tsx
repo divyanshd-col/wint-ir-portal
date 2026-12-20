@@ -36,6 +36,7 @@ import {
   type GateParamState,
 } from './CxEmailSharedBlocks';
 export { COMPLIANCE_GATES_LIST, findEmailBreachesForGate, resolveGateData, type GateParamState };
+import DisputePane, { DisputedChips } from './DisputePane';
 import { DisputeThread } from '@/components/quality/DisputeThread';
 import AutoTextarea from './AutoTextarea';
 import { holdPage } from '@/components/quality/holdPage';
@@ -1000,26 +1001,6 @@ export default function EmailEvaluationPage({
                                   isHighlighted
                                 />
 
-                                {tab === 'disputes' && item.dispute_status && item.dispute_status !== 'None' && (
-                                  <div>
-                                    <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
-                                      Dispute Discussion Thread
-                                    </div>
-                                    <DisputeThread
-                                      flagId={item.flag_id || item.message_id}
-                                      agentNote={item.dispute_notes}
-                                      agentName={item.agent_name}
-                                      raisedByRole={(item as any).raised_by_role || (item.dispute_status === 'Under_Review' ? 'tl' : 'agent')}
-                                      raisedByName={item.flag_raiser_name || item.flag_author_name || (item.raised_by_role === 'tl' ? 'Team Lead' : item.agent_name)}
-                                      reviewedBy={item.reviewed_by}
-                                      qaName={item.qa_name || item.reviewed_by}
-                                      reviewerRole="quality"
-                                      flaggedAt={item.sent_at}
-                                      reviewedAt={item.reviewed_at}
-                                      compact
-                                    />
-                                  </div>
-                                )}
                                 </div>
                               </div>
 
@@ -1074,7 +1055,54 @@ export default function EmailEvaluationPage({
                                   </div>
                                 </div>
 
-                                <div className="eval-scroll-r" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                                <DisputePane
+                                  className="eval-scroll-r" style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
+                                  thread={tab === 'disputes' && item.dispute_status && item.dispute_status !== 'None' ? (
+                                  <>
+                                    <DisputedChips params={item.challenged_params} name={k => emailParams.find(d => d.key === k)?.name || k} />
+                                    <DisputeThread
+                                      flagId={item.flag_id || item.message_id}
+                                      agentNote={item.dispute_notes}
+                                      agentName={item.agent_name}
+                                      raisedByRole={(item as any).raised_by_role || (item.dispute_status === 'Under_Review' ? 'tl' : 'agent')}
+                                      raisedByName={item.flag_raiser_name || item.flag_author_name || (item.raised_by_role === 'tl' ? 'Team Lead' : item.agent_name)}
+                                      reviewedBy={item.reviewed_by}
+                                      qaName={item.qa_name || item.reviewed_by}
+                                      reviewerRole="quality"
+                                      flaggedAt={item.sent_at}
+                                      reviewedAt={item.reviewed_at}
+                                      compact
+                                    />
+                                  </>
+                                  ) : undefined}
+                                  footer={(() => {
+                                  const isCompliant = getCompliancePassedForItem(item);
+                                  return (
+                                    <div style={{ margin: '0 16px 16px' }}>
+                                      <button
+                                        type="button"
+                                        className={`eval-submit${!isCompliant ? ' danger' : ''}`}
+                                        onClick={() => {
+                                          if (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) {
+                                            setEmailAuditOpen((prev) => ({ ...prev, [item.message_id]: true }));
+                                            return;
+                                          }
+                                          handleSubmitReview(item);
+                                        }}
+                                        disabled={submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id])}
+                                        style={{
+                                          width: '100%',
+                                          opacity: submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) ? 0.45 : 1,
+                                          cursor: submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) ? 'not-allowed' : 'pointer',
+                                        }}
+                                        title={isTL && tab !== 'disputes' ? 'TLs change scores only to resolve an open dispute' : undefined}
+                                      >
+                                        {submittingAction ? (item.review_status === 'reviewed' ? 'Updating…' : 'Submitting…') : item.review_status === 'reviewed' ? 'Update Review' : 'Submit Evaluation Override'}
+                                      </button>
+                                    </div>
+                                  );
+                                })()}
+                                >
                                 {isQA && item.review_status !== 'reviewed' && (
                                   <AiEvaluationAuditBox
                                     type="email"
@@ -1282,36 +1310,7 @@ export default function EmailEvaluationPage({
                                     </div>
                                   );
                                 })()}
-
-                                {/* Submit button placed directly below Parameters */}
-                                {(() => {
-                                  const isCompliant = getCompliancePassedForItem(item);
-                                  return (
-                                    <div style={{ margin: '0 16px 16px' }}>
-                                      <button
-                                        type="button"
-                                        className={`eval-submit${!isCompliant ? ' danger' : ''}`}
-                                        onClick={() => {
-                                          if (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) {
-                                            setEmailAuditOpen((prev) => ({ ...prev, [item.message_id]: true }));
-                                            return;
-                                          }
-                                          handleSubmitReview(item);
-                                        }}
-                                        disabled={submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id])}
-                                        style={{
-                                          width: '100%',
-                                          opacity: submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) ? 0.45 : 1,
-                                          cursor: submittingAction || (isTL && tab !== 'disputes') || (isQA && item.review_status !== 'reviewed' && !emailAuditValid[item.message_id]) ? 'not-allowed' : 'pointer',
-                                        }}
-                                        title={isTL && tab !== 'disputes' ? 'TLs change scores only to resolve an open dispute' : undefined}
-                                      >
-                                        {submittingAction ? (item.review_status === 'reviewed' ? 'Updating…' : 'Submitting…') : item.review_status === 'reviewed' ? 'Update Review' : 'Submit Evaluation Override'}
-                                      </button>
-                                    </div>
-                                  );
-                                })()}
-                                </div>
+                                </DisputePane>
                               </div>
                             </div>
                           </td>

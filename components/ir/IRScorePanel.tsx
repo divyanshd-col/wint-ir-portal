@@ -37,6 +37,8 @@ interface IRScorePanelProps {
   gates?: any;
   mode: 'evaluated' | 'pending' | 'reviewed';
   challengedParams?: ChallengedParam[];
+  /** The dispute conversation. It gets its own tab beside the parameters, and opens on it. */
+  thread?: React.ReactNode;
   agentNote?: string;
   reviewNote?: string;
   reviewedBy?: string;
@@ -82,9 +84,11 @@ function normalizeParams(raw: Record<string, any> | null, paramOrder: string[], 
 export default function IRScorePanel({
   chatId, agentName, iqsScore, botIqsScore, closedAt, parameters, gates, mode,
   challengedParams = [], agentNote, reviewNote, reviewedBy, flaggedAt, reviewedAt, colSpan, flagId,
-  originalScore, initialDisputing = false, hideRaiseDisputeButton = false, onClose, onDisputeRaised, flagStatus,
+  originalScore, initialDisputing = false, hideRaiseDisputeButton = false, onClose, onDisputeRaised, flagStatus, thread,
 }: IRScorePanelProps) {
   const [activeTab, setActiveTab] = useState<'agent' | 'bot'>('agent');
+  const [onThread, setOnThread] = useState(true);
+  const threadOpen = !!thread && onThread;
   const isV4 = isV4Evaluation(parameters);
   const activeParamOrder = activeTab === 'bot'
     ? BOT_PARAM_ORDER
@@ -382,12 +386,12 @@ export default function IRScorePanel({
               <div style={{ display: 'flex', gap: 16 }}>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('agent')}
+                  onClick={() => { setActiveTab('agent'); setOnThread(false); }}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'agent' ? 'var(--qa-text)' : 'var(--qa-text-3)',
+                    color: !threadOpen && activeTab === 'agent' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'agent' ? '2px solid var(--qa-text)' : '2px solid transparent',
+                    borderBottom: !threadOpen && activeTab === 'agent' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
@@ -395,17 +399,32 @@ export default function IRScorePanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab('bot')}
+                  onClick={() => { setActiveTab('bot'); setOnThread(false); }}
                   style={{
                     fontSize: 12, fontWeight: 600, paddingBottom: 8,
-                    color: activeTab === 'bot' ? 'var(--qa-text)' : 'var(--qa-text-3)',
+                    color: !threadOpen && activeTab === 'bot' ? 'var(--qa-text)' : 'var(--qa-text-3)',
                     borderTop: 'none', borderLeft: 'none', borderRight: 'none',
-                    borderBottom: activeTab === 'bot' ? '2px solid var(--qa-text)' : '2px solid transparent',
+                    borderBottom: !threadOpen && activeTab === 'bot' ? '2px solid var(--qa-text)' : '2px solid transparent',
                     background: 'none', cursor: 'pointer', fontFamily: SANS,
                   }}
                 >
                   Bot Parameters
                 </button>
+                {thread && (
+                  <button
+                    type="button"
+                    onClick={() => setOnThread(true)}
+                    style={{
+                      fontSize: 12, fontWeight: 600, paddingBottom: 8,
+                      color: threadOpen ? 'var(--qa-text)' : 'var(--qa-text-3)',
+                      borderTop: 'none', borderLeft: 'none', borderRight: 'none',
+                      borderBottom: threadOpen ? '2px solid var(--qa-text)' : '2px solid transparent',
+                      background: 'none', cursor: 'pointer', fontFamily: SANS,
+                    }}
+                  >
+                    Dispute
+                  </button>
+                )}
               </div>
               {disputing && (
                 <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 600, paddingBottom: 8 }}>
@@ -427,6 +446,8 @@ export default function IRScorePanel({
 
             {/* Compliance Gates + Collapsible Parameters */}
             <div style={{ flex: 1, overflowY: 'auto' }}>
+              {thread && <div className="eval-thread" hidden={!threadOpen}>{thread}</div>}
+              <div hidden={threadOpen}>
               {/* Compliance Gates (collapsible, hidden by default) */}
               <div
                 style={{
@@ -741,6 +762,7 @@ export default function IRScorePanel({
             })()}
                 </div>
                 )}
+              </div>
               </div>
             </div>
           </div>
