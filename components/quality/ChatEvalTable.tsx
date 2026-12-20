@@ -59,6 +59,7 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
   const [iqsMax,        setIqsMax]        = useState('');
   const [csatFilter,    setCsatFilter]    = useState<number[]>([]);
   const [paramFail,     setParamFail]     = useState('');
+  const [compliance,    setCompliance]    = useState('');
   const [statusFilter,  setStatusFilter]  = useState('');
   const [callsFilter,   setCallsFilter]   = useState<'all' | 'has_calls' | 'no_calls'>(hasCallsFilter);
   const [customFrom,    setCustomFrom]    = useState('');
@@ -106,6 +107,7 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
       if (iqsMin)        params.set('iqs_min',            iqsMin);
       if (iqsMax)        params.set('iqs_max',            iqsMax);
       if (paramFail)     params.set('param_fail',         paramFail);
+      if (compliance)    params.set('compliance',         compliance);
       if (statusFilter)  params.set('status',             statusFilter);
       if (callsFilter !== 'all') params.set('has_calls',  callsFilter);
       csatFilter.forEach(v => params.append('csat', String(v)));
@@ -129,7 +131,7 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
     } finally {
       setLoading(false);
     }
-  }, [chatIdSearch, dispFilter, subDispFilter, iqsMin, iqsMax, csatFilter, paramFail, statusFilter, callsFilter, customFrom, customTo, onCountChange, pageSize, agentFilter]);
+  }, [chatIdSearch, dispFilter, subDispFilter, iqsMin, iqsMax, csatFilter, paramFail, compliance, statusFilter, callsFilter, customFrom, customTo, onCountChange, pageSize, agentFilter]);
 
   useEffect(() => { fetchData(1); }, [fetchData]);
 
@@ -185,13 +187,14 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
           multiItem('Disposition', dispFilter, dispositions.map(d => ({ value: d, label: d })), v => { setDispFilter(v); if (!v.length) setSubDispFilter([]); }),
           ...(dispFilter.some(d => subMap[d]?.length) ? [multiItem('Sub-disposition', subDispFilter, [...new Set(dispFilter.flatMap(d => subMap[d] ?? []))].map(d => ({ value: d, label: d })), setSubDispFilter)] : []),
           listItem('Failed check', paramFail, [{ value: '', label: 'Any' }, ...PARAM_ORDER.map(key => ({ value: key, label: PARAM_NAMES[key] }))], setParamFail),
+          listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
           listItem('Status', statusFilter, [{ value: '', label: 'All' }, { value: 'pending', label: 'Pending' }, { value: 'reopened', label: 'Re-Opened' }], setStatusFilter),
           rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
           multiItem('CSAT', csatFilter.map(String), [5, 3, 1].map(v => ({ value: String(v), label: csatLabel(v) ?? String(v) })), v => setCsatFilter(v.map(Number))),
           listItem('Calls', callsFilter === 'all' ? '' : callsFilter, [{ value: '', label: 'All' }, { value: 'has_calls', label: 'Has calls' }, { value: 'no_calls', label: 'No calls' }], v => setCallsFilter((v || 'all') as 'all' | 'has_calls' | 'no_calls')),
           dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
         ]}
-        onReset={() => { setChatIdSearch(''); setDispFilter([]); setSubDispFilter([]); setIqsMin(''); setIqsMax(''); setCsatFilter([]); setParamFail(''); setStatusFilter(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); }}
+        onReset={() => { setChatIdSearch(''); setDispFilter([]); setSubDispFilter([]); setIqsMin(''); setIqsMax(''); setCsatFilter([]); setParamFail(''); setCompliance(''); setStatusFilter(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); }}
         search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
         pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
       />

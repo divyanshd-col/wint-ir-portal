@@ -22,7 +22,8 @@ const securityHeaders = [
       "script-src 'self' 'unsafe-inline'",
       "style-src 'self' 'unsafe-inline'",
       // Allow images from self and data URIs (used by SVGs, chart libs)
-      "img-src 'self' data: blob:",
+      // Hosts of e-mail signature and inline images. Freshdesk redirects twice, and every hop has to be listed.
+      "img-src 'self' data: blob: https://indattachment.freshdesk.com https://wintwealth.freshdesk.com https://wintwealth.attachments-ind2.freshdesk.com https://cdn.prod.website-files.com",
       // API calls only go to same origin + Upstash + Google APIs + Neon
       "connect-src 'self' https://*.upstash.io https://generativelanguage.googleapis.com https://api.anthropic.com",
       "font-src 'self'",

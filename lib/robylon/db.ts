@@ -1,4 +1,5 @@
 import { callSearchTerms } from '../call-search';
+import { chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { query } from '@/lib/cx/db';
 import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
@@ -638,6 +639,7 @@ export interface GetScoredConversationsOptions {
   csat?: string;
   conversationType?: string;
   hasCalls?: boolean;
+  complianceFailed?: boolean;
   minUserMessages?: number;
   chatIdSearch?: string;
   excludeNil?: boolean;
@@ -715,6 +717,7 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
     params.push(parseInt(opts.csat, 10));
     conditions.push(`c.csat_score = $${params.length}`);
   }
+  if (opts.complianceFailed) conditions.push(chatComplianceFailedSql('s'));
   if (opts.conversationType === 'has_calls' || opts.hasCalls) {
     conditions.push(`EXISTS (
       SELECT 1 FROM call_recordings cr

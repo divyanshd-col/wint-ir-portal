@@ -23,6 +23,7 @@ import {
   CxEmailInboundCard,
   CxEmailOutboundCard,
   CxEmailScoreCard,
+  CloseButton,
   CxEmailComplianceBanner,
   CxEmailParamsAccordion,
 } from '@/components/quality/CxEmailSharedBlocks';
@@ -382,8 +383,12 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                 {isOpen && (
                   <tr className="eval-panel-row" ref={holdPage}>
                     <td colSpan={colCount} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
-                      <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', padding: '16px 20px 0' }}>
-                        <div style={{ flex: '2 1 0', minWidth: 0, display: 'grid' }}>
+                      <div style={{ margin: '16px 20px', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
+                        <EmailSplit
+                          label="Response"
+                          thread={
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                        <div style={{ minWidth: 0, display: 'grid' }}>
                           <DisputeThread
                             flagId={item.flag_id || item.message_id}
                             agentNote={item.dispute_notes}
@@ -396,11 +401,10 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                             flaggedAt={item.sent_at}
                             reviewedAt={item.reviewed_at}
                             compact
-                            flush
                           />
                         </div>
                         {item.challenged_params && item.challenged_params.length > 0 && (
-                          <div style={{ flex: '2 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
+                          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
                             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)' }}>Disputed Params</span>
                             {item.challenged_params.map(cp => {
                               const def = emailParams.find(d => d.key === cp.param);
@@ -415,7 +419,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                           </div>
                         )}
                         {pending && (
-                          <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
+                          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
                             <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)', marginBottom: 4 }}>Action</div>
                             {!ownerTl && needsTopic(item) && (
                               <UISelect aria-label="Disposition" value={topicPick[item.message_id] ?? ''} onChange={e => setTopicPick(p => ({ ...p, [item.message_id]: e.target.value }))} style={{ width: '100%' }}>
@@ -432,8 +436,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                           </div>
                         )}
                       </div>
-                      <div style={{ margin: '16px 20px', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
-                        <EmailSplit
+                          }
                           conversation={<>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                               {/* 1. Customer Core Query (Separate & prominent) */}
@@ -484,6 +487,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
                               )}
                             </div>
                           </>}
+                          header={<div style={{ textAlign: 'right' }}><CloseButton onClick={() => setExpandedId(null)} /></div>}
                           scoring={<>
                             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                               <div>
@@ -545,9 +549,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
   const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
-  const [expandedParams, setExpandedParams] = useState<Record<string, boolean>>({});
-  const toggleParam = (k: string, defaultExpanded = false) =>
-    setExpandedParams((prev) => ({ ...prev, [k]: !(prev[k] ?? defaultExpanded) }));
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -826,9 +827,9 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                             : null
                                         }
                                       />
-
-                                      {/* ── Dispute Section (TL, shown when there is a dispute) ── */}
-                                      {reply.dispute_status && reply.dispute_status !== 'None' && (
+                                    </div>
+                                  </>}
+                                  thread={reply.dispute_status && reply.dispute_status !== 'None' ? (
                                         <div style={{
                                           border: '1px solid var(--qa-border)',
                                           borderRadius: 8,
@@ -902,12 +903,10 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                               />
                                             </div>
                                         </div>
-                                      )}
-                                    </div>
-                                  </>}
-                                  scoring={<>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                                  ) : undefined}
+                                  header={
                                       <CxEmailScoreCard
+                                        onClose={() => setExpandedId(null)}
                                         score={reply.effective_score ?? reply.quality_score}
                                         scoreRing={<ScoreRing score={reply.effective_score ?? reply.quality_score ?? null} />}
                                         rightAction={
@@ -926,7 +925,9 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                           ) : undefined
                                         }
                                       />
-
+                                  }
+                                  scoring={<>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                                       <CxEmailComplianceBanner
                                         parameterScores={reply.parameter_scores}
                                         complianceIssues={reply.compliance_issues}
@@ -938,9 +939,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
                                             <CxEmailParamsAccordion
                                               emailParams={emailParams}
                                               parameterScores={reply.parameter_scores}
-                                              expandedParams={expandedParams}
-                                              onToggleParam={toggleParam}
-                                              paramKeyPrefix={reply.message_id}
                                               challengedParams={reply.challenged_params}
                                               {...card}
                                             />

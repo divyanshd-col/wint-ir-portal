@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { requireRole } from '@/lib/api-guard';
 import { ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { query } from '@/lib/cx/db';
@@ -145,6 +146,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   } else if (disputeStatus === 'none') {
     extraWhere += ` AND NOT EXISTS (SELECT 1 FROM iqs_flags f WHERE f.chat_id = c.id AND f.status NOT IN ('cancelled'))`;
   }
+
+  if (searchParams.get('compliance') === 'failed') extraWhere += ` AND ${chatComplianceFailedSql('i')}`;
 
   const statusFilter = searchParams.get('status');
   if (statusFilter === 'reviewed') {

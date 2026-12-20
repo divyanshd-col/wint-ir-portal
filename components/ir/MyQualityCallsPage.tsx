@@ -9,7 +9,7 @@ import type { CSSProperties } from 'react';
 import CallEvalPanel from '../quality/CallEvalPanel';
 import { DisputeThread } from '../quality/DisputeThread';
 import { IrDisputeActionCell, type IrDisputeActionState } from './IrDisputeActionCell';
-import { IrDisputeComposeBox, IrDisputeHeaderBlock } from './IrDisputeBlocks';
+import { IrDisputeComposeBox } from './IrDisputeBlocks';
 import { DisputeStatusPill, isDisputeRejected } from '@/components/tl/QualityChatsPage';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
@@ -705,9 +705,24 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                           </td>
                         </tr>
 
-                        {isOpen && (dispute.status === 'pending' || dispute.status === 'ir_pending_tl') && (
-                          <tr>
-                            <td colSpan={6} style={{ padding: '12px 20px', textAlign: 'right', background: 'var(--qa-gray-50)' }}>
+                        {isOpen && (
+                          <CallEvalPanel
+                            callId={callKey}
+                            chatId={dispute.chatId}
+                            agentName={dispute.agentName || agentName}
+                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
+                            calledAt={dispute.closedAt}
+                            disposition={dispute.disposition}
+                            gates={dispute.gates || dispute.parameters?.gates}
+                            iqsScores={dispute.parameters || {}}
+                            mode="view"
+                            hideBorderline
+                            dispute={dispute}
+                            onDone={() => fetchDisputes()}
+                            onClose={() => setExpandedDisputeId(null)}
+                            colSpan={6}
+                            disputeActions={(dispute.status === 'pending' || dispute.status === 'ir_pending_tl') ? (
+                              <div style={{ textAlign: 'right' }}>
                               {(dispute.status === 'pending' || dispute.status === 'ir_pending_tl') && (
                                 <button
                                   onClick={() => cancelDispute(dispute.flagId)}
@@ -729,40 +744,8 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                                   {cancellingId === dispute.flagId ? 'Cancelling…' : 'Cancel'}
                                 </button>
                               )}
-                            </td>
-                          </tr>
-                        )}
-                        {isOpen && (
-                          <CallEvalPanel
-                            callId={callKey}
-                            chatId={dispute.chatId}
-                            agentName={dispute.agentName || agentName}
-                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
-                            calledAt={dispute.closedAt}
-                            disposition={dispute.disposition}
-                            gates={dispute.gates || dispute.parameters?.gates}
-                            iqsScores={dispute.parameters || {}}
-                            mode="view"
-                            hideBorderline
-                            dispute={dispute}
-                            onDone={() => fetchDisputes()}
-                            onClose={() => setExpandedDisputeId(null)}
-                            colSpan={6}
-                            rightPanelSlot={
-                              <IrDisputeHeaderBlock
-                                flagId={dispute.flagId}
-                                challengedParams={dispute.challengedParams}
-                                formatParamName={(k) => CALL_PARAM_NAMES[k] || k}
-                                agentNote={dispute.agentNote}
-                                reviewNote={dispute.reviewNote}
-                                agentName={dispute.agentName || agentName}
-                                raisedByRole={dispute.raisedByRole || 'agent'}
-                                reviewedBy={dispute.reviewedBy}
-                                reviewerRole={dispute.status === 'tl_resolved' ? 'tl' : 'quality'}
-                                flaggedAt={dispute.flaggedAt}
-                                reviewedAt={dispute.reviewedAt}
-                              />
-                            }
+                              </div>
+                            ) : undefined}
                           />
                         )}
                       </Fragment>
@@ -906,21 +889,6 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
                             onDone={() => fetchDisputes()}
                             onClose={() => setExpandedDisputeId(null)}
                             colSpan={8}
-                            rightPanelSlot={
-                              <IrDisputeHeaderBlock
-                                flagId={dispute.flagId}
-                                challengedParams={dispute.challengedParams}
-                                formatParamName={(k) => CALL_PARAM_NAMES[k] || k}
-                                agentNote={dispute.agentNote}
-                                reviewNote={dispute.reviewNote}
-                                agentName={dispute.agentName || agentName}
-                                raisedByRole={dispute.raisedByRole || 'agent'}
-                                reviewedBy={dispute.reviewedBy}
-                                reviewerRole={dispute.status === 'tl_resolved' ? 'tl' : 'quality'}
-                                flaggedAt={dispute.flaggedAt}
-                                reviewedAt={dispute.reviewedAt}
-                              />
-                            }
                           />
                         )}
                       </Fragment>
