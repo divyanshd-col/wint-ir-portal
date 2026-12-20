@@ -1,8 +1,8 @@
 'use client';
+import { QueueBar, dateItem, listItem, textItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import EvalPanel from './EvalPanel';
 import { ErrorBoundary } from '../../scratch/ErrorBoundary';
-import DateRangePicker from './DateRangePicker';
 import type { ChatToReviewRow } from '@/app/api/cx/qa/chats-to-review/route';
 import { rowClick } from './rowClick';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
@@ -21,9 +21,6 @@ interface Props {
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
-function fmtDateShort(iso: string) {
-  return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
 
 export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human_only', hasCallsFilter = 'all', initialChatId }: Props) {
   const [chats,         setChats]         = useState<ChatToReviewRow[]>([]);
@@ -41,8 +38,6 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
   const [callsFilter,  setCallsFilter]  = useState<'all' | 'has_calls' | 'no_calls'>(hasCallsFilter);
   const [customFrom,   setCustomFrom]   = useState('');
   const [customTo,     setCustomTo]     = useState('');
-  const [showPicker,   setShowPicker]   = useState(false);
-  const [openDrop,     setOpenDrop]     = useState<string | null>(null);
 
   useEffect(() => {
     setCallsFilter(hasCallsFilter);
@@ -97,138 +92,24 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
   const tdMono: React.CSSProperties = T.tdMono;
   const tdNum: React.CSSProperties  = T.tdNum;
   const tdAct: React.CSSProperties  = T.tdAct;
-  const inputStyle: React.CSSProperties = {
-    height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8,
-    background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit',
-    outline: 'none',
-  };
 
-  const hasFilters = !!(chatIdSearch || agentSearch || callsFilter !== 'all' || customFrom || customTo);
 
   return (
     <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
 
       {/* Filter bar */}
-      <div style={{
-        minHeight: 56, background: 'var(--sunk)', borderBottom: '1px solid var(--qa-border)',
-        display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: '8px 16px',
-        borderRadius: '8px 8px 0 0',
-      }}>
-        {leadingFilter}
-        <input
-          style={inputStyle}
-          placeholder="Search by Chat ID…"
-          value={chatIdSearch}
-          onChange={e => setChatIdSearch(e.target.value)}
-        />
-        <input
-          style={inputStyle}
-          placeholder="Search by Agent…"
-          value={agentSearch}
-          onChange={e => setAgentSearch(e.target.value)}
-        />
-        {/* Calls filter */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button
-            onClick={() => setOpenDrop(openDrop === 'calls' ? null : 'calls')}
-            style={{ ...inputStyle, cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            {callsFilter === 'has_calls' ? 'Has Calls' : callsFilter === 'no_calls' ? 'No Calls' : 'Calls'}
-            <span style={{ fontSize: 9, color: 'var(--qa-text-3)' }}>▾</span>
-          </button>
-          {openDrop === 'calls' && (
-            <div style={{
-              position: 'absolute', top: '100%', left: 0, zIndex: 40, marginTop: 4,
-              background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-              boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 140, padding: '6px 0',
-            }} onClick={e => e.stopPropagation()}>
-              <div style={{ padding: '8px 14px', fontSize: 13, color: 'var(--qa-text)', cursor: 'pointer', fontWeight: callsFilter === 'all' ? 600 : 400 }}
-                onClick={() => { setCallsFilter('all'); setOpenDrop(null); }}>All</div>
-              <div style={{ padding: '8px 14px', fontSize: 13, color: 'var(--qa-text)', cursor: 'pointer', fontWeight: callsFilter === 'has_calls' ? 600 : 400 }}
-                onClick={() => { setCallsFilter('has_calls'); setOpenDrop(null); }}>Has Calls</div>
-              <div style={{ padding: '8px 14px', fontSize: 13, color: 'var(--qa-text)', cursor: 'pointer', fontWeight: callsFilter === 'no_calls' ? 600 : 400 }}
-                onClick={() => { setCallsFilter('no_calls'); setOpenDrop(null); }}>No Calls</div>
-            </div>
-          )}
-        </div>
-
-        {/* Date range picker */}
-        <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-          <button
-            onClick={() => setShowPicker(v => !v)}
-            style={{ ...inputStyle, cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-          >
-            {customFrom && customTo ? `${fmtDateShort(customFrom)} – ${fmtDateShort(customTo)}` : 'Date range'}
-            <span style={{ fontSize: 9, color: 'var(--qa-text-3)' }}>▾</span>
-          </button>
-          {showPicker && (
-            <DateRangePicker
-              onApply={(from, to) => { setCustomFrom(from); setCustomTo(to); setShowPicker(false); }}
-              onCancel={() => setShowPicker(false)}
-            />
-          )}
-        </div>
-        <button
-          disabled={!hasFilters}
-          onClick={() => { setChatIdSearch(''); setAgentSearch(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); setShowPicker(false); }}
-          style={{
-            ...inputStyle,
-            color: hasFilters ? 'var(--qa-text)' : 'var(--qa-text-3)',
-            opacity: hasFilters ? 1 : 0.5,
-            cursor: hasFilters ? 'pointer' : 'not-allowed',
-          }}
-        >
-          Reset Filters
-        </button>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-            {loading ? 'Loading…' : agentSearch ? `${filteredCount} of ${total} reviewed` : `${total} reviewed`}
-          </span>
-          <div style={{ position: 'relative' }} onClick={e => e.stopPropagation()}>
-            <button
-              title="Rows per page"
-              onClick={() => setOpenDrop(openDrop === 'pagesize' ? null : 'pagesize')}
-              style={{
-                width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
-                background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-                <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-              </svg>
-            </button>
-            {openDrop === 'pagesize' && (
-              <div style={{
-                position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50,
-                background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-                boxShadow: '0 4px 12px rgba(0,0,0,0.08)', minWidth: 130, overflow: 'hidden',
-              }} onClick={e => e.stopPropagation()}>
-                <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                  Rows per page
-                </div>
-                {[20, 50, 100].map(n => (
-                  <div
-                    key={n}
-                    style={{
-                      padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--qa-text)',
-                      display: 'flex', alignItems: 'center', gap: 8,
-                      fontWeight: pageSize === n ? 600 : 400,
-                      background: pageSize === n ? 'var(--qa-gray-50)' : 'transparent',
-                    }}
-                    onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light)')}
-                    onMouseLeave={e => (e.currentTarget.style.background = pageSize === n ? 'var(--qa-gray-50)' : 'transparent')}
-                    onClick={() => { setPageSize(n); fetchData(1, n); setOpenDrop(null); }}
-                  >
-                    {pageSize === n && <span style={{ fontSize: 10 }}>✓</span>} {n}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+      <QueueBar
+        leading={leadingFilter}
+        count={loading ? 'Loading…' : agentSearch ? `${filteredCount} of ${total} reviewed` : `${total} reviewed`}
+        items={[
+          textItem('Agent', agentSearch, setAgentSearch, 'Agent name…'),
+          listItem('Calls', callsFilter === 'all' ? '' : callsFilter, [{ value: '', label: 'All' }, { value: 'has_calls', label: 'Has calls' }, { value: 'no_calls', label: 'No calls' }], v => setCallsFilter((v || 'all') as 'all' | 'has_calls' | 'no_calls')),
+          dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
+        ]}
+        onReset={() => { setChatIdSearch(''); setAgentSearch(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); }}
+        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
+        pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
+      />
 
       {/* Table */}
       <div style={{ overflowX: 'auto' }}>

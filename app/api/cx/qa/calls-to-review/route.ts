@@ -1,3 +1,4 @@
+import { callSearchTerms } from '@/lib/call-search';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
 import { readConfig } from '@/lib/config';
@@ -79,7 +80,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const cleanMobile = mobile ? mobile.replace(/\D/g, '') : '';
   const hasMobile = Boolean(cleanMobile);
 
-  const isDirectLookup = hasCallId || hasMobile;
+  const search = (searchParams.get('q') || '').trim(); // one box: call id or phone
+
+  const isDirectLookup = hasCallId || hasMobile || Boolean(search);
 
   if (!dispositions.length && !isDirectLookup) {
     log.warn(ROUTE, 'no dispositions assigned to QA', { email, role });
@@ -128,6 +131,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     extraWhere += ` AND (ct_cr.phone LIKE $${pIdx} OR ct_c.phone LIKE $${pIdx} OR c.phone_number LIKE $${pIdx})`;
     sqlParams.push(`%${noLeadingZero}%`);
     filters.mobile = noLeadingZero;
+  }
+
+  if (search) {
+    const { id, phone } = callSearchTerms(search);
+    const idIdx = paramIdx++;
+    const phoneIdx = paramIdx++;
+    extraWhere += ` AND (ce.call_id ILIKE $${idIdx} OR ce.chat_id ILIKE $${idIdx} OR ct_cr.phone ILIKE $${phoneIdx} OR ct_c.phone ILIKE $${phoneIdx} OR c.phone_number ILIKE $${phoneIdx})`;
+    sqlParams.push(`%${id}%`, `%${phone}%`);
   }
 
   const subDispos = searchParams.getAll('sub_disposition');

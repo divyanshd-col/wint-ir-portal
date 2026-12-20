@@ -112,7 +112,7 @@ type Section = (typeof SECTIONS)[number];
 const VIEWS = [['queue', 'My queue'], ['analytics', 'Quality Analytics'], ['team_analytics', 'Team Analytics'], ['member_analytics', 'Member Analytics'], ['scorecard', 'Scorecard'], ['ir_performance', 'IR Performance']] as const;
 type View = (typeof VIEWS)[number][0];
 type Channel = 'calls' | 'chats' | 'emails';
-const CHANNELS: [Channel, string][] = [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']];
+const CHANNELS: [Channel, string][] = [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']];
 
 /** The QA view: the team lead's layout, across every team. Performance is org-wide; pending and dispute queues are the QA's own. */
 export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
@@ -625,7 +625,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
           <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Channel Toggle Header */}
-              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: CHANNELS }]} />
+              <ViewHeader title="Quality" groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: CHANNELS }]} />
 
               {/* Render Respective Evaluation Panel */}
               <div className="p-6">
@@ -644,7 +644,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
 
           <KeepAliveTab active={section === 'disputes'}>
             <div className="flex flex-col min-h-full">
-              <ViewHeader groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: CHANNELS }]} />
+              <ViewHeader title="Disputes" groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: CHANNELS }]} />
               <div className="p-6">
                 <KeepAliveTab active={disputeChannel === 'chats'}>
                   <DisputesTable type="chats" agentFilter="all" />
@@ -667,8 +667,8 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
           {section === 'ai-accuracy' && (
             <div className="flex flex-col min-h-full">
               {/* Sticky Header: 3 Channel Toggles & 2 AI Filters */}
-              <ViewHeader groups={[
-                { label: 'Channel', value: aiAccuracyChannel, onChange: setAiAccuracyChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] },
+              <ViewHeader title="AI Accuracy" groups={[
+                { label: 'Channel', value: aiAccuracyChannel, onChange: setAiAccuracyChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] },
                 { label: 'Status', value: aiAccuracyFilter, onChange: setAiAccuracyFilter as (v: string) => void, options: [['accurate', 'AI Accurate'], ['hallucinated', 'AI Needs Correction']] },
               ]} />
 

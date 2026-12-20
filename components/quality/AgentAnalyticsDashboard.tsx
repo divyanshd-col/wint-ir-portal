@@ -1,5 +1,6 @@
 'use client';
 
+import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import Link from 'next/link';
 
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
@@ -355,7 +356,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                           </tr>
                           <tr style={S({ background: 'var(--qa-gray-50)' })}>
                             {['Chats', 'Calls', 'Emails', 'Chats', 'Calls', 'Emails'].map((h, i) => (
-                              <th key={`${h}-${i}`} style={S({ height: 34, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2)', fontWeight: 500, textAlign: 'right', padding: '0 16px', whiteSpace: 'nowrap', position: 'sticky', top: 28, zIndex: 2 })}>
+                              <th key={`${h}-${i}`} style={S({ height: 34, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2)', fontWeight: 500, textAlign: 'right', padding: '0 16px', whiteSpace: 'nowrap', position: 'sticky', top: 36, zIndex: 2 })}>
                                 {h}
                               </th>
                             ))}
@@ -422,22 +423,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                         ))}
                       </div>
                       <div style={S({ display: 'flex', alignItems: 'center', gap: 10 })}>
-                        {/* Channel segmented control */}
-                        <span style={S({ display: 'inline-flex', alignItems: 'center', gap: 2, height: 30, padding: '3px 3px 3px 0', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 })}>
-                          <span style={S({ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', padding: '0 10px 0 12px', userSelect: 'none' })}>Channel</span>
-                          {(['chats', 'calls', 'emails'] as const).map(ch => (
-                            <button key={ch} onClick={() => setWowChannel(ch)} style={S({
-                              appearance: 'none', border: 0,
-                              background: wowChannel === ch ? 'var(--qa-text)' : 'transparent',
-                              fontFamily: 'inherit', fontSize: 13,
-                              color: wowChannel === ch ? '#fff' : 'var(--qa-text-2)',
-                              height: 24, padding: '0 13px', borderRadius: 6, cursor: 'pointer',
-                              fontWeight: wowChannel === ch ? 500 : 400,
-                            })}>
-                              {ch.charAt(0).toUpperCase() + ch.slice(1)}
-                            </button>
-                          ))}
-                        </span>
+                        <ChannelSwitch value={wowChannel} onChange={v => setWowChannel(v as typeof wowChannel)} options={[['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']]} />
                         <button onClick={exportWow} title="Export as CSV" style={S({ width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6, background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 })}>
                           <DownloadIcon />
                         </button>

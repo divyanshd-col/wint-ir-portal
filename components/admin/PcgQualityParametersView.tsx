@@ -952,27 +952,10 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
 
           {/* Channel Switcher Pills */}
           <div className="inline-flex items-center p-1 bg-zinc-100 rounded-xl border border-zinc-200/80 self-start md:self-auto shrink-0">
-            {/* Calls Toggle */}
-            <button
-              onClick={() => handleChannelChange('calls')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${selectedChannel === 'calls'
-                  ? 'bg-white text-zinc-900 shadow-sm font-bold'
-                  : 'text-zinc-600 hover:text-zinc-900'
-                }`}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-              </svg>
-              <span>Calls</span>
-              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${selectedChannel === 'calls' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
-                11
-              </span>
-            </button>
-
             {/* Chats Toggle */}
             <button
               onClick={() => handleChannelChange('chats')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${selectedChannel === 'chats'
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${selectedChannel === 'chats'
                   ? 'bg-white text-zinc-900 shadow-sm font-bold'
                   : 'text-zinc-600 hover:text-zinc-900'
                 }`}
@@ -986,10 +969,27 @@ export default function PcgQualityParametersView({ initialChannel = 'calls' }: P
               </span>
             </button>
 
+            {/* Calls Toggle */}
+            <button
+              onClick={() => handleChannelChange('calls')}
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${selectedChannel === 'calls'
+                  ? 'bg-white text-zinc-900 shadow-sm font-bold'
+                  : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+              <span>Calls</span>
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${selectedChannel === 'calls' ? 'bg-zinc-100 text-zinc-900' : 'bg-zinc-200/60 text-zinc-600'}`}>
+                11
+              </span>
+            </button>
+
             {/* Emails Toggle */}
             <button
               onClick={() => handleChannelChange('emails')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${selectedChannel === 'emails'
+              className={`px-3.5 py-1.5 rounded-md text-xs font-semibold transition-all cursor-pointer flex items-center gap-2 ${selectedChannel === 'emails'
                   ? 'bg-white text-zinc-900 shadow-sm font-bold'
                   : 'text-zinc-600 hover:text-zinc-900'
                 }`}

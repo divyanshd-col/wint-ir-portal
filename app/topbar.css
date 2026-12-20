@@ -63,6 +63,8 @@ body:has(.tl-nav.collapsed) { padding-left: 56px; }
 
 /* Second panel beside the TL sidebar: chat history on /chat, notifications anywhere (it takes the history's place). */
 .tl-panel { width: 264px; flex-shrink: 0; height: var(--vh100); overflow-y: auto; background: var(--sb-bg); border-right: 1px solid var(--sb-border); padding-bottom: 12px; }
+/* The chat page draws its own panel border, so the history column next to it needs none. */
+.tl-panel-chat, .quality-shell-sidebar.chat-sidebar { border-right: 0; }
 .tl-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 0 12px 0 16px; font-size: 14px; font-weight: 600; color: var(--qa-text); }
 .tl-panel-notif { position: fixed; top: 0; bottom: 0; left: 240px; height: auto; z-index: 60; }
 .tl-nav.collapsed .tl-panel-notif { left: 56px; }

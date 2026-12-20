@@ -106,12 +106,12 @@ export default function SimplifiedTLDashboard({
 
           {/* ══════════════════════════════════════════════════════════════════════
               SECTION 2: QUALITY
-              Toggles: Calls, Chats, Emails
+              Toggles: Chats, Calls, Emails
              ══════════════════════════════════════════════════════════════════════ */}
           <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['calls', 'Calls'], ['chats', 'Chats'], ['emails', 'Emails']] }]} />
+              <ViewHeader title="Quality" groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Quality Evaluation Panel */}
               <div className="p-6">
@@ -135,7 +135,7 @@ export default function SimplifiedTLDashboard({
           <KeepAliveTab active={section === 'disputes'}>
             <div className="flex flex-col min-h-full">
               {/* Sticky Sub-Toggle Header */}
-              <ViewHeader groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
+              <ViewHeader title="Disputes" groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} />
 
               {/* Render Selected Channel Disputes */}
               <div className="p-6">

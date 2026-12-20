@@ -75,7 +75,7 @@ function SummaryCard({ label, value, sub }: { label: string; value: string; sub?
   return (
     <div className="bg-white border border-stone-200 rounded-xl p-4">
       <p className="text-xs text-stone-500 font-medium uppercase tracking-wider mb-1">{label}</p>
-      <p className="text-2xl font-bold text-stone-800">{value}</p>
+      <p className="tabular-nums text-2xl font-bold text-stone-800">{value}</p>
       {sub && <p className="text-xs text-stone-400 mt-1">{sub}</p>}
     </div>
   );

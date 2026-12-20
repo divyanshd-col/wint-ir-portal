@@ -69,7 +69,7 @@ export default function SimplifiedAgentDashboard({
           <KeepAliveTab active={section === 'quality'}>
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
-              <ViewHeader groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Quality Evaluation &bull; {agentName}</>} />
+              <ViewHeader title="Quality" groups={[{ label: 'Channel', value: qualityChannel, onChange: setQualityChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Quality Evaluation &bull; {agentName}</>} />
 
               {/* Render Selected Channel Evaluation Panel */}
               <div className="p-6">
@@ -112,7 +112,7 @@ export default function SimplifiedAgentDashboard({
           <KeepAliveTab active={section === 'disputes'}>
             <div className="flex flex-col min-h-full">
               {/* Channel Toggle Header */}
-              <ViewHeader groups={[{ label: 'Disputes Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Dispute Status &amp; Tracking &bull; {agentName}</>} />
+              <ViewHeader title="Disputes" groups={[{ label: 'Disputes Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: [['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']] }]} right={<>Dispute Status &amp; Tracking &bull; {agentName}</>} />
 
               {/* Render Channel's Disputes View */}
               <div className="p-6">

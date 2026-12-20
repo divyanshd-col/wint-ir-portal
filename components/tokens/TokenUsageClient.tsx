@@ -152,7 +152,7 @@ export default function TokenUsageClient() {
                 <button
                   key={tf.id}
                   onClick={() => setTimeframe(tf.id)}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
+                  className={`px-3 py-1.5 rounded-md transition-all ${
                     timeframe === tf.id
                       ? 'bg-white text-gray-900 shadow-xs font-bold'
                       : 'text-gray-500 hover:text-gray-900'
@@ -258,7 +258,7 @@ export default function TokenUsageClient() {
             <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total Token Consumption</span>
-                <p className="text-2xl font-black text-gray-900 mt-1">
+                <p className="tabular-nums text-2xl font-black text-gray-900 mt-1">
                   {formatTokenCount(data?.summary.totalTokens || 0)}
                 </p>
               </div>
@@ -273,7 +273,7 @@ export default function TokenUsageClient() {
             <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Estimated Total Cost</span>
-                <p className="text-2xl font-black text-emerald-700 mt-1">
+                <p className="tabular-nums text-2xl font-black text-emerald-700 mt-1">
                   {formatUsd(data?.summary.totalCostUsd || 0)}
                 </p>
               </div>
@@ -287,7 +287,7 @@ export default function TokenUsageClient() {
             <div className="bg-white rounded-2xl border border-gray-200/80 p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Total LLM Calls</span>
-                <p className="text-2xl font-black text-gray-900 mt-1">
+                <p className="tabular-nums text-2xl font-black text-gray-900 mt-1">
                   {(data?.summary.totalRequests || 0).toLocaleString()}
                 </p>
               </div>

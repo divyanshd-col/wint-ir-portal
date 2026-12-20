@@ -104,7 +104,7 @@ export default function QualityShell({ role, name, skills, children }: Props) {
             {pathname.endsWith('-evaluation') && (
               // ViewHeader brings its own side margins; cancel them so it lines up with the page below.
               <div style={{ margin: '-16px -24px 20px' }}>
-                <ViewHeader groups={[{ label: 'Channel', value: pathname, onChange: router.push, options: [['/quality/chat-evaluation', 'Chats'], ['/quality/call-evaluation', 'Calls'], ['/quality/email-evaluation', 'Emails']] }]} />
+                <ViewHeader title="Quality" groups={[{ label: 'Channel', value: pathname, onChange: router.push, options: [['/quality/chat-evaluation', 'Chats'], ['/quality/call-evaluation', 'Calls'], ['/quality/email-evaluation', 'Emails']] }]} />
               </div>
             )}
             {children}

@@ -108,6 +108,33 @@ body {
   font-family: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
 }
 
+h1, h2, h3 { text-wrap-style: balance; }
+p { text-wrap-style: pretty; }
+table { font-variant-numeric: tabular-nums; }
+
+/* Panel entrances (.animate-in / .animate-fade-in; the drawer also slides in). */
+.animate-in, .animate-fade-in { animation: enter-fade .2s ease-out; }
+.animate-in.slide-in-from-right { animation-name: enter-from-right; }
+@keyframes enter-fade { from { opacity: 0; } }
+@keyframes enter-from-right { from { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .animate-in.slide-in-from-right { animation-name: enter-fade; } }
+
+/* ── Data tables: one header look ──
+   Compact grey uppercase row with a hairline under it, and a roomy centred message when a table is empty.
+   !important because most headers carry inline styles. HRMS (.tbl) has its own; e-mail HTML is left as sent.
+   :where() keeps specificity low, so a header that sets its own background still wins. */
+table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) thead th {
+  height: 36px !important; padding-top: 10px !important; padding-bottom: 10px !important;
+  font-size: 12px !important; line-height: 16px; font-weight: 600 !important; letter-spacing: .04em !important; text-transform: uppercase !important;
+  color: var(--qa-text-3) !important; background: var(--qa-gray-50); border-bottom: 1px solid var(--qa-border-sub) !important;
+}
+table:where(:not(.tbl)) thead th button { font: inherit !important; letter-spacing: inherit !important; text-transform: inherit !important; color: inherit !important; }
+table:where(:not(.tbl)) thead th.cursor-pointer:hover { color: var(--qa-text) !important; }
+/* A body that is one full-width cell is an empty or loading state (an expanded detail row always follows another row). */
+table:where(:not(.tbl, .email-html-body table, .email-internal-note-content table)) > tbody > tr:only-child > td[colspan]:only-child {
+  padding: 48px 16px !important; text-align: center !important; color: var(--qa-text-3);
+}
+
 /* ── QualityShell Layout Classes ── */
 .quality-shell-container {
   background: var(--qa-bg);
@@ -361,7 +388,7 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .eval-foot.failed { border-top-color: var(--fail); background: var(--fail-soft); }
 .eval-foot-err { flex-basis: 100%; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--sunk); font-size: 12px; color: var(--qa-text); }
 .eval-status { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-right: auto; }
-.eval-big { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--qa-text); }
+.eval-big { font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; color: var(--qa-text); }
 .eval-small { font-size: 12px; color: var(--qa-text-2); }
 .eval-kb { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--qa-text-2); cursor: pointer; }
 .eval-kb input { accent-color: var(--accent); }
@@ -410,6 +437,7 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 
 /* Queue rows that open an inline panel on click (see components/quality/rowClick.ts). */
 tr[data-row-click] { cursor: pointer; }
+tr[data-row-click]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* ── Queue filter bars ───────────────────────────────────────────────────────
    One look for every queue's filter bar (Chat Evaluation is the reference): recessed --sunk surface, 32px / 8px-radius
@@ -437,6 +465,30 @@ tr[data-row-click] { cursor: pointer; }
 .qfilters.roster-filters select { max-width: 190px; }
 .qfilters.roster-filters .qf-chip:focus-visible, .qfilters.roster-filters select:focus-visible, .qfilters.roster-filters input:focus-visible, .qfilters.roster-filters .qf-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .quality-shell-sidebar-link { white-space: nowrap; }
+
+/* ── Filters menu (components/quality/FilterMenu.tsx): a row per filter with its current value; choices fly out to the left. ── */
+.qfilters.plain { background: var(--qa-card); border-radius: 8px 8px 0 0; }
+.qf-count { margin-right: auto; font-size: 12px; color: var(--qa-text-2); white-space: nowrap; }
+.qfilters.plain .qf-search input:not([type="checkbox"]):not([type="radio"]) { width: 250px; }
+.fm-menu, .fm-sub { position: absolute; z-index: 60; background: var(--qa-card); border: 1px solid var(--qa-border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.14); padding: 6px; }
+.fm-menu { top: calc(100% + 6px); right: 0; width: 248px; }
+.fm-sub { top: -7px; right: calc(100% + 10px); min-width: 190px; max-height: 300px; overflow-y: auto; }
+.fm-anchor { position: absolute; top: -15px; right: calc(100% + 10px); }
+.fm-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--qa-text); font: inherit; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; }
+.fm-row:hover, .fm-row.open { background: var(--qa-fill-light); }
+.fm-row:disabled { opacity: .45; cursor: default; background: transparent; }
+.fm-value { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--qa-text-3); }
+.fm-value.on { color: var(--qa-text); font-weight: 600; }
+.fm-chevron { color: var(--qa-text-3); font-size: 15px; }
+.fm-check { width: 14px; flex-shrink: 0; }
+.fm-count { min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--ink); color: var(--ink-fg); font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; }
+.fm-foot { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--qa-border-sub); }
+.fm-range { display: flex; align-items: center; gap: 6px; padding: 4px; }
+.fm-range input { width: 78px; }
+.fm-text { padding: 4px; }
+.fm-text input { width: 190px; }
+.fm-sub .fm-range input, .fm-sub .fm-text input { height: 32px; padding: 0 10px; border: 1px solid var(--qa-border); border-radius: 8px; background: var(--qa-card); color: var(--qa-text); font: inherit; font-size: 13px; }
+@media (max-width: 560px) { .fm-sub { position: static; border: 0; box-shadow: none; padding: 0 0 0 16px; } }
 
 /* Chat / ticket ID link chip: identical in every queue and panel. */
 .id-link { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--qa-border); border-radius: 6px; background: var(--qa-card); color: var(--qa-text); font-family: ui-monospace, monospace; font-size: 12px; line-height: 18px; text-decoration: none; white-space: nowrap; }
@@ -687,3 +739,9 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .roster-month-c .chip.k-leave { background: var(--roster-leave-bg); color: var(--roster-leave-fg); }
 .roster-month-c .hol { font-size: 10px; line-height: 14px; padding: 0 4px; border-radius: 3px; background: var(--roster-hol-bg); color: var(--roster-hol-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .roster-month-c .more { font-size: 11px; color: var(--qa-text-3); padding-left: 2px; }
+
+/* Channel swap: icons only; the selected one keeps its colour, the others are greyed. */
+.chswap { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--qa-border); border-radius: 10px; background: var(--qa-card); }
+.chswap button { width: 34px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--qa-text); cursor: pointer; filter: grayscale(1) brightness(.8); opacity: .75; }
+.chswap button:hover { opacity: 1; }
+.chswap button[aria-pressed="true"] { background: var(--qa-fill-light); filter: none; opacity: 1; }

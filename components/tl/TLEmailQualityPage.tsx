@@ -1,12 +1,14 @@
 'use client';
 
+import { scoreChange } from '@/lib/score-change';
+import { rowProps } from '@/components/quality/rowClick';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
-import { PeriodRangeChip } from '@/components/quality/FilterControls';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import ScoreRing from '@/components/quality/ScoreRing';
-import { usePaging, useServerPaging, ShowingCount, Pager } from '@/components/quality/TablePaging';
+import { usePaging, useServerPaging, Pager } from '@/components/quality/TablePaging';
 import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
 import EmailMessageView, {
@@ -210,10 +212,12 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
         : getTlEmailOutcomeKey(r) === outcomeFilter))
   );
   const [sort, toggleSort] = useSort();
-  const sortedSrc = sortRows(shown, sort, { date: r => pending ? (r.flag_raised_at ?? r.updated_at) : (r.reviewed_at ?? r.updated_at), agent: r => r.agent_name, iqs: r => r.effective_score ?? r.quality_score });
+  const scores = (r: EvaluationItem) => pending
+    ? { old: r.effective_score ?? r.quality_score ?? null, updated: null }
+    : scoreChange(r.quality_score, r.effective_score ?? r.quality_score);
+  const sortedSrc = sortRows(shown, sort, { date: r => pending ? (r.flag_raised_at ?? r.updated_at) : (r.reviewed_at ?? r.updated_at), agent: r => r.agent_name, iqs: r => scores(r).old, newIqs: r => scores(r).updated });
   const paging = usePaging(sortedSrc, `${queue}|${ticketSearch}|${agentFilter}|${outcomeFilter}|${period.period}|${period.customFrom}|${period.customTo}`);
-  const colCount = 7;
-  const field: React.CSSProperties = { height: 32, padding: '0 8px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 12 };
+  const colCount = pending ? 5 : 6;
 
   // TLs own disputes: resolve them right here with the full parameter-by-parameter panel (the one QA uses), not on another page.
   if (pending && ownerTl) return <EmailEvaluationPage embedded onResolved={onChanged} />;
@@ -310,58 +314,35 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
         </div>
       )}
 
-      <div className="qfilters">
-        <input
-          type="text" value={ticketSearch} onChange={e => setTicketSearch(e.target.value)}
-          placeholder="Search by Ticket ID…" style={{ ...field, width: 170, fontFamily: 'inherit', outline: 'none' }}
-        />
-        {agentsInRows.length > 0 && (
-          <UISelect value={agentFilter} onChange={e => setAgentFilter(e.target.value)} style={field}>
-            <option value="">All Agents</option>
-            {agentsInRows.map(a => <option key={a} value={a}>{a}</option>)}
-          </UISelect>
-        )}
-        {!pending && (
-          <UISelect value={outcomeFilter} onChange={e => setOutcomeFilter(e.target.value)} style={field}>
-            <option value="">All Outcomes</option>
-            <option value="score_updated">Score Updated</option>
-            <option value="reviewed">Reviewed</option>
-            <option value="rejected">Rejected</option>
-            <option value="cancelled">Cancelled</option>
-          </UISelect>
-        )}
-        <PeriodRangeChip value={period} onChange={onPeriod} />
-        <button
-          type="button" className="qf-chip"
-          disabled={!(ticketSearch || agentFilter || outcomeFilter || period.period !== 'all')}
-          onClick={() => { setTicketSearch(''); setAgentFilter(''); setOutcomeFilter(''); onPeriod(DEFAULT_PERIOD); }}
-        >
-          Reset Filters
-        </button>
-        <div style={{ marginLeft: 'auto' }}>
-          <ShowingCount shown={paging.pageItems.length} total={shown.length} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
-        </div>
-      </div>
+      <QueueBar
+        count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${shown.length}`}
+        items={[
+          ...(agentsInRows.length > 0 ? [agentItem(agentFilter, agentsInRows, setAgentFilter)] : []),
+          ...(!pending ? [listItem('Outcome', outcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], setOutcomeFilter)] : []),
+          periodItem(period, onPeriod),
+        ]}
+        onReset={() => { setTicketSearch(''); setAgentFilter(''); setOutcomeFilter(''); onPeriod(DEFAULT_PERIOD); }}
+        search={ticketSearch} onSearch={setTicketSearch} placeholder="Search ticket ID…"
+        pageSize={paging.pageSize} onPageSize={paging.setPageSize}
+      />
 
       <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
         <colgroup>
-          <col style={{ width: 130 }} />
-          <col style={{ width: 180 }} />
+          <col style={{ width: 160 }} />
           <col />
-          <col style={{ width: 80 }} />
-          <col style={{ width: 130 }} />
-          <col style={{ width: 190 }} />
           <col style={{ width: 100 }} />
+          {!pending && <col style={{ width: 130 }} />}
+          <col style={{ width: 150 }} />
+          <col style={{ width: 200 }} />
         </colgroup>
         <thead>
           <tr>
             <th style={th}>Ticket ID</th>
             <SortTh k="agent" sort={sort} onSort={toggleSort} style={th}>Agent</SortTh>
-            <th style={th}>Disposition</th>
-            <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>IQS</SortTh>
+            <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>{pending ? 'IQS' : 'Old IQS'}</SortTh>
+            {!pending && <SortTh k="newIqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>Updated IQS</SortTh>}
             <SortTh k="date" sort={sort} onSort={toggleSort} style={th}>{pending ? 'Raised' : 'Updated'}</SortTh>
             <th style={th}>{pending ? 'Status' : 'Outcome'}</th>
-            <th style={{ ...th, textAlign: 'right' }}>Action</th>
           </tr>
         </thead>
         <tbody>
@@ -373,24 +354,27 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
             </td></tr>
           ) : paging.pageItems.map(item => {
             const isOpen = expandedId === item.message_id;
-            const score = item.effective_score ?? item.quality_score;
+            const { old, updated } = scores(item);
             return (
               <React.Fragment key={item.message_id}>
                 <tr
-                  onClick={() => setExpandedId(isOpen ? null : item.message_id)}
-                  style={{ background: isOpen ? 'var(--accent-weak)' : undefined, cursor: 'pointer' }}
+                  {...rowProps(() => setExpandedId(isOpen ? null : item.message_id))}
+                  style={{ background: isOpen ? 'var(--accent-weak)' : undefined }}
                 >
                   <td style={tdMono}>
                     <TicketLinkButton id={item.chat_id ?? item.ticket_id} label={item.chat_id ?? `${item.ticket_id.slice(0, 8)}…`} />
                   </td>
                   <td style={{ ...td, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.agent_name || 'Unassigned'}</td>
-                  <td style={{ ...td, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{intentLabel(item.intent_l1)}</td>
                   <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
-                    {score != null ? Math.round(Number(score)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
+                    {old != null ? Math.round(Number(old)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
                   </td>
+                  {!pending && (
+                    <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
+                      {updated != null ? Math.round(updated) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
+                    </td>
+                  )}
                   <td style={{ ...td, whiteSpace: 'nowrap', color: 'var(--qa-text-2)' }}><T.DateTime value={pending ? (item.flag_raised_at ?? item.updated_at) : (item.reviewed_at ?? item.updated_at)} /></td>
                   <td style={{ ...td, fontSize: 13 }}>{pending ? disputeLabel(item.dispute_status) : TL_EMAIL_OUTCOME_LABEL[getTlEmailOutcomeKey(item)]}</td>
-                  <td style={{ ...td, textAlign: 'right', whiteSpace: 'nowrap' }}><span style={{ fontSize: 12, fontWeight: 500, color: 'var(--qa-text-2)' }}>{isOpen ? 'Hide ▲' : 'Review ▼'}</span></td>
                 </tr>
                 {isOpen && (
                   <tr className="eval-panel-row">
@@ -603,11 +587,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
     fetchData();
   }, [fetchData]);
 
-  const teamTotalErrors = agents.reduce((acc, a) => acc + Number(a.compliance_errors), 0);
-  const teamAvgScore = agents.length
-    ? Math.round(agents.reduce((acc, a) => acc + Number(a.avg_score || 0), 0) / agents.length)
-    : 0;
-
   const [sortR, toggleSortR] = useSort();
   const filteredReplies = replies.filter(r => {
     if (ticketSearch.trim()) {
@@ -701,138 +680,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
 
       {(mode === 'all' || mode === 'evaluated-only') && tab === 'evaluated' && (
         <>
-          {/* ── KPI Cards (Consistent with QAAnalyticsDashboard / IQSRingCard) ── */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 14, marginBottom: 24 }}>
-            <div style={{
-              background: 'var(--qa-card)',
-              border: '1px solid var(--qa-border)',
-              borderRadius: 8,
-              padding: 20,
-            }}>
-              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                Team Avg Quality
-              </div>
-              <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--qa-text)', marginTop: 6, fontFamily: MONO }}>
-                {teamAvgScore ? `${teamAvgScore}%` : 'N/A'}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-                Overall team score
-              </div>
-            </div>
-
-            <div style={{
-              background: 'var(--qa-card)',
-              border: '1px solid var(--qa-border)',
-              borderRadius: 8,
-              padding: 20,
-            }}>
-              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                Compliance Breaches
-              </div>
-              <div style={{
-                fontSize: 26, fontWeight: 700, marginTop: 6, fontFamily: MONO,
-                color: teamTotalErrors > 0 ? '#b91c1c' : 'var(--qa-text)',
-              }}>
-                {teamTotalErrors}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-                Policy or financial errors
-              </div>
-            </div>
-
-            <div style={{
-              background: 'var(--qa-card)',
-              border: '1px solid var(--qa-border)',
-              borderRadius: 8,
-              padding: 20,
-            }}>
-              <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                Active Agents
-              </div>
-              <div style={{ fontSize: 26, fontWeight: 700, color: 'var(--accent)', marginTop: 6, fontFamily: MONO }}>
-                {agents.length}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--qa-text-2)', marginTop: 4 }}>
-                Handling customer emails
-              </div>
-            </div>
-          </div>
-
-          {/* ── Member-Level Quality Performance Table ── */}
-          <div style={{
-            background: 'var(--qa-card)',
-            border: '1px solid var(--qa-border)',
-            borderRadius: 8,
-            overflow: 'hidden',
-            marginBottom: 24,
-          }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--qa-border-sub)' }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>
-                Member-Level Quality Performance
-              </div>
-            </div>
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-                <colgroup>
-                  <col style={{ width: 220 }} />
-                  <col style={{ width: 140 }} />
-                  <col style={{ width: 150 }} />
-                  <col style={{ width: 140 }} />
-                  <col style={{ width: 130 }} />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th style={th}>Agent Name</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Replies</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Avg Score</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Disputes</th>
-                    <th style={{ ...th, textAlign: 'right' }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {agents.map((agent) => {
-                    const score = agent.avg_score || 0;
-                    const isSelected = selectedAgent === agent.agent_name;
-
-                    return (
-                      <tr
-                        key={agent.agent_name}
-                        style={{ background: isSelected ? 'var(--qa-gray-50)' : undefined }}
-                      >
-                        <td style={{ ...td, fontWeight: 500 }}>
-                          {agent.agent_name}
-                        </td>
-                        <td style={tdNum}>
-                          {agent.total_replies}
-                        </td>
-                        <td style={tdNum}>
-                          <span style={{ fontFamily: MONO, fontSize: 13, fontWeight: 600, color: 'var(--qa-text)' }}>{score}%</span>
-                        </td>
-                        <td style={tdNum}>
-                          {agent.disputes_raised}
-                        </td>
-                        <td style={{ ...td, textAlign: 'right' }}>
-                          <button
-                            onClick={() => setSelectedAgent(isSelected ? '' : agent.agent_name)}
-                            style={{
-                              height: 28, padding: '0 10px', borderRadius: 6,
-                              border: '1px solid var(--qa-border)',
-                              background: isSelected ? 'var(--qa-gray-700)' : 'var(--qa-card)',
-                              color: isSelected ? '#fff' : 'var(--qa-text)',
-                              fontSize: 12, fontWeight: 500, cursor: 'pointer',
-                            }}
-                          >
-                            {isSelected ? 'Clear' : 'Filter'}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
           {/* ── Evaluated Replies Feed (with Page 6 filters) ── */}
           <div style={{
             background: 'var(--qa-card)',
@@ -840,67 +687,19 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
             borderRadius: 8,
           }}>
             {/* Filter bar, same slots as the chat tables: filters left, count + rows per page right */}
-            <div className="qfilters">
-              <input
-                type="text"
-                value={ticketSearch}
-                onChange={e => setTicketSearch(e.target.value)}
-                placeholder="Search by Ticket ID…"
-                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 165 }}
-              />
-              <UISelect
-                value={selectedAgent}
-                onChange={e => setSelectedAgent(e.target.value)}
-                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: selectedAgent ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
-              >
-                <option value="">All Agents</option>
-                {(availableAgents.length > 0 ? availableAgents : agents.map(a => a.agent_name)).map(name => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </UISelect>
-              <span className="qf-group">
-                <span className="qf-label">IQS</span>
-                <input
-                  type="number"
-                  value={iqsMin}
-                  onChange={e => setIqsMin(e.target.value)}
-                  placeholder="min"
-                  style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
-                />
-                <input
-                  type="number"
-                  value={iqsMax}
-                  onChange={e => setIqsMax(e.target.value)}
-                  placeholder="max"
-                  style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 13, fontFamily: 'inherit', outline: 'none', width: 70 }}
-                />
-              </span>
-              <PeriodRangeChip value={period} onChange={setPeriod} />
-              <UISelect
-                value={complianceFilter}
-                onChange={e => setComplianceFilter(e.target.value as '' | 'compliant' | 'breach')}
-                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: complianceFilter ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
-              >
-                <option value="">All Compliance</option>
-                <option value="compliant">Compliant</option>
-                <option value="breach">Compliance Breached</option>
-              </UISelect>
-              <UISelect
-                value={disputeFilter}
-                onChange={e => setDisputeFilter(e.target.value)}
-                style={{ height: 32, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', color: disputeFilter ? 'var(--qa-text)' : 'var(--qa-text-2)', fontSize: 13, fontFamily: 'inherit', outline: 'none', cursor: 'pointer' }}
-              >
-                <option value="">All Dispute Statuses</option>
-                <option value="forwarded_to_tl">Pending TL review</option>
-                <option value="reviewed">Reviewed Disputes</option>
-                <option value="none">No Dispute</option>
-              </UISelect>
-              <button type="button" className="qf-chip" disabled={!(ticketSearch || selectedAgent || complianceFilter || disputeFilter || iqsMin || iqsMax || period.period !== 'all')} onClick={() => { setTicketSearch(''); setSelectedAgent(''); setComplianceFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}>
-                Reset Filters
-              </button>
-              <div style={{ flex: 1 }} />
-              <ShowingCount shown={paging.pageItems.length} total={paging.total} loading={loading} pageSize={paging.pageSize} onPageSize={paging.setPageSize} />
-            </div>
+            <QueueBar
+              count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
+              items={[
+                agentItem(selectedAgent, availableAgents.length > 0 ? availableAgents : agents.map(a => a.agent_name), setSelectedAgent),
+                rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+                periodItem(period, setPeriod),
+                listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Breached' }], v => setComplianceFilter(v as '' | 'compliant' | 'breach')),
+                listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Pending TL review' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
+              ]}
+              onReset={() => { setTicketSearch(''); setSelectedAgent(''); setComplianceFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}
+              search={ticketSearch} onSearch={setTicketSearch} placeholder="Search ticket ID…"
+              pageSize={paging.pageSize} onPageSize={paging.setPageSize}
+            />
 
             {/* Replies Table */}
             <div style={{ overflowX: 'auto' }}>

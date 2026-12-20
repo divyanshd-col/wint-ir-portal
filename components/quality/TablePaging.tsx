@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { pageCount, pageSlice } from '@/lib/email/ui';
 
 /** Client-side paging for the email tables. `resetKey` changes (tab, filters, period) send you back to page 1. */
@@ -32,56 +32,56 @@ export function useServerPaging(resetKey: string, initialPageSize = 20) {
 }
 
 /** Right end of a table's filter bar, same as the chat tables: "Showing X of N" + rows-per-page button. */
-export function ShowingCount({ shown, total, loading, pageSize, onPageSize }: {
-  shown: number; total: number; loading?: boolean; pageSize: number; onPageSize: (n: number) => void;
-}) {
+export function RowsPerPage({ pageSize, onPageSize }: { pageSize: number; onPageSize: (n: number) => void }) {
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-      <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
-        {loading ? 'Loading…' : `Showing ${shown} of ${total}`}
-      </span>
-      <div style={{ position: 'relative' }}>
-        <button
-          type="button"
-          title="Rows per page"
-          aria-label="Rows per page"
-          onClick={() => setOpen(o => !o)}
-          style={{
-            width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
-            background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
-            <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
-          </svg>
-        </button>
-        {open && (
-          <div style={{
-            position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50, minWidth: 120,
-            background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
-            boxShadow: '0 4px 16px rgba(0,0,0,0.08)', overflow: 'hidden',
-          }}>
-            <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-              Rows per page
-            </div>
-            {[20, 50, 100].map(n => (
-              <div
-                key={n}
-                onClick={() => { onPageSize(n); setOpen(false); }}
-                style={{
-                  padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--qa-text)',
-                  fontWeight: pageSize === n ? 600 : 400, background: pageSize === n ? 'var(--qa-gray-50)' : 'transparent',
-                }}
-              >
-                {pageSize === n && <span style={{ fontSize: 10 }}>✓ </span>}{n}
-              </div>
-            ))}
+    <div ref={root} style={{ position: 'relative' }}>
+      <button
+        type="button"
+        title="Rows per page"
+        aria-label="Rows per page"
+        onClick={() => setOpen(o => !o)}
+        style={{
+          width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
+          background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
+          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        }}
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
+          <line x1="3" y1="6" x2="3.01" y2="6" /><line x1="3" y1="12" x2="3.01" y2="12" /><line x1="3" y1="18" x2="3.01" y2="18" />
+        </svg>
+      </button>
+      {open && (
+        <div style={{
+          position: 'absolute', right: 0, top: '100%', marginTop: 4, zIndex: 50, minWidth: 120,
+          background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8,
+          boxShadow: '0 4px 16px rgba(0,0,0,0.08)', overflow: 'hidden',
+        }}>
+          <div style={{ padding: '6px 14px 4px', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
+            Rows per page
           </div>
-        )}
-      </div>
+          {[20, 50, 100].map(n => (
+            <div
+              key={n}
+              onClick={() => { onPageSize(n); setOpen(false); }}
+              style={{
+                padding: '8px 14px', fontSize: 13, cursor: 'pointer', color: 'var(--qa-text)',
+                fontWeight: pageSize === n ? 600 : 400, background: pageSize === n ? 'var(--qa-gray-50)' : 'transparent',
+              }}
+            >
+              {pageSize === n && <span style={{ fontSize: 10 }}>✓ </span>}{n}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -101,6 +101,19 @@ export function Pager({ page, pages, onPage }: { page: number; pages: number; on
         <button disabled={page <= 1} onClick={() => onPage(page - 1)} style={btn(page <= 1)}>← Prev</button>
         <button disabled={page >= pages} onClick={() => onPage(page + 1)} style={btn(page >= pages)}>Next →</button>
       </div>
+    </div>
+  );
+}
+
+export function ShowingCount({ shown, total, loading, pageSize, onPageSize }: {
+  shown: number; total: number; loading?: boolean; pageSize: number; onPageSize: (n: number) => void;
+}) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+      <span style={{ fontSize: 13, color: 'var(--qa-text-3)', whiteSpace: 'nowrap' }}>
+        {loading ? 'Loading…' : `Showing ${shown} of ${total}`}
+      </span>
+      <RowsPerPage pageSize={pageSize} onPageSize={onPageSize} />
     </div>
   );
 }

@@ -1042,8 +1042,8 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
 
-                        {renderChannelTable('Voice Calls (≤ 75%)', lowCalls, 'call', true)}
                         {renderChannelTable('Chats (≤ 75%)', lowChats, 'chat', true)}
+                        {renderChannelTable('Voice Calls (≤ 75%)', lowCalls, 'call', true)}
                         {renderChannelTable('Emails (≤ 75%)', lowEmails, 'email', true)}
                       </div>
 
@@ -1064,8 +1064,8 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
                           </span>
                         </div>
 
-                        {renderChannelTable('Voice Calls (> 75%)', highCalls, 'call', false)}
                         {renderChannelTable('Chats (> 75%)', highChats, 'chat', false)}
+                        {renderChannelTable('Voice Calls (> 75%)', highCalls, 'call', false)}
                         {renderChannelTable('Emails (> 75%)', highEmails, 'email', false)}
                       </div>
                     </div>

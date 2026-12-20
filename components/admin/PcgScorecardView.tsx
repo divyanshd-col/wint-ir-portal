@@ -698,7 +698,7 @@ export default function PcgScorecardView({
                   {activePersona === 'agent' ? 'My Weekly Scorecard' : 'PCG Weekly RM Scorecard'}
                 </h1>
                 <span className="bg-emerald-50 text-emerald-700 text-xs font-bold px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  Calls, Chats & Emails
+                  Chats, Calls & Emails
                 </span>
               </div>
               <p className="text-sm text-gray-500 font-medium mt-1">
@@ -790,7 +790,7 @@ export default function PcgScorecardView({
                       {totalInteractionsCount}
                     </span>
                     <span className="text-[11px] text-gray-500 font-medium mt-1">
-                      {validCallsHandled} {validCallsHandled === 1 ? 'Call' : 'Calls'} · {chatsHandled} {chatsHandled === 1 ? 'Chat' : 'Chats'} · {emailsHandled} {emailsHandled === 1 ? 'Email' : 'Emails'}
+                      {chatsHandled} {chatsHandled === 1 ? 'Chat' : 'Chats'} · {validCallsHandled} {validCallsHandled === 1 ? 'Call' : 'Calls'} · {emailsHandled} {emailsHandled === 1 ? 'Email' : 'Emails'}
                     </span>
                   </div>
                     );
@@ -835,6 +835,61 @@ export default function PcgScorecardView({
 
                 {/* Channel Breakdown Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+                  {/* Chats Performance Card */}
+                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+                          </svg>
+                        </div>
+                        <span className="font-bold text-gray-900 text-sm">WhatsApp Chats Quality</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Chats Handled</span>
+                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          {numbers?.chats?.handled ?? 0}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                        <span
+                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.avgScore ?? 0) >= 85
+                            ? 'text-green-600'
+                            : (numbers?.chats?.avgScore ?? 0) >= 70
+                              ? 'text-amber-600'
+                              : numbers?.chats?.avgScore != null
+                                ? 'text-red-600'
+                                : 'text-gray-400'
+                            }`}
+                        >
+                          {numbers?.chats?.avgScore != null ? `${numbers.chats.avgScore}%` : '—'}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
+                          {numbers?.chats?.below85Count ?? 0}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                        <span
+                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.breachesCount ?? 0) > 0
+                            ? 'text-red-600'
+                            : 'text-gray-900'
+                            }`}
+                        >
+                          {numbers?.chats?.breachesCount ?? 0}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Calls Performance Card */}
                   <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-gray-100">
@@ -916,61 +971,6 @@ export default function PcgScorecardView({
                           </p>
                         );
                       })()}
-                    </div>
-                  </div>
-
-                  {/* Chats Performance Card */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col space-y-4">
-                    <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                          </svg>
-                        </div>
-                        <span className="font-bold text-gray-900 text-sm">WhatsApp Chats Quality</span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Chats Handled</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
-                          {numbers?.chats?.handled ?? 0}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
-                        <span
-                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.avgScore ?? 0) >= 85
-                            ? 'text-green-600'
-                            : (numbers?.chats?.avgScore ?? 0) >= 70
-                              ? 'text-amber-600'
-                              : numbers?.chats?.avgScore != null
-                                ? 'text-red-600'
-                                : 'text-gray-400'
-                            }`}
-                        >
-                          {numbers?.chats?.avgScore != null ? `${numbers.chats.avgScore}%` : '—'}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
-                        <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
-                          {numbers?.chats?.below85Count ?? 0}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
-                        <span
-                          className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.breachesCount ?? 0) > 0
-                            ? 'text-red-600'
-                            : 'text-gray-900'
-                            }`}
-                        >
-                          {numbers?.chats?.breachesCount ?? 0}
-                        </span>
-                      </div>
                     </div>
                   </div>
 
@@ -1066,19 +1066,6 @@ export default function PcgScorecardView({
 
                     {highlightsOpen && (
                     <div className="grid md:grid-cols-2 gap-4">
-                      {/* Calls Quality - What Went Well */}
-                      <div className="bg-gray-50/80 border border-gray-200 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
-                        <div className="flex items-center justify-between mb-3">
-                          <h3 className="text-xs font-extrabold text-gray-800 uppercase tracking-wider flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-gray-600 inline-block"></span>
-                            Calls Quality — What Went Well
-                          </h3>
-                        </div>
-                        <p className="text-gray-900 font-semibold text-sm leading-relaxed">
-                          {callsWellText}
-                        </p>
-                      </div>
-
                       {/* WhatsApp Chats Quality - What Went Well */}
                       <div className="bg-gray-50/80 border border-gray-200 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
                         <div className="flex items-center justify-between mb-3">
@@ -1089,6 +1076,19 @@ export default function PcgScorecardView({
                         </div>
                         <p className="text-gray-900 font-semibold text-sm leading-relaxed">
                           {chatsWellText}
+                        </p>
+                      </div>
+
+                      {/* Calls Quality - What Went Well */}
+                      <div className="bg-gray-50/80 border border-gray-200 rounded-2xl p-6 relative overflow-hidden shadow-sm hover:shadow-md transition-all">
+                        <div className="flex items-center justify-between mb-3">
+                          <h3 className="text-xs font-extrabold text-gray-800 uppercase tracking-wider flex items-center gap-2">
+                            <span className="w-2 h-2 rounded-full bg-gray-600 inline-block"></span>
+                            Calls Quality — What Went Well
+                          </h3>
+                        </div>
+                        <p className="text-gray-900 font-semibold text-sm leading-relaxed">
+                          {callsWellText}
                         </p>
                       </div>
                     </div>
@@ -1367,101 +1367,6 @@ export default function PcgScorecardView({
                         </span>
                       </div>
 
-                      {/* Low-Scoring Voice Calls */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
-                            <span>Voice Calls (&le; 75%)</span>
-                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
-                              {lowScoringCalls.length}
-                            </span>
-                          </h4>
-                        </div>
-
-                        {lowScoringCalls.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
-                            <table className="w-full border-collapse">
-                              <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
-                                  <th className="p-4 w-24">Channel</th>
-                                  <th className="p-4">Interaction ID</th>
-                                  <th className="p-4 text-center">Score</th>
-                                  <th className="p-4">Topic / Category</th>
-                                  <th className="p-4">Primary Coaching Point / Issue</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
-                                {paginate(lowScoringCalls, 'lowCalls').map((ev, idx) => (
-                                  <tr key={`low-call-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
-                                    <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                        Call
-                                      </span>
-                                    </td>
-                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
-                                      <div className="flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => onOpenCallView(ev.callId)}
-                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
-                                          title={`Redirect to Call #${ev.callId} Evaluation`}
-                                        >
-                                          <span>Call #{ev.callId.replace('call-', '').replace('runo-', '')}</span>
-                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                          </svg>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleCopy(ev.callId);
-                                          }}
-                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
-                                          title="Copy ID"
-                                        >
-                                          {copiedId === ev.callId ? (
-                                            <svg className="w-3.5 h-3.5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                                            </svg>
-                                          ) : (
-                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1M8 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M8 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m0 0h2a2 2 0 0 1 2 2v3" />
-                                            </svg>
-                                          )}
-                                        </button>
-                                      </div>
-                                    </td>
-                                    <td className="p-4 text-center whitespace-nowrap">
-                                      <span
-                                        className={`text-xs font-extrabold font-mono px-2 py-0.5 rounded ${
-                                          ev.score <= 70
-                                            ? 'bg-red-50 text-red-700 border border-red-200'
-                                            : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                        }`}
-                                      >
-                                        {ev.score}%
-                                      </span>
-                                    </td>
-                                    <td className="p-4 font-semibold text-gray-800 whitespace-nowrap">
-                                      {ev.topic}
-                                    </td>
-                                    <td className="p-4 text-gray-700 font-medium">
-                                      {formatSimpleEnglishCallSummary(ev.summary, activeReport.rmName, ev.score, idx)}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                            {renderPager(lowScoringCalls.length, 'lowCalls')}
-                          </div>
-                        ) : (
-                          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
-                            No low-scoring voice calls recorded this period (all evaluated calls scored above 75%).
-                          </div>
-                        )}
-                      </div>
-
                       {/* Low-Scoring WhatsApp Chats */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
@@ -1560,6 +1465,101 @@ export default function PcgScorecardView({
                         )}
                       </div>
 
+                      {/* Low-Scoring Voice Calls */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>Voice Calls (&le; 75%)</span>
+                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
+                              {lowScoringCalls.length}
+                            </span>
+                          </h4>
+                        </div>
+
+                        {lowScoringCalls.length > 0 ? (
+                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                            <table className="w-full border-collapse">
+                              <thead>
+                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                  <th className="p-4 w-24">Channel</th>
+                                  <th className="p-4">Interaction ID</th>
+                                  <th className="p-4 text-center">Score</th>
+                                  <th className="p-4">Topic / Category</th>
+                                  <th className="p-4">Primary Coaching Point / Issue</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                                {paginate(lowScoringCalls, 'lowCalls').map((ev, idx) => (
+                                  <tr key={`low-call-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
+                                    <td className="p-4 whitespace-nowrap">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        Call
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenCallView(ev.callId)}
+                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
+                                          title={`Redirect to Call #${ev.callId} Evaluation`}
+                                        >
+                                          <span>Call #{ev.callId.replace('call-', '').replace('runo-', '')}</span>
+                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                          </svg>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleCopy(ev.callId);
+                                          }}
+                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                          title="Copy ID"
+                                        >
+                                          {copiedId === ev.callId ? (
+                                            <svg className="w-3.5 h-3.5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                                            </svg>
+                                          ) : (
+                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1M8 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M8 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m0 0h2a2 2 0 0 1 2 2v3" />
+                                            </svg>
+                                          )}
+                                        </button>
+                                      </div>
+                                    </td>
+                                    <td className="p-4 text-center whitespace-nowrap">
+                                      <span
+                                        className={`text-xs font-extrabold font-mono px-2 py-0.5 rounded ${
+                                          ev.score <= 70
+                                            ? 'bg-red-50 text-red-700 border border-red-200'
+                                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                        }`}
+                                      >
+                                        {ev.score}%
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-semibold text-gray-800 whitespace-nowrap">
+                                      {ev.topic}
+                                    </td>
+                                    <td className="p-4 text-gray-700 font-medium">
+                                      {formatSimpleEnglishCallSummary(ev.summary, activeReport.rmName, ev.score, idx)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {renderPager(lowScoringCalls.length, 'lowCalls')}
+                          </div>
+                        ) : (
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
+                            No low-scoring voice calls recorded this period (all evaluated calls scored above 75%).
+                          </div>
+                        )}
+                      </div>
+
                       {/* Low-Scoring Emails */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between">
@@ -1629,95 +1629,6 @@ export default function PcgScorecardView({
                         <span className="bg-green-50 text-green-800 text-[11px] font-extrabold px-2.5 py-1 rounded-full border border-green-200 uppercase tracking-wide">
                           Quality Benchmark: &gt; 75%
                         </span>
-                      </div>
-
-                      {/* High-Scoring Voice Calls */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
-                            <span>Voice Calls (&gt; 75%)</span>
-                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200">
-                              {highScoringCalls.length}
-                            </span>
-                          </h4>
-                        </div>
-
-                        {highScoringCalls.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
-                            <table className="w-full border-collapse">
-                              <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
-                                  <th className="p-4 w-24">Channel</th>
-                                  <th className="p-4">Interaction ID</th>
-                                  <th className="p-4 text-center">Score</th>
-                                  <th className="p-4">Topic / Category</th>
-                                  <th className="p-4">Demonstrated Strengths / Best Practice</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
-                                {paginate(highScoringCalls, 'highCalls').map((ev, idx) => (
-                                  <tr key={`high-call-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
-                                    <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                        Call
-                                      </span>
-                                    </td>
-                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
-                                      <div className="flex items-center gap-1.5">
-                                        <button
-                                          type="button"
-                                          onClick={() => onOpenCallView(ev.callId)}
-                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
-                                          title={`Redirect to Call #${ev.callId} Evaluation`}
-                                        >
-                                          <span>Call #{ev.callId.replace('call-', '').replace('runo-', '')}</span>
-                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                                          </svg>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handleCopy(ev.callId);
-                                          }}
-                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
-                                          title="Copy ID"
-                                        >
-                                          {copiedId === ev.callId ? (
-                                            <svg className="w-3.5 h-3.5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
-                                            </svg>
-                                          ) : (
-                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1M8 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M8 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m0 0h2a2 2 0 0 1 2 2v3" />
-                                            </svg>
-                                          )}
-                                        </button>
-                                      </div>
-                                    </td>
-                                    <td className="p-4 text-center whitespace-nowrap">
-                                      <span className="text-xs font-extrabold font-mono px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200">
-                                        {ev.score}%
-                                      </span>
-                                    </td>
-                                    <td className="p-4 font-semibold text-gray-800 whitespace-nowrap">
-                                      {ev.topic}
-                                    </td>
-                                    <td className="p-4 text-gray-700 font-medium">
-                                      {formatSimpleEnglishCallSummary(ev.summary, activeReport.rmName, ev.score, idx)}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                            {renderPager(highScoringCalls.length, 'highCalls')}
-                          </div>
-                        ) : (
-                          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
-                            No high-scoring voice calls recorded for this period.
-                          </div>
-                        )}
                       </div>
 
                       {/* High-Scoring WhatsApp Chats */}
@@ -1808,6 +1719,95 @@ export default function PcgScorecardView({
                         ) : (
                           <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
                             No high-scoring WhatsApp chats recorded for this period.
+                          </div>
+                        )}
+                      </div>
+
+                      {/* High-Scoring Voice Calls */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                            <span>Voice Calls (&gt; 75%)</span>
+                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200">
+                              {highScoringCalls.length}
+                            </span>
+                          </h4>
+                        </div>
+
+                        {highScoringCalls.length > 0 ? (
+                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                            <table className="w-full border-collapse">
+                              <thead>
+                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                  <th className="p-4 w-24">Channel</th>
+                                  <th className="p-4">Interaction ID</th>
+                                  <th className="p-4 text-center">Score</th>
+                                  <th className="p-4">Topic / Category</th>
+                                  <th className="p-4">Demonstrated Strengths / Best Practice</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                                {paginate(highScoringCalls, 'highCalls').map((ev, idx) => (
+                                  <tr key={`high-call-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
+                                    <td className="p-4 whitespace-nowrap">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        Call
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                      <div className="flex items-center gap-1.5">
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenCallView(ev.callId)}
+                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
+                                          title={`Redirect to Call #${ev.callId} Evaluation`}
+                                        >
+                                          <span>Call #{ev.callId.replace('call-', '').replace('runo-', '')}</span>
+                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                                          </svg>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleCopy(ev.callId);
+                                          }}
+                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                          title="Copy ID"
+                                        >
+                                          {copiedId === ev.callId ? (
+                                            <svg className="w-3.5 h-3.5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                                            </svg>
+                                          ) : (
+                                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1M8 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M8 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m0 0h2a2 2 0 0 1 2 2v3" />
+                                            </svg>
+                                          )}
+                                        </button>
+                                      </div>
+                                    </td>
+                                    <td className="p-4 text-center whitespace-nowrap">
+                                      <span className="text-xs font-extrabold font-mono px-2 py-0.5 rounded bg-green-50 text-green-700 border border-green-200">
+                                        {ev.score}%
+                                      </span>
+                                    </td>
+                                    <td className="p-4 font-semibold text-gray-800 whitespace-nowrap">
+                                      {ev.topic}
+                                    </td>
+                                    <td className="p-4 text-gray-700 font-medium">
+                                      {formatSimpleEnglishCallSummary(ev.summary, activeReport.rmName, ev.score, idx)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {renderPager(highScoringCalls.length, 'highCalls')}
+                          </div>
+                        ) : (
+                          <div className="bg-white rounded-xl border border-gray-200 p-4 text-center text-xs text-gray-500 font-medium">
+                            No high-scoring voice calls recorded for this period.
                           </div>
                         )}
                       </div>

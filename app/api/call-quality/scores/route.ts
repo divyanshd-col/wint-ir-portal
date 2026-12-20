@@ -98,6 +98,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const limit       = parseInt(url.searchParams.get('limit') || String(PAGE_SIZE), 10);
   const callId      = url.searchParams.get('callId') || '';
   const phoneFilter = (url.searchParams.get('phone') || '').trim();
+  const search      = (url.searchParams.get('q') || '').trim();
   const dateFrom    = url.searchParams.get('dateFrom') || '';
   const dateTo      = url.searchParams.get('dateTo') || '';
   const agentFilter = url.searchParams.get('agent') || '';
@@ -240,6 +241,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       agentNames: scopedAgentId ? undefined : agentNames,
       callId: callId || undefined,
       phone: phoneFilter || undefined,
+      search: search || undefined,
       dispositions: dispositions,
       dateFrom: dateFrom || undefined,
       dateTo: dateTo || undefined,

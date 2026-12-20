@@ -1,5 +1,6 @@
 'use client';
 
+import ChannelSwitch from '@/components/shell/ChannelSwitch';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import DateRangePicker from '@/components/quality/DateRangePicker';
 import { isSamePcgAgent, canonicalizePcgRmName, isPcgAm } from '@/lib/pcg/canonical-names';
@@ -1167,26 +1168,8 @@ export default function PcgMemberAnalyticsDashboard({
         </div>
       </div>
 
-      {/* ── Section 1: Stat Cards (Calls / Chats / Emails) ── */}
+      {/* ── Section 1: Stat Cards (Chats / Calls / Emails) ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
-        {/* Calls Card (Live PCG Calls Data) */}
-        <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
-            CALLS
-          </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsIqs.toFixed(1)}%</span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
-            </div>
-            <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsVol}</span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
-            </div>
-          </div>
-        </div>
-
         {/* Chats Card (Live PCG Chats Data) */}
         <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
@@ -1194,14 +1177,14 @@ export default function PcgMemberAnalyticsDashboard({
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: chatAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: chatAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {chatAvgIqs != null ? `${chatAvgIqs.toFixed(1)}%` : '—'}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: chatCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: chatCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {chatCount}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
@@ -1214,6 +1197,24 @@ export default function PcgMemberAnalyticsDashboard({
           )}
         </div>
 
+        {/* Calls Card (Live PCG Calls Data) */}
+        <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
+            CALLS
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
+              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsIqs.toFixed(1)}%</span>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
+            </div>
+            <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
+              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsVol}</span>
+              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
+            </div>
+          </div>
+        </div>
+
         {/* Emails Card (Live PCG Emails Data) */}
         <div style={{ background: 'var(--qa-card, #ffffff)', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
           <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
@@ -1221,14 +1222,14 @@ export default function PcgMemberAnalyticsDashboard({
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {emailAvgIqs != null ? `${emailAvgIqs.toFixed(1)}%` : '—'}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="tabular-nums" style={{ fontSize: 24, fontWeight: 700, lineHeight: 1, color: emailCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {emailCount > 0 ? emailCount : '—'}
               </span>
               <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
@@ -1251,8 +1252,8 @@ export default function PcgMemberAnalyticsDashboard({
         const emailsBreaches = filteredEmails.filter(e => e.compliancePassed === false).length;
 
         const allRows = [
-          { key: 'calls' as const, label: 'Calls', evaluated: callsVol, breaches: callsBreaches },
           { key: 'chats' as const, label: 'Chats', evaluated: chatCount, breaches: chatsBreaches },
+          { key: 'calls' as const, label: 'Calls', evaluated: callsVol, breaches: callsBreaches },
           { key: 'emails' as const, label: 'Emails', evaluated: emailCount, breaches: emailsBreaches },
         ];
         const visibleRows = breachChannel === 'all' ? allRows : allRows.filter(r => r.key === breachChannel);
@@ -1300,7 +1301,7 @@ export default function PcgMemberAnalyticsDashboard({
                     CHANNEL
                   </span>
                   <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
-                    {(['all', 'calls', 'chats', 'emails'] as const).map((ch, idx) => (
+                    {(['all', 'chats', 'calls', 'emails'] as const).map((ch, idx) => (
                       <button
                         key={ch}
                         type="button"
@@ -1402,35 +1403,7 @@ export default function PcgMemberAnalyticsDashboard({
 
             {/* Controls: Channel Toggle + Call Category Option */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-              {/* Channel Toggle */}
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', fontWeight: 600 }}>
-                  CHANNEL
-                </span>
-                <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
-                  {(['calls', 'chats', 'emails'] as const).map(ch => (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => setWowChannel(ch)}
-                      style={{
-                        height: 30,
-                        padding: '0 13px',
-                        background: wowChannel === ch ? 'var(--qa-text, #111111)' : 'transparent',
-                        border: 0,
-                        borderRight: ch !== 'emails' ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
-                        fontSize: 13,
-                        fontFamily: 'inherit',
-                        cursor: 'pointer',
-                        color: wowChannel === ch ? '#ffffff' : 'var(--qa-text-2, #6B6B6B)',
-                        fontWeight: wowChannel === ch ? 500 : 400,
-                      }}
-                    >
-                      {ch === 'calls' ? 'Calls' : ch === 'chats' ? 'Chats' : 'Emails'}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <ChannelSwitch value={wowChannel} onChange={v => setWowChannel(v as typeof wowChannel)} options={[['chats', 'Chats'], ['calls', 'Calls'], ['emails', 'Emails']]} />
 
               {/* Call Categories Filter: 3 Categories of Calls */}
               {wowChannel === 'calls' && (
@@ -1479,7 +1452,7 @@ export default function PcgMemberAnalyticsDashboard({
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr>
-                    <th style={{ height: 40, background: 'var(--qa-bg, #f5f3ee)', borderBottom: '1px solid var(--qa-border, #E4E4E7)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2, #6B6B6B)', fontWeight: 500, textAlign: 'left', padding: '0 16px' }}>
+                    <th style={{ height: 40, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border, #E4E4E7)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2, #6B6B6B)', fontWeight: 500, textAlign: 'left', padding: '0 16px' }}>
                       METRIC
                     </th>
                     {wowWeekLabels.map((lbl, i) => (

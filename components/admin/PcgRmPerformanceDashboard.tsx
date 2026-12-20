@@ -51,8 +51,8 @@ interface PcgRmPerformanceProps {
 }
 
 const CHANNELS: Array<{ id: RmPerformanceChannel; label: string }> = [
-  { id: 'calls', label: 'Calls' },
   { id: 'chats', label: 'Chats' },
+  { id: 'calls', label: 'Calls' },
   { id: 'emails', label: 'Emails' },
 ];
 
