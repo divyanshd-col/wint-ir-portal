@@ -67,7 +67,7 @@ export function CallTranscriptCard({
         {Boolean(rec.durationSeconds) && (
           <span className="text-xs text-slate-400">{Math.round(rec.durationSeconds! / 60)}m {rec.durationSeconds! % 60}s</span>
         )}
-        <div className="flex items-center gap-2.5 ml-auto text-[10px] text-slate-500">
+        <div className="flex items-center gap-2.5 ml-auto text-[11px] text-slate-500">
           {rec.id && (
             <a
               href={`/quality/call-evaluation?callId=${encodeURIComponent(rec.id)}`}
@@ -94,9 +94,9 @@ export function CallTranscriptCard({
           {rec.recordingUrl && (
             <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-100 flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Audio Recording</span>
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Audio Recording</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-slate-400 font-semibold mr-1">SPEED:</span>
+                  <span className="text-[11px] text-slate-400 font-semibold mr-1">SPEED:</span>
                   {([1, 1.5, 2] as const).map(rate => {
                     const active = playbackRate === rate;
                     return (
@@ -134,7 +134,7 @@ export function CallTranscriptCard({
           {/* Start marker */}
           <div className="flex items-center gap-3 px-4 py-2">
             <div className="flex-1 h-px bg-amber-200" />
-            <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-0.5 rounded-full whitespace-nowrap">
+            <span className="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-0.5 rounded-full whitespace-nowrap">
               {rec.label} started{callDate ? ` · ${callDate}` : ''}
             </span>
             <div className="flex-1 h-px bg-amber-200" />
@@ -146,7 +146,7 @@ export function CallTranscriptCard({
               if (seg.type === 'interruption') {
                 return (
                   <div key={i} className="flex justify-center my-2">
-                    <span className="text-[10px] leading-4 text-red-500 bg-red-50 border border-red-100 rounded-full px-2 py-0 font-sans italic text-center">
+                    <span className="text-[11px] leading-4 text-red-500 bg-red-50 border border-red-100 rounded-full px-2 py-0 font-sans italic text-center">
                       <strong>{seg.interrupted_speaker}</strong> interrupted by <strong>{seg.interrupted_by}</strong>{seg.words_spoken != null ? ` · ${seg.words_spoken} words` : ''}
                     </span>
                   </div>
@@ -184,16 +184,16 @@ export function CallTranscriptCard({
                 return (
                   <div key={i} className="flex gap-2">
                     <div className="w-6 h-6 rounded-full bg-slate-200 flex items-center justify-center shrink-0 mt-1">
-                      <span className="text-[9px] font-bold text-slate-500">I</span>
+                      <span className="text-[11px] font-bold text-slate-500">I</span>
                     </div>
                     <div className="max-w-[78%]">
-                      <p className="text-[9px] font-semibold text-slate-400 mb-0.5">
+                      <p className="text-[11px] font-semibold text-slate-400 mb-0.5">
                         Investor{timeOffset && ` · ${timeOffset}`}
                       </p>
                       <div className="text-[12.5px] leading-relaxed font-sans px-4 py-2 rounded-[18px]" style={{ background: 'var(--tx-cust-bg)', color: 'var(--tx-cust-fg)' }}>
                         {textContent}
                         {seg.translated && (
-                          <span className="ml-2 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-semibold bg-blue-50 text-blue-500 border border-blue-100">
+                          <span className="ml-2 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[11px] font-semibold bg-blue-50 text-blue-500 border border-blue-100">
                             translated
                           </span>
                         )}
@@ -207,13 +207,13 @@ export function CallTranscriptCard({
               return (
                 <div key={i} className="flex justify-end gap-2">
                   <div className="max-w-[78%]">
-                    <p className="text-[9px] font-semibold text-slate-500 text-right mb-0.5 pr-1">
+                    <p className="text-[11px] font-semibold text-slate-500 text-right mb-0.5 pr-1">
                       IR Executive{timeOffset && ` · ${timeOffset}`}
                     </p>
                     <div className="text-[12.5px] leading-relaxed font-sans px-4 py-2 rounded-[18px]" style={{ background: 'var(--tx-agent-bg)', color: 'var(--tx-agent-fg)' }}>
                       {textContent}
                       {seg.translated && (
-                        <span className="ml-2 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-semibold bg-white/10 text-white/90 border border-white/10">
+                        <span className="ml-2 inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[11px] font-semibold bg-white/10 text-white/90 border border-white/10">
                           translated
                         </span>
                       )}
@@ -227,13 +227,13 @@ export function CallTranscriptCard({
           {/* End marker */}
           <div className="flex items-center gap-3 px-4 py-2 border-t border-slate-100 bg-slate-50/50">
             <div className="flex-1 h-px bg-slate-200" />
-            <span className="text-[10px] font-bold text-slate-500 bg-slate-50 border border-slate-200 px-3 py-0.5 rounded-full whitespace-nowrap">
+            <span className="text-[11px] font-bold text-slate-500 bg-slate-50 border border-slate-200 px-3 py-0.5 rounded-full whitespace-nowrap">
               {rec.label} ended
             </span>
             {rec.endReason && (() => {
               const r = END_REASONS[rec.endReason] ?? { label: rec.endReason, cls: 'text-slate-600 bg-white border-slate-300' };
               return (
-                <span className={`text-[10px] font-bold border px-3 py-0.5 rounded-full whitespace-nowrap ${r.cls}`} title={`call_end_reason: ${rec.endReason}`}>
+                <span className={`text-[11px] font-bold border px-3 py-0.5 rounded-full whitespace-nowrap ${r.cls}`} title={`call_end_reason: ${rec.endReason}`}>
                   {r.label}
                 </span>
               );

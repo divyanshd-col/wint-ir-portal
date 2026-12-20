@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { uiZoom } from '@/lib/ui-zoom';
 import { createPortal } from 'react-dom';
+import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 
 type Domain = 'cx' | 'pcg';
@@ -40,7 +41,9 @@ export default function WorkspaceSwitcher() {
 
   const user = session?.user;
   const isSuperAdmin = Boolean(user?.isSuperAdmin);
-  const activeDomain: Domain = (user?.activeDomain || user?.platformDomain) === 'pcg' ? 'pcg' : 'cx';
+  // On a PCG page you are in PCG, even when a deep link opened it from a CX session: otherwise "Wint CX" looks selected and does nothing.
+  const onPcgPage = usePathname()?.startsWith('/admin/pcg-calls');
+  const activeDomain: Domain = onPcgPage || (user?.activeDomain || user?.platformDomain) === 'pcg' ? 'pcg' : 'cx';
   const active = WORKSPACES.find(w => w.id === activeDomain) ?? WORKSPACES[0];
   // Everyone sees which workspace they are in; only admins with both can switch (and anyone already in PCG, so they can get back).
   const canOpen = (isSuperAdmin || user?.platformDomain === 'both') && (Boolean(user?.isAdmin) || activeDomain === 'pcg');

@@ -313,12 +313,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
         pct:            pct(st, grandTotal),
         csatChat:       pct(shcg, shcr),
         csatCall:       pct(scallg, scallr),
-        csatEmail:      null,
         aiChatCsat:     pct(sbg, sbr),
         pctDeflected:   pct(sbotC, st),
         iqsChat:        subIqsChat,
         iqsCall:        avgOrNull(sciqs, sciqsc),
-        iqsEmail:       null,
         resolutionSecs: avgOrNull(sres, sresc),
       };
     });
@@ -334,12 +332,10 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       pct:            pct(totalCount, grandTotal),
       csatChat:       pct(chatCsatGood, chatCsatRated),
       csatCall:       pct(callCsatGood, callCsatRated),
-      csatEmail:      null,
       aiChatCsat:     pct(botCsatGood, botCsatRated),
       pctDeflected:   pct(botCount, totalCount),
       iqsChat:        pooledIqsChat,
       iqsCall:        avgOrNull(callIqsSum, callIqsCnt),
-      iqsEmail:       null,
       resolutionSecs: avgOrNull(resSum, resCnt),
       children: filteredChildren,
     };
@@ -364,7 +360,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       total:  pendingChats + pendingCalls,
       chats:  pendingChats,
       calls:  pendingCalls,
-      emails: 0,
     },
     iqs: {
       chat:  chatIQS,

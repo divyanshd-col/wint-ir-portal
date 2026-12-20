@@ -1,15 +1,13 @@
 'use client';
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import type { DispositionRow } from './QAAnalyticsDashboard';
 
 interface Props {
-  mode:        'csat' | 'iqs';
   rows:        DispositionRow[];
   loading:     boolean;
   periodLabel: string;
   totalChatIQS?: number | null;
   totalCallIQS?: number | null;
-  totalEmailIQS?: number | null;
 }
 
 function fmt(v: number | null, suffix = '%') {
@@ -30,49 +28,33 @@ function fmtTime(secs: number | null) {
   return `${m}m ${s.toString().padStart(2,'0')}s`;
 }
 
-function downloadCSV(rows: DispositionRow[], mode: 'csat' | 'iqs') {
-  const headers = mode === 'csat'
-    ? ['Intent','Count','Count %','CSAT · Chats','CSAT · Calls','CSAT · Emails','AI Chat CSAT','% Deflected']
-    : ['Intent','Count','Count %','IQS · Chats','IQS · Calls','IQS · Emails','Resolution Time'];
+type SortCol = 'count' | 'csatChat' | 'csatCall' | 'aiChatCsat' | 'pctDeflected' | 'iqsChat' | 'iqsCall' | 'resolutionSecs';
 
-  const lines: string[] = [headers.join(',')];
+// Email CSAT and IQS are not tracked per intent, so they have no column rather than a column of dashes.
+const COLUMNS: { col: Exclude<SortCol, 'count'>; group?: 'CSAT' | 'IQS'; label: string; format: (v: number | null) => string }[] = [
+  { col: 'csatChat',       group: 'CSAT', label: 'Chats',           format: fmt },
+  { col: 'csatCall',       group: 'CSAT', label: 'Calls',           format: fmt },
+  { col: 'aiChatCsat',     group: 'CSAT', label: 'AI Chat',         format: fmt },
+  { col: 'iqsChat',        group: 'IQS',  label: 'Chats',           format: fmtIQS },
+  { col: 'iqsCall',        group: 'IQS',  label: 'Calls',           format: fmtIQS },
+  { col: 'pctDeflected',                  label: '% Deflected',     format: fmt },
+  { col: 'resolutionSecs',                label: 'Resolution Time', format: fmtTime },
+];
 
-  function addRow(label: string, r: Pick<DispositionRow, 'count'|'pct'|'csatChat'|'csatCall'|'csatEmail'|'aiChatCsat'|'pctDeflected'|'iqsChat'|'iqsCall'|'iqsEmail'|'resolutionSecs'>, indent = '') {
-    if (mode === 'csat') {
-      lines.push([
-        `"${indent}${label}"`,
-        r.count,
-        fmt(r.pct),
-        fmt(r.csatChat),
-        fmt(r.csatCall),
-        '—',
-        fmt(r.aiChatCsat),
-        fmt(r.pctDeflected),
-      ].join(','));
-    } else {
-      lines.push([
-        `"${indent}${label}"`,
-        r.count,
-        fmt(r.pct),
-        fmtIQS(r.iqsChat),
-        fmtIQS(r.iqsCall),
-        '—',
-        fmtTime(r.resolutionSecs),
-      ].join(','));
-    }
-  }
+function downloadCSV(rows: DispositionRow[]) {
+  const lines = [['Intent', 'Count', 'Count %', ...COLUMNS.map(c => c.group ? `${c.group} · ${c.label}` : c.label)].join(',')];
+  const add = (label: string, r: DispositionRow | DispositionRow['children'][number]) =>
+    lines.push([`"${label}"`, r.count, fmt(r.pct), ...COLUMNS.map(c => c.format(r[c.col]))].join(','));
 
   for (const row of rows) {
-    addRow(row.disposition, row);
-    for (const child of row.children) {
-      addRow(child.subDisposition, child as any, '  ');
-    }
+    add(row.disposition, row);
+    for (const child of row.children) add(`  ${child.subDisposition}`, child);
   }
 
   const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
-  a.href = url; a.download = `qa-${mode}-by-disposition.csv`; a.click();
+  a.href = url; a.download = 'qa-by-disposition.csv'; a.click();
   URL.revokeObjectURL(url);
 }
 
@@ -82,9 +64,7 @@ const DownloadIcon = () => (
   </svg>
 );
 
-type SortCol = 'count' | 'csatChat' | 'csatCall' | 'aiChatCsat' | 'pctDeflected' | 'iqsChat' | 'iqsCall' | 'resolutionSecs';
-
-export default function DispositionTreeTable({ mode, rows, loading, periodLabel, totalChatIQS, totalCallIQS, totalEmailIQS }: Props) {
+export default function DispositionTreeTable({ rows, loading, periodLabel, totalChatIQS, totalCallIQS }: Props) {
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
   const [sortCol, setSortCol]   = useState<SortCol>('count');
   const [sortDir, setSortDir]   = useState<'desc' | 'asc'>('desc');
@@ -92,11 +72,8 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
   function toggle(key: string) {
     setOpenKeys(prev => {
       const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   }
@@ -110,43 +87,67 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
     }
   }
 
-  const sortedRows = useMemo(() => {
-    return [...rows].sort((a, b) => {
-      const av = a[sortCol] ?? -Infinity;
-      const bv = b[sortCol] ?? -Infinity;
-      return sortDir === 'desc' ? (bv as number) - (av as number) : (av as number) - (bv as number);
-    });
-  }, [rows, sortCol, sortDir]);
-
-  const title = mode === 'csat'
-    ? `CSAT by channel · ${periodLabel}`
-    : `IQS by channel · ${periodLabel}`;
+  const compare = (a: { [k in SortCol]: number | null }, b: { [k in SortCol]: number | null }) => {
+    const av = a[sortCol] ?? -Infinity;
+    const bv = b[sortCol] ?? -Infinity;
+    return sortDir === 'desc' ? bv - av : av - bv;
+  };
+  const sortedRows = [...rows].sort(compare);
 
   const th: React.CSSProperties = {
     position: 'sticky', top: 0, zIndex: 2,
-    height: 40, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)',
+    height: 32, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)',
     fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-2)',
-    fontWeight: 500, textAlign: 'left', padding: '0 16px',
+    fontWeight: 500, textAlign: 'left', padding: '0 12px', whiteSpace: 'nowrap',
   };
-  const thNum: React.CSSProperties = { ...th, textAlign: 'right' };
-
-  function SortArrow({ col }: { col: SortCol }) {
-    if (sortCol !== col) return <span style={{ marginLeft: 4, opacity: 0.25, fontSize: 10 }}>⇅</span>;
-    return <span style={{ marginLeft: 4, fontSize: 10 }}>{sortDir === 'desc' ? '↓' : '↑'}</span>;
-  }
-
-  function thSort(): React.CSSProperties {
-    return { ...thNum, cursor: 'pointer', userSelect: 'none' };
-  }
   const td: React.CSSProperties = {
-    padding: '0 16px', borderBottom: '1px solid var(--qa-border-sub)',
+    padding: '0 12px', borderBottom: '1px solid var(--qa-border-sub)',
     fontSize: 14, color: 'var(--qa-text)', verticalAlign: 'middle', height: 48,
   };
-  const tdNum: React.CSSProperties = { ...td, textAlign: 'right', fontFamily: 'ui-monospace, monospace', fontSize: 13 };
-  const tdChild: React.CSSProperties = { ...td, height: 44, paddingLeft: 48, color: 'var(--qa-text-2)', fontSize: 13 };
+  const tdNum: React.CSSProperties = { ...td, textAlign: 'right', fontFamily: 'ui-monospace, monospace', fontSize: 13, whiteSpace: 'nowrap' };
+  const tdChild: React.CSSProperties = { ...td, height: 44, paddingLeft: 44, color: 'var(--qa-text-2)', fontSize: 13 };
   const tdChildNum: React.CSSProperties = { ...tdNum, height: 44 };
+  const columnCount = COLUMNS.length + 2;
 
-  const totalRows = rows.length;
+  const sortHeader = (col: SortCol, label: string, extra?: React.CSSProperties, rowSpan?: number) => (
+    <th key={col} rowSpan={rowSpan} aria-sort={sortCol === col ? (sortDir === 'desc' ? 'descending' : 'ascending') : undefined}
+      style={{ ...th, textAlign: 'right', ...extra }}>
+      <button type="button" onClick={() => handleSort(col)}
+        style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', textTransform: 'inherit', letterSpacing: 'inherit', cursor: 'pointer' }}>
+        {label}
+        <span aria-hidden style={{ marginLeft: 4, fontSize: 10, opacity: sortCol === col ? 1 : 0.25 }}>
+          {sortCol !== col ? '⇅' : sortDir === 'desc' ? '↓' : '↑'}
+        </span>
+      </button>
+    </th>
+  );
+
+  // Weighted by count, only over rows that have the metric. Junk is excluded from IQS.
+  function total(col: (typeof COLUMNS)[number]['col']): number | null {
+    if (col === 'iqsChat' && totalChatIQS != null) return totalChatIQS;
+    if (col === 'iqsCall' && totalCallIQS != null) return totalCallIQS;
+    if (col === 'pctDeflected') {
+      const all = rows.reduce((s, r) => s + r.count, 0);
+      const deflected = rows.reduce((s, r) => s + (r.pctDeflected != null ? r.pctDeflected / 100 * r.count : 0), 0);
+      return all ? Math.round(deflected / all * 1000) / 10 : null;
+    }
+    const valid = rows.filter(r => r[col] != null && !(col.startsWith('iqs') && r.disposition.toLowerCase().includes('junk')));
+    const weight = valid.reduce((s, r) => s + r.count, 0);
+    return weight ? Math.round(valid.reduce((s, r) => s + (r[col] as number) * r.count, 0) / weight * 10) / 10 : null;
+  }
+
+  const totStyle: React.CSSProperties = {
+    ...td, position: 'sticky', bottom: 0, zIndex: 2,
+    background: 'var(--qa-gray-50)', fontWeight: 600, borderTop: '1px solid var(--qa-border)',
+  };
+  const totNumStyle: React.CSSProperties = { ...totStyle, textAlign: 'right', fontFamily: 'ui-monospace, monospace', fontSize: 13 };
+  const share = (count: number, pct: React.ReactNode) => (
+    <>{count.toLocaleString()} <span style={{ color: 'var(--qa-text-3)', fontSize: 12 }}>{pct}</span></>
+  );
+  const hover = {
+    onMouseEnter: (e: React.MouseEvent<HTMLTableRowElement>) => (e.currentTarget.style.background = 'var(--qa-fill-light)'),
+    onMouseLeave: (e: React.MouseEvent<HTMLTableRowElement>) => (e.currentTarget.style.background = ''),
+  };
 
   return (
     <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' }}>
@@ -155,11 +156,12 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
         padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         borderBottom: '1px solid var(--qa-border)',
       }}>
-        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text)' }}>{title}</span>
+        <span style={{ fontSize: 14, fontWeight: 500, color: 'var(--qa-text)' }}>CSAT and IQS by intent · {periodLabel}</span>
         <button
-          onClick={() => downloadCSV(rows, mode)}
+          onClick={() => downloadCSV(rows)}
           disabled={loading || !rows.length}
           title="Export as CSV"
+          aria-label="Export as CSV"
           style={{
             width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 6,
             background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
@@ -170,36 +172,26 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
         </button>
       </div>
 
-      <div style={{ maxHeight: 420, overflowY: 'auto' }}>
+      <div style={{ maxHeight: 480, overflow: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
-            {mode === 'csat' ? (
-              <tr>
-                <th style={{ ...th, width: '30%' }}>Intent</th>
-                <th style={thSort()} onClick={() => handleSort('count')}>Count<SortArrow col="count" /></th>
-                <th style={thSort()} onClick={() => handleSort('csatChat')}>CSAT · Chats<SortArrow col="csatChat" /></th>
-                <th style={thSort()} onClick={() => handleSort('csatCall')}>CSAT · Calls<SortArrow col="csatCall" /></th>
-                <th style={thNum}>CSAT · Emails</th>
-                <th style={thSort()} onClick={() => handleSort('aiChatCsat')}>AI Chat CSAT<SortArrow col="aiChatCsat" /></th>
-                <th style={thSort()} onClick={() => handleSort('pctDeflected')}>% Deflected<SortArrow col="pctDeflected" /></th>
-              </tr>
-            ) : (
-              <tr>
-                <th style={{ ...th, width: '36%' }}>Intent</th>
-                <th style={thSort()} onClick={() => handleSort('count')}>Count<SortArrow col="count" /></th>
-                <th style={thSort()} onClick={() => handleSort('iqsChat')}>IQS · Chats<SortArrow col="iqsChat" /></th>
-                <th style={thSort()} onClick={() => handleSort('iqsCall')}>IQS · Calls<SortArrow col="iqsCall" /></th>
-                <th style={thNum}>IQS · Emails</th>
-                <th style={thSort()} onClick={() => handleSort('resolutionSecs')}>Resolution Time<SortArrow col="resolutionSecs" /></th>
-              </tr>
-            )}
+            <tr>
+              <th rowSpan={2} style={{ ...th, width: '24%' }}>Intent</th>
+              {sortHeader('count', 'Count', undefined, 2)}
+              <th colSpan={3} scope="colgroup" style={{ ...th, textAlign: 'center' }}>CSAT</th>
+              <th colSpan={2} scope="colgroup" style={{ ...th, textAlign: 'center' }}>IQS</th>
+              {COLUMNS.filter(c => !c.group).map(c => sortHeader(c.col, c.label, undefined, 2))}
+            </tr>
+            <tr>
+              {COLUMNS.filter(c => c.group).map(c => sortHeader(c.col, c.label, { top: 32 }))}
+            </tr>
           </thead>
 
           <tbody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i}>
-                  {Array.from({ length: mode === 'csat' ? 7 : 6 }).map((_, j) => (
+                  {Array.from({ length: columnCount }).map((_, j) => (
                     <td key={j} style={j === 0 ? td : tdNum}>
                       <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '60%' : '40%' }} />
                     </td>
@@ -208,7 +200,7 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
               ))
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={mode === 'csat' ? 7 : 6} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: '32px 16px' }}>
+                <td colSpan={columnCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: '32px 16px' }}>
                   No data for this period
                 </td>
               </tr>
@@ -221,78 +213,31 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
                   return (
                     <React.Fragment key={row.disposition}>
                       {/* Parent row */}
-                      <tr
-                        onClick={() => hasChildren && toggle(row.disposition)}
-                        style={{ cursor: hasChildren ? 'pointer' : 'default' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light)')}
-                        onMouseLeave={e => (e.currentTarget.style.background = '')}
-                      >
+                      <tr onClick={() => hasChildren && toggle(row.disposition)} style={{ cursor: hasChildren ? 'pointer' : 'default' }} {...hover}>
                         <td style={td}>
-                          {hasChildren && (
-                            <span style={{
-                              display: 'inline-block', width: 10, marginRight: 10, fontSize: 10,
-                              color: 'var(--qa-text-2)',
-                              transform: isOpen ? 'rotate(90deg)' : 'none',
-                              transition: 'transform 0.15s',
-                              transformOrigin: 'center',
-                            }}>▶</span>
-                          )}
-                          {row.disposition}
+                          {hasChildren ? (
+                            // the click bubbles to the row, which toggles
+                            <button type="button" aria-expanded={isOpen} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+                              <span aria-hidden style={{
+                                display: 'inline-block', width: 10, marginRight: 10, fontSize: 10,
+                                color: 'var(--qa-text-2)',
+                                transform: isOpen ? 'rotate(90deg)' : 'none',
+                                transition: 'transform 0.15s',
+                              }}>▶</span>
+                              {row.disposition}
+                            </button>
+                          ) : row.disposition}
                         </td>
-                        <td style={tdNum}>
-                          {row.count.toLocaleString()}
-                          {' '}<span style={{ color: 'var(--qa-text-3)', fontSize: 12 }}>{fmt(row.pct)}</span>
-                        </td>
-                        {mode === 'csat' ? (
-                          <>
-                            <td style={tdNum}>{fmt(row.csatChat)}</td>
-                            <td style={tdNum}>{fmt(row.csatCall)}</td>
-                            <td style={tdNum}>—</td>
-                            <td style={tdNum}>{fmt(row.aiChatCsat)}</td>
-                            <td style={tdNum}>{fmt(row.pctDeflected)}</td>
-                          </>
-                        ) : (
-                          <>
-                            <td style={tdNum}>{fmtIQS(row.iqsChat)}</td>
-                            <td style={tdNum}>{fmtIQS(row.iqsCall)}</td>
-                            <td style={tdNum}>—</td>
-                            <td style={tdNum}>{fmtTime(row.resolutionSecs)}</td>
-                          </>
-                        )}
+                        <td style={tdNum}>{share(row.count, fmt(row.pct))}</td>
+                        {COLUMNS.map(c => <td key={c.col} style={tdNum}>{c.format(row[c.col])}</td>)}
                       </tr>
 
-                      {/* Child rows — sorted by the same active column */}
-                      {isOpen && [...row.children].sort((a, b) => {
-                        const av = (a as any)[sortCol] ?? -Infinity;
-                        const bv = (b as any)[sortCol] ?? -Infinity;
-                        return sortDir === 'desc' ? bv - av : av - bv;
-                      }).map(child => (
-                        <tr key={`${row.disposition}:${child.subDisposition}`}
-                          style={{ display: isOpen ? 'table-row' : 'none' }}
-                          onMouseEnter={e => (e.currentTarget.style.background = 'var(--qa-fill-light)')}
-                          onMouseLeave={e => (e.currentTarget.style.background = '')}
-                        >
+                      {/* Child rows, sorted by the same column */}
+                      {isOpen && [...row.children].sort(compare).map(child => (
+                        <tr key={`${row.disposition}:${child.subDisposition}`} {...hover}>
                           <td style={tdChild}>{child.subDisposition}</td>
-                          <td style={tdChildNum}>
-                            {child.count.toLocaleString()}
-                            {' '}<span style={{ color: 'var(--qa-text-3)', fontSize: 12 }}>{fmt(child.pct)}</span>
-                          </td>
-                          {mode === 'csat' ? (
-                            <>
-                              <td style={tdChildNum}>{fmt(child.csatChat)}</td>
-                              <td style={tdChildNum}>{fmt(child.csatCall)}</td>
-                              <td style={tdChildNum}>—</td>
-                              <td style={tdChildNum}>{fmt(child.aiChatCsat)}</td>
-                              <td style={tdChildNum}>{fmt(child.pctDeflected)}</td>
-                            </>
-                          ) : (
-                            <>
-                              <td style={tdChildNum}>{fmtIQS(child.iqsChat)}</td>
-                              <td style={tdChildNum}>{fmtIQS(child.iqsCall)}</td>
-                              <td style={tdChildNum}>—</td>
-                              <td style={tdChildNum}>{fmtTime(child.resolutionSecs)}</td>
-                            </>
-                          )}
+                          <td style={tdChildNum}>{share(child.count, fmt(child.pct))}</td>
+                          {COLUMNS.map(c => <td key={c.col} style={tdChildNum}>{c.format(child[c.col])}</td>)}
                         </tr>
                       ))}
                     </React.Fragment>
@@ -300,67 +245,11 @@ export default function DispositionTreeTable({ mode, rows, loading, periodLabel,
                 })}
 
                 {/* Total row */}
-                {totalRows > 0 && (() => {
-                  const grandCount = rows.reduce((s, r) => s + r.count, 0);
-
-                  // Weighted averages — only include rows where the metric is non-null. For IQS, hardcode exclusion of junk.
-                  function wavg(getValue: (r: DispositionRow) => number | null, isIqs = false): number | null {
-                    const valid = rows.filter(r => {
-                      if (getValue(r) == null) return false;
-                      if (isIqs && r.disposition.toLowerCase().includes('junk')) return false;
-                      return true;
-                    });
-                    if (!valid.length) return null;
-                    const wSum = valid.reduce((s, r) => s + (getValue(r) as number) * r.count, 0);
-                    const wCnt = valid.reduce((s, r) => s + r.count, 0);
-                    return wCnt ? Math.round(wSum / wCnt * 10) / 10 : null;
-                  }
-
-                  // % deflected: sum deflected counts / grand total
-                  const totDeflected = (() => {
-                    const deflectedCount = rows.reduce((s, r) =>
-                      s + (r.pctDeflected != null ? r.pctDeflected / 100 * r.count : 0), 0);
-                    return grandCount ? Math.round(deflectedCount / grandCount * 1000) / 10 : null;
-                  })();
-
-                  const totStyle: React.CSSProperties = {
-                    ...td,
-                    position: 'sticky', bottom: 0, zIndex: 2,
-                    background: 'var(--qa-gray-50)', fontWeight: 600,
-                    borderTop: '1px solid var(--qa-border)',
-                  };
-                  const totNumStyle: React.CSSProperties = {
-                    ...tdNum,
-                    position: 'sticky', bottom: 0, zIndex: 2,
-                    background: 'var(--qa-gray-50)', fontWeight: 600,
-                    borderTop: '1px solid var(--qa-border)',
-                  };
-                  return (
-                    <tr>
-                      <td style={totStyle}>Total</td>
-                      <td style={totNumStyle}>
-                        {grandCount.toLocaleString()}
-                        {' '}<span style={{ color: 'var(--qa-text-3)', fontSize: 12 }}>100%</span>
-                      </td>
-                      {mode === 'csat' ? (
-                        <>
-                          <td style={totNumStyle}>{fmt(wavg(r => r.csatChat))}</td>
-                          <td style={totNumStyle}>{fmt(wavg(r => r.csatCall))}</td>
-                          <td style={totNumStyle}>—</td>
-                          <td style={totNumStyle}>{fmt(wavg(r => r.aiChatCsat))}</td>
-                          <td style={totNumStyle}>{fmt(totDeflected)}</td>
-                        </>
-                      ) : (
-                        <>
-                          <td style={totNumStyle}>{fmtIQS(totalChatIQS ?? wavg(r => r.iqsChat, true))}</td>
-                          <td style={totNumStyle}>{fmtIQS(totalCallIQS ?? wavg(r => r.iqsCall, true))}</td>
-                          <td style={totNumStyle}>{fmtIQS(totalEmailIQS ?? wavg(r => r.iqsEmail, true))}</td>
-                          <td style={totNumStyle}>{fmtTime(wavg(r => r.resolutionSecs))}</td>
-                        </>
-                      )}
-                    </tr>
-                  );
-                })()}
+                <tr>
+                  <td style={totStyle}>Total</td>
+                  <td style={totNumStyle}>{share(rows.reduce((s, r) => s + r.count, 0), '100%')}</td>
+                  {COLUMNS.map(c => <td key={c.col} style={totNumStyle}>{c.format(total(c.col))}</td>)}
+                </tr>
               </>
             )}
           </tbody>

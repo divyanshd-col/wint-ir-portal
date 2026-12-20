@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { isSamePcgAgent, canonicalizePcgRmName } from '@/lib/pcg/canonical-names';
+import PeriodFilter from '@/components/quality/PeriodFilter';
 
 const StarIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -488,17 +489,17 @@ export default function PcgScorecardView({
   const numbers = activeReport?.numbers;
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-[calc(var(--vh100)_-_140px)] bg-[#F7F7F8] border border-[#E4E4E7] rounded-2xl overflow-hidden shadow-sm">
+    <div className="flex flex-col lg:flex-row min-h-[calc(var(--vh100)_-_140px)] bg-surface-secondary border border-edge rounded-2xl overflow-hidden shadow-sm">
       {/* ── LEFT SIDEBAR: SCORECARD HISTORY (MATCHING CX EXACTLY) ─────────────── */}
-      <aside className="w-full lg:w-72 border-b lg:border-b-0 lg:border-r border-[#E4E4E7] bg-white flex flex-col shrink-0 overflow-y-auto">
-        <div className="p-4 border-b border-[#E4E4E7] bg-gray-50 flex items-center justify-between">
+      <aside className="w-full lg:w-72 border-b lg:border-b-0 lg:border-r border-edge bg-white flex flex-col shrink-0 overflow-y-auto">
+        <div className="p-4 border-b border-edge bg-gray-50 flex items-center justify-between">
           <span className="font-bold text-gray-800 text-sm tracking-wide uppercase">Scorecard History</span>
         </div>
 
         {/* Admin: Manual Agent Search (No dropdown, strictly for Admin DB) */}
         {activePersona === 'admin' && (
-          <div className="p-2 border-b border-[#E4E4E7] bg-white">
-            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Agent</label>
+          <div className="p-2 border-b border-edge bg-white">
+            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Agent</label>
             <div className="relative">
               <span className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none text-gray-400">
                 <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -514,7 +515,7 @@ export default function PcgScorecardView({
                 autoCapitalize="off"
                 spellCheck={false}
                 placeholder="Search agent name..."
-                className="w-full pl-8 pr-7 py-1.5 text-xs border border-[#E4E4E7] rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-medium bg-gray-50 text-gray-800 placeholder:text-gray-400 transition-all shadow-sm"
+                className="w-full pl-8 pr-7 py-1.5 text-xs border border-edge rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)] font-medium bg-gray-50 text-gray-800 placeholder:text-gray-400 transition-all shadow-sm"
               />
               {agentSearchQuery && (
                 <button
@@ -534,8 +535,8 @@ export default function PcgScorecardView({
 
         {/* TL: Team Member Dropdown Filter */}
         {activePersona === 'tl' && uniqueAgents.length > 0 && (
-          <div className="p-2 border-b border-[#E4E4E7] bg-white">
-            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Agent</label>
+          <div className="p-2 border-b border-edge bg-white">
+            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Agent</label>
             <select
               value={selectedAgentFilter}
               onChange={(e) => {
@@ -549,7 +550,7 @@ export default function PcgScorecardView({
                   if (reports.length > 0) setActiveReportId(reports[0].id);
                 }
               }}
-              className="w-full px-3 py-1.5 text-xs border border-[#E4E4E7] rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-semibold bg-gray-50 text-gray-700 cursor-pointer"
+              className="w-full px-3 py-1.5 text-xs border border-edge rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)] font-semibold bg-gray-50 text-gray-700 cursor-pointer"
             >
               <option value="all">All Agents</option>
               {uniqueAgents.map((name) => (
@@ -560,57 +561,29 @@ export default function PcgScorecardView({
         )}
 
         {/* Date Range / Period Filter */}
-        <div className="p-2 border-b border-[#E4E4E7] bg-white">
-          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Date Range</label>
-          <select
-            value={dateRange}
-            onChange={(e) => {
-              const val = e.target.value as 'all' | '30d' | '7d' | 'custom';
-              setDateRange(val);
-              if (val !== 'custom') {
-                setSelectedWeekFilter('all');
-              }
+        <div className="p-2 border-b border-edge bg-white">
+          <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Date Range</label>
+          <PeriodFilter<'all' | '30d' | '7d'>
+            compact
+            presets={[['all', 'All'], ['30d', '30 days'], ['7d', '7 days']]}
+            value={{ period: dateRange, customFrom: customStartDate, customTo: customEndDate }}
+            onChange={(v) => {
+              setDateRange(v.period);
+              if (v.period !== 'custom') { setSelectedWeekFilter('all'); return; }
+              setCustomStartDate(v.customFrom!);
+              setCustomEndDate(v.customTo!);
             }}
-            className="w-full px-3 py-1.5 text-xs border border-[#E4E4E7] rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-semibold bg-gray-50 text-gray-700 cursor-pointer"
-          >
-            <option value="all">All Dates / All Time</option>
-            <option value="30d">Last 30 Days</option>
-            <option value="7d">Last 7 Days</option>
-            <option value="custom">Custom Date Range</option>
-          </select>
-
-          {dateRange === 'custom' && (
-            <div className="mt-2 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                <span className="w-8 shrink-0 font-medium">From:</span>
-                <input
-                  type="date"
-                  value={customStartDate}
-                  onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="flex-1 px-2 py-1 text-xs border border-[#E4E4E7] rounded bg-gray-50 text-gray-700 outline-none"
-                />
-              </div>
-              <div className="flex items-center gap-1.5 text-[11px] text-gray-500">
-                <span className="w-8 shrink-0 font-medium">To:</span>
-                <input
-                  type="date"
-                  value={customEndDate}
-                  onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="flex-1 px-2 py-1 text-xs border border-[#E4E4E7] rounded bg-gray-50 text-gray-700 outline-none"
-                />
-              </div>
-            </div>
-          )}
+          />
         </div>
 
         {/* Specific Week Dropdown Filter */}
         {uniqueWeeks.length > 0 && dateRange === 'all' && (
-          <div className="p-2 border-b border-[#E4E4E7] bg-white">
-            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Single Week</label>
+          <div className="p-2 border-b border-edge bg-white">
+            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Single Week</label>
             <select
               value={selectedWeekFilter}
               onChange={(e) => setSelectedWeekFilter(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs border border-[#E4E4E7] rounded-lg focus:outline-none focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 font-semibold bg-gray-50 text-gray-700 cursor-pointer"
+              className="w-full px-3 py-1.5 text-xs border border-edge rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)] font-semibold bg-gray-50 text-gray-700 cursor-pointer"
             >
               <option value="all">All Weeks (Consolidated)</option>
               {uniqueWeeks.map(([weekStart, label]) => (
@@ -649,17 +622,17 @@ export default function PcgScorecardView({
                     }
                   }}
                   className={`w-full text-left p-3 rounded-lg transition-all duration-200 flex items-center justify-between group cursor-pointer ${isSelected
-                    ? 'bg-indigo-50 border border-indigo-200 text-indigo-900 shadow-sm'
+                    ? 'bg-[var(--accent-weak)] border border-[var(--accent)] text-[var(--accent-active)] shadow-sm'
                     : 'hover:bg-gray-50 border border-transparent text-gray-700'
                     }`}
                 >
                   <div className="truncate flex-1 pr-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className={`font-bold text-xs block truncate ${isSelected ? 'text-indigo-700' : 'text-gray-900'}`}>
+                      <span className={`font-bold text-xs block truncate ${isSelected ? 'text-[var(--accent-active)]' : 'text-gray-900'}`}>
                         {r.rmName}
                       </span>
                       {isConsolidated && (
-                        <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 border border-indigo-200">
+                        <span className="text-[11px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-[var(--accent-weak)] text-[var(--accent-active)] border border-[var(--accent)]">
                           All Chats ({r.numbers?.callsHandled || 0})
                         </span>
                       )}
@@ -688,10 +661,10 @@ export default function PcgScorecardView({
       </aside>
 
       {/* ── MAIN SCORECARD VIEW (MATCHING CX EXACTLY) ─────────────────────────── */}
-      <main className="flex-1 overflow-y-auto p-8 relative bg-[#F7F7F8]">
+      <main className="flex-1 overflow-y-auto p-8 relative bg-surface-secondary">
         <div className="max-w-4xl mx-auto space-y-8">
           {/* Header info */}
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-[#E4E4E7] gap-4">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-6 border-b border-edge gap-4">
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-extrabold text-gray-900 tracking-tight">
@@ -709,7 +682,7 @@ export default function PcgScorecardView({
                   : (dateRange !== 'all' ? `Period: ${dateRange}` : `Week of ${formatDate(targetWeek)}`)}
               </p>
               <div className="flex items-center gap-3 mt-1">
-                <p className="text-sm font-semibold text-indigo-700">
+                <p className="text-sm font-semibold text-[var(--accent-active)]">
                   RM: {targetAgentName || activeReport?.rmName || 'RM'}
                 </p>
                 {activeReport?.tlName && (
@@ -738,7 +711,7 @@ export default function PcgScorecardView({
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
-                    <span className="bg-indigo-100 text-indigo-700 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
+                    <span className="bg-[var(--accent-weak)] text-[var(--accent-active)] w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
                       1
                     </span>
                     The Numbers
@@ -751,12 +724,12 @@ export default function PcgScorecardView({
                 {/* Top Overview Cards Strip */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                   {/* Blended IQS Score */}
-                  <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                  <div className="stat-card flex flex-col justify-between">
+                    <span className="stat-label block">
                       Blended Avg IQS
                     </span>
                     <span
-                      className={`text-3xl font-extrabold font-mono mt-2 ${(numbers?.blendedAvgScore ?? numbers?.averageScore ?? 0) >= 85
+                      className={`stat-value mt-2 ${(numbers?.blendedAvgScore ?? numbers?.averageScore ?? 0) >= 85
                         ? 'text-green-600'
                         : (numbers?.blendedAvgScore ?? numbers?.averageScore ?? 0) >= 70
                           ? 'text-amber-600'
@@ -782,11 +755,11 @@ export default function PcgScorecardView({
                     const emailsHandled = numbers?.emails?.handled ?? 0;
                     const totalInteractionsCount = validCallsHandled + chatsHandled + emailsHandled;
                     return (
-                  <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                  <div className="stat-card flex flex-col justify-between">
+                    <span className="stat-label block">
                       Total Interactions
                     </span>
-                    <span className="text-3xl font-extrabold text-gray-900 font-mono mt-2">
+                    <span className="stat-value mt-2">
                       {totalInteractionsCount}
                     </span>
                     <span className="text-[11px] text-gray-500 font-medium mt-1">
@@ -797,12 +770,12 @@ export default function PcgScorecardView({
                   })()}
 
                   {/* Below 85 Score */}
-                  <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                  <div className="stat-card flex flex-col justify-between">
+                    <span className="stat-label block">
                       Interactions Below 85
                     </span>
                     <span
-                      className={`text-3xl font-extrabold font-mono mt-2 ${(numbers?.totalBelow85Count ?? numbers?.below85Count ?? 0) > 0 ? 'text-amber-600' : 'text-gray-900'
+                      className={`stat-value mt-2 ${(numbers?.totalBelow85Count ?? numbers?.below85Count ?? 0) > 0 ? 'text-amber-600' : 'text-gray-900'
                         }`}
                     >
                       {numbers?.totalBelow85Count ?? numbers?.below85Count ?? 0}
@@ -813,12 +786,12 @@ export default function PcgScorecardView({
                   </div>
 
                   {/* Compliance Breaches */}
-                  <div className="bg-white p-4 rounded-xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between">
-                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                  <div className="stat-card flex flex-col justify-between">
+                    <span className="stat-label block">
                       Compliance Breaches
                     </span>
                     <span
-                      className={`text-3xl font-extrabold font-mono mt-2 ${(numbers?.totalComplianceBreaches ?? numbers?.complianceBreachesCount ?? 0) > 0
+                      className={`stat-value mt-2 ${(numbers?.totalComplianceBreaches ?? numbers?.complianceBreachesCount ?? 0) > 0
                         ? 'text-red-600 font-bold'
                         : 'text-gray-900'
                         }`}
@@ -836,7 +809,7 @@ export default function PcgScorecardView({
                 {/* Channel Breakdown Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
                   {/* Chats Performance Card */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col space-y-4">
+                  <div className="bg-white p-5 rounded-2xl border border-edge shadow-sm flex flex-col space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                       <div className="flex items-center gap-2">
                         <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
@@ -850,13 +823,13 @@ export default function PcgScorecardView({
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Chats Handled</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Chats Handled</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.chats?.handled ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
                         <span
                           className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.avgScore ?? 0) >= 85
                             ? 'text-green-600'
@@ -871,13 +844,13 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.chats?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
                         <span
                           className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.chats?.breachesCount ?? 0) > 0
                             ? 'text-red-600'
@@ -891,10 +864,10 @@ export default function PcgScorecardView({
                   </div>
 
                   {/* Calls Performance Card */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col justify-between space-y-4">
+                  <div className="bg-white p-5 rounded-2xl border border-edge shadow-sm flex flex-col justify-between space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                        <div className="w-7 h-7 rounded-lg bg-[var(--accent-weak)] border border-[var(--accent-weak)] flex items-center justify-center text-[var(--accent-active)]">
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
                           </svg>
@@ -905,7 +878,7 @@ export default function PcgScorecardView({
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Calls Handled</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Calls Handled</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {(() => {
                             const rawCallsHandled = numbers?.calls?.handled ?? numbers?.callsHandled ?? 0;
@@ -916,7 +889,7 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
                         <span
                           className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.calls?.avgScore ?? numbers?.averageScore ?? 0) >= 85
                             ? 'text-green-600'
@@ -931,13 +904,13 @@ export default function PcgScorecardView({
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.calls?.below85Count ?? numbers?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
                         <span
                           className={`font-mono font-extrabold text-lg mt-0.5 block ${(numbers?.calls?.breachesCount ?? numbers?.complianceBreachesCount ?? 0) > 0
                             ? 'text-red-600'
@@ -950,7 +923,7 @@ export default function PcgScorecardView({
                     </div>
 
                     <div className="pt-2 border-t border-gray-100">
-                      <span className="text-gray-400 font-bold block uppercase text-[10px]">Client Pickup Rate</span>
+                      <span className="text-gray-400 font-bold block uppercase text-[11px]">Client Pickup Rate</span>
                       {(() => {
                         const raw = numbers?.calls?.pickupRateText || numbers?.pickupRateText;
                         if (!raw) {
@@ -975,10 +948,10 @@ export default function PcgScorecardView({
                   </div>
 
                   {/* Emails Performance Card */}
-                  <div className="bg-white p-5 rounded-2xl border border-[#E4E4E7] shadow-sm flex flex-col space-y-4">
+                  <div className="bg-white p-5 rounded-2xl border border-edge shadow-sm flex flex-col space-y-4">
                     <div className="flex items-center justify-between pb-3 border-b border-gray-100">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600">
+                        <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600">
                           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                           </svg>
@@ -989,25 +962,25 @@ export default function PcgScorecardView({
 
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Emails Handled</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Emails Handled</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.emails?.handled ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Avg IQS</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Avg IQS</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.emails?.avgScore != null ? `${numbers.emails.avgScore}%` : '—'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Below 85 Score</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Below 85 Score</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.emails?.below85Count ?? 0}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 font-bold block uppercase text-[10px]">Breaches</span>
+                        <span className="text-gray-400 font-bold block uppercase text-[11px]">Breaches</span>
                         <span className="font-mono font-extrabold text-lg text-gray-900 mt-0.5 block">
                           {numbers?.emails?.breachesCount ?? 0}
                         </span>
@@ -1041,7 +1014,7 @@ export default function PcgScorecardView({
                       type="button"
                       onClick={() => setHighlightsOpen((o) => !o)}
                       aria-expanded={highlightsOpen}
-                      className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-[#E4E4E7] shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                      className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-edge shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                     >
                       <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
                         <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
@@ -1103,7 +1076,7 @@ export default function PcgScorecardView({
                   type="button"
                   onClick={() => setDiscussionOpen((o) => !o)}
                   aria-expanded={discussionOpen}
-                  className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-[#E4E4E7] shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                  className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-edge shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                 >
                   <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
                     <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
@@ -1134,26 +1107,26 @@ export default function PcgScorecardView({
                     {activeReport.themes.map((theme, index) => (
                       <div
                         key={index}
-                        className={`bg-white rounded-2xl border shadow-sm p-6 space-y-4 transition-all hover:shadow-md ${theme.isBreach ? 'border-red-200 bg-red-50/10' : 'border-[#E4E4E7]'
+                        className={`bg-white rounded-2xl border shadow-sm p-6 space-y-4 transition-all hover:shadow-md ${theme.isBreach ? 'border-red-200 bg-red-50/10' : 'border-edge'
                           }`}
                       >
                         <div className="flex items-start justify-between gap-4">
                           <div className="flex items-center gap-2 flex-wrap">
                             {theme.channel === 'chat' ? (
-                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-emerald-200 tracking-wider">
+                              <span className="bg-emerald-100 text-emerald-800 text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-emerald-200 tracking-wider">
                                 WhatsApp Chat
                               </span>
                             ) : theme.channel === 'email' ? (
-                              <span className="bg-purple-100 text-purple-800 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-purple-200 tracking-wider">
+                              <span className="bg-teal-100 text-teal-800 text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-teal-200 tracking-wider">
                                 Email
                               </span>
                             ) : (
-                              <span className="bg-indigo-100 text-indigo-800 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-indigo-200 tracking-wider">
+                              <span className="bg-sky-100 text-sky-800 text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-sky-200 tracking-wider">
                                 Voice Call
                               </span>
                             )}
                             {theme.isBreach && (
-                              <span className="bg-red-100 text-red-800 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-red-200 tracking-wider">
+                              <span className="bg-red-100 text-red-800 text-[11px] font-extrabold uppercase px-2 py-0.5 rounded-full border border-red-200 tracking-wider">
                                 Compliance Breach Root
                               </span>
                             )}
@@ -1200,7 +1173,7 @@ export default function PcgScorecardView({
                                     onOpenCallView(cid);
                                   }
                                 }}
-                                className="flex items-center bg-gray-100 hover:bg-indigo-50 hover:border-indigo-300 text-gray-700 hover:text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-md border border-gray-200 font-mono transition-all group cursor-pointer"
+                                className="flex items-center bg-gray-100 hover:bg-[var(--accent-weak)] hover:border-[var(--accent)] text-gray-700 hover:text-[var(--accent-active)] text-xs font-bold px-2.5 py-1 rounded-md border border-gray-200 font-mono transition-all group cursor-pointer"
                                 title={isChatEv ? `Redirect to Chat #${cid} Evaluation` : `Redirect to Call #${cid} Evaluation`}
                               >
                                 <span className="hover:underline flex items-center gap-1">
@@ -1209,7 +1182,7 @@ export default function PcgScorecardView({
                                       ? `Chat #${cid}`
                                       : `Call #${cid.replace('call-', '').replace('runo-', '')}`}
                                   </span>
-                                  <svg className="w-3 h-3 text-indigo-500 opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <svg className="w-3 h-3 text-[var(--accent)] opacity-0 group-hover:opacity-100 transition-opacity" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                   </svg>
                                 </span>
@@ -1219,7 +1192,7 @@ export default function PcgScorecardView({
                                     e.stopPropagation();
                                     handleCopy(cid);
                                   }}
-                                  className="ml-1.5 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                  className="ml-1.5 text-gray-400 hover:text-[var(--accent-active)] p-0.5 cursor-pointer"
                                   title="Copy ID"
                                 >
                                   {copiedId === cid ? (
@@ -1264,7 +1237,7 @@ export default function PcgScorecardView({
                   const startIdx = (p - 1) * PAGE_SIZE + 1;
                   const endIdx = Math.min(p * PAGE_SIZE, itemsLen);
                   return (
-                    <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t border-[#E4E4E7] text-xs text-gray-600">
+                    <div className="flex items-center justify-between px-4 py-3 bg-gray-50 border-t border-edge text-xs text-gray-600">
                       <span>
                         Showing {startIdx}–{endIdx} of {itemsLen}
                       </span>
@@ -1321,7 +1294,7 @@ export default function PcgScorecardView({
                       type="button"
                       onClick={() => setEvidenceOpen((o) => !o)}
                       aria-expanded={evidenceOpen}
-                      className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-[#E4E4E7] shadow-2xs hover:bg-gray-50 transition cursor-pointer"
+                      className="w-full flex items-center justify-between p-4 bg-white rounded-2xl border border-edge shadow-2xs hover:bg-gray-50 transition cursor-pointer"
                     >
                       <h2 className="text-lg font-bold text-gray-800 flex items-center gap-2">
                         <span className="bg-gray-100 text-gray-800 w-6 h-6 rounded-full inline-flex items-center justify-center text-xs font-bold font-mono">
@@ -1372,17 +1345,17 @@ export default function PcgScorecardView({
                         <div className="flex items-center justify-between">
                           <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                             <span>WhatsApp Chats (&le; 75%)</span>
-                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
+                            <span className="bg-gray-100 text-gray-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
                               {lowScoringChats.length}
                             </span>
                           </h4>
                         </div>
 
                         {lowScoringChats.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                             <table className="w-full border-collapse">
                               <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                   <th className="p-4 w-24">Channel</th>
                                   <th className="p-4">Interaction ID</th>
                                   <th className="p-4 text-center">Score</th>
@@ -1390,15 +1363,15 @@ export default function PcgScorecardView({
                                   <th className="p-4">Primary Coaching Point / Issue</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                              <tbody className="divide-y divide-edge text-xs text-gray-700">
                                 {paginate(lowScoringChats, 'lowChats').map((ev) => (
                                   <tr key={`low-chat-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         Chat
                                       </span>
                                     </td>
-                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                    <td className="p-4 font-mono font-bold text-[var(--accent-active)] whitespace-nowrap">
                                       <div className="flex items-center gap-1.5">
                                         <button
                                           type="button"
@@ -1406,11 +1379,11 @@ export default function PcgScorecardView({
                                             if (onOpenChatView) onOpenChatView(ev.callId);
                                             else if (onSwitchToChatQuality) onSwitchToChatQuality();
                                           }}
-                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
+                                          className="hover:underline flex items-center gap-1 cursor-pointer text-[var(--accent-active)] font-bold"
                                           title={`Redirect to Chat #${ev.callId} Evaluation`}
                                         >
                                           <span>Chat #{ev.callId.replace(/^chat-/, '')}</span>
-                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <svg className="w-3.5 h-3.5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                           </svg>
                                         </button>
@@ -1420,7 +1393,7 @@ export default function PcgScorecardView({
                                             e.stopPropagation();
                                             handleCopy(ev.callId);
                                           }}
-                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                          className="ml-1 text-gray-400 hover:text-[var(--accent-active)] p-0.5 cursor-pointer"
                                           title="Copy ID"
                                         >
                                           {copiedId === ev.callId ? (
@@ -1470,17 +1443,17 @@ export default function PcgScorecardView({
                         <div className="flex items-center justify-between">
                           <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                             <span>Voice Calls (&le; 75%)</span>
-                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
+                            <span className="bg-gray-100 text-gray-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
                               {lowScoringCalls.length}
                             </span>
                           </h4>
                         </div>
 
                         {lowScoringCalls.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                             <table className="w-full border-collapse">
                               <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                   <th className="p-4 w-24">Channel</th>
                                   <th className="p-4">Interaction ID</th>
                                   <th className="p-4 text-center">Score</th>
@@ -1488,24 +1461,24 @@ export default function PcgScorecardView({
                                   <th className="p-4">Primary Coaching Point / Issue</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                              <tbody className="divide-y divide-edge text-xs text-gray-700">
                                 {paginate(lowScoringCalls, 'lowCalls').map((ev, idx) => (
                                   <tr key={`low-call-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                         Call
                                       </span>
                                     </td>
-                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                    <td className="p-4 font-mono font-bold text-[var(--accent-active)] whitespace-nowrap">
                                       <div className="flex items-center gap-1.5">
                                         <button
                                           type="button"
                                           onClick={() => onOpenCallView(ev.callId)}
-                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
+                                          className="hover:underline flex items-center gap-1 cursor-pointer text-[var(--accent-active)] font-bold"
                                           title={`Redirect to Call #${ev.callId} Evaluation`}
                                         >
                                           <span>Call #{ev.callId.replace('call-', '').replace('runo-', '')}</span>
-                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <svg className="w-3.5 h-3.5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                           </svg>
                                         </button>
@@ -1515,7 +1488,7 @@ export default function PcgScorecardView({
                                             e.stopPropagation();
                                             handleCopy(ev.callId);
                                           }}
-                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                          className="ml-1 text-gray-400 hover:text-[var(--accent-active)] p-0.5 cursor-pointer"
                                           title="Copy ID"
                                         >
                                           {copiedId === ev.callId ? (
@@ -1565,16 +1538,16 @@ export default function PcgScorecardView({
                         <div className="flex items-center justify-between">
                           <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                             <span>Emails (&le; 75%)</span>
-                            <span className="bg-gray-100 text-gray-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
+                            <span className="bg-gray-100 text-gray-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-gray-200">
                               {lowScoringEmails.length}
                             </span>
                           </h4>
                         </div>
                         {lowScoringEmails.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                             <table className="w-full border-collapse">
                               <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                   <th className="p-4 w-24">Channel</th>
                                   <th className="p-4">Interaction ID</th>
                                   <th className="p-4 text-center">Score</th>
@@ -1582,11 +1555,11 @@ export default function PcgScorecardView({
                                   <th className="p-4">Primary Coaching Point / Issue</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                              <tbody className="divide-y divide-edge text-xs text-gray-700">
                                 {paginate(lowScoringEmails, 'lowEmails').map((ev) => (
                                   <tr key={`low-email-${ev.callId}`} className="hover:bg-amber-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
                                         Email
                                       </span>
                                     </td>
@@ -1636,17 +1609,17 @@ export default function PcgScorecardView({
                         <div className="flex items-center justify-between">
                           <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                             <span>WhatsApp Chats (&gt; 75%)</span>
-                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200">
+                            <span className="bg-green-50 text-green-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-green-200">
                               {highScoringChats.length}
                             </span>
                           </h4>
                         </div>
 
                         {highScoringChats.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                             <table className="w-full border-collapse">
                               <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                   <th className="p-4 w-24">Channel</th>
                                   <th className="p-4">Interaction ID</th>
                                   <th className="p-4 text-center">Score</th>
@@ -1654,15 +1627,15 @@ export default function PcgScorecardView({
                                   <th className="p-4">Demonstrated Strengths / Best Practice</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                              <tbody className="divide-y divide-edge text-xs text-gray-700">
                                 {paginate(highScoringChats, 'highChats').map((ev) => (
                                   <tr key={`high-chat-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                                         Chat
                                       </span>
                                     </td>
-                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                    <td className="p-4 font-mono font-bold text-[var(--accent-active)] whitespace-nowrap">
                                       <div className="flex items-center gap-1.5">
                                         <button
                                           type="button"
@@ -1670,11 +1643,11 @@ export default function PcgScorecardView({
                                             if (onOpenChatView) onOpenChatView(ev.callId);
                                             else if (onSwitchToChatQuality) onSwitchToChatQuality();
                                           }}
-                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
+                                          className="hover:underline flex items-center gap-1 cursor-pointer text-[var(--accent-active)] font-bold"
                                           title={`Redirect to Chat #${ev.callId} Evaluation`}
                                         >
                                           <span>Chat #{ev.callId.replace(/^chat-/, '')}</span>
-                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <svg className="w-3.5 h-3.5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                           </svg>
                                         </button>
@@ -1684,7 +1657,7 @@ export default function PcgScorecardView({
                                             e.stopPropagation();
                                             handleCopy(ev.callId);
                                           }}
-                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                          className="ml-1 text-gray-400 hover:text-[var(--accent-active)] p-0.5 cursor-pointer"
                                           title="Copy ID"
                                         >
                                           {copiedId === ev.callId ? (
@@ -1728,17 +1701,17 @@ export default function PcgScorecardView({
                         <div className="flex items-center justify-between">
                           <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                             <span>Voice Calls (&gt; 75%)</span>
-                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200">
+                            <span className="bg-green-50 text-green-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-green-200">
                               {highScoringCalls.length}
                             </span>
                           </h4>
                         </div>
 
                         {highScoringCalls.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                             <table className="w-full border-collapse">
                               <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                   <th className="p-4 w-24">Channel</th>
                                   <th className="p-4">Interaction ID</th>
                                   <th className="p-4 text-center">Score</th>
@@ -1746,24 +1719,24 @@ export default function PcgScorecardView({
                                   <th className="p-4">Demonstrated Strengths / Best Practice</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                              <tbody className="divide-y divide-edge text-xs text-gray-700">
                                 {paginate(highScoringCalls, 'highCalls').map((ev, idx) => (
                                   <tr key={`high-call-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
                                         Call
                                       </span>
                                     </td>
-                                    <td className="p-4 font-mono font-bold text-indigo-700 whitespace-nowrap">
+                                    <td className="p-4 font-mono font-bold text-[var(--accent-active)] whitespace-nowrap">
                                       <div className="flex items-center gap-1.5">
                                         <button
                                           type="button"
                                           onClick={() => onOpenCallView(ev.callId)}
-                                          className="hover:underline flex items-center gap-1 cursor-pointer text-indigo-700 font-bold"
+                                          className="hover:underline flex items-center gap-1 cursor-pointer text-[var(--accent-active)] font-bold"
                                           title={`Redirect to Call #${ev.callId} Evaluation`}
                                         >
                                           <span>Call #{ev.callId.replace('call-', '').replace('runo-', '')}</span>
-                                          <svg className="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <svg className="w-3.5 h-3.5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                                           </svg>
                                         </button>
@@ -1773,7 +1746,7 @@ export default function PcgScorecardView({
                                             e.stopPropagation();
                                             handleCopy(ev.callId);
                                           }}
-                                          className="ml-1 text-gray-400 hover:text-indigo-600 p-0.5 cursor-pointer"
+                                          className="ml-1 text-gray-400 hover:text-[var(--accent-active)] p-0.5 cursor-pointer"
                                           title="Copy ID"
                                         >
                                           {copiedId === ev.callId ? (
@@ -1817,16 +1790,16 @@ export default function PcgScorecardView({
                         <div className="flex items-center justify-between">
                           <h4 className="text-xs font-extrabold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
                             <span>Emails (&gt; 75%)</span>
-                            <span className="bg-green-50 text-green-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-green-200">
+                            <span className="bg-green-50 text-green-700 text-[11px] font-bold px-2 py-0.5 rounded-full border border-green-200">
                               {highScoringEmails.length}
                             </span>
                           </h4>
                         </div>
                         {highScoringEmails.length > 0 ? (
-                          <div className="bg-white rounded-2xl border border-[#E4E4E7] shadow-sm overflow-hidden">
+                          <div className="bg-white rounded-2xl border border-edge shadow-sm overflow-hidden">
                             <table className="w-full border-collapse">
                               <thead>
-                                <tr className="bg-gray-50 border-b border-[#E4E4E7] text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
+                                <tr className="bg-gray-50 border-b border-edge text-xs text-gray-400 font-bold uppercase tracking-wider text-left">
                                   <th className="p-4 w-24">Channel</th>
                                   <th className="p-4">Interaction ID</th>
                                   <th className="p-4 text-center">Score</th>
@@ -1834,11 +1807,11 @@ export default function PcgScorecardView({
                                   <th className="p-4">Demonstrated Strengths / Best Practice</th>
                                 </tr>
                               </thead>
-                              <tbody className="divide-y divide-[#E4E4E7] text-xs text-gray-700">
+                              <tbody className="divide-y divide-edge text-xs text-gray-700">
                                 {paginate(highScoringEmails, 'highEmails').map((ev) => (
                                   <tr key={`high-email-${ev.callId}`} className="hover:bg-green-50/30 transition-all">
                                     <td className="p-4 whitespace-nowrap">
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-gray-100 text-gray-700 border border-gray-200">
                                         Email
                                       </span>
                                     </td>
@@ -1872,7 +1845,7 @@ export default function PcgScorecardView({
               })()}
             </div>
           ) : (
-            <div className="max-w-2xl mx-auto my-16 bg-white rounded-2xl border border-[#E4E4E7] p-10 text-center shadow-sm">
+            <div className="max-w-2xl mx-auto my-16 bg-white rounded-2xl border border-edge p-10 text-center shadow-sm">
               <div className="w-16 h-16 mx-auto mb-5 rounded-2xl flex items-center justify-center bg-gray-100 text-gray-400 border border-gray-200">
                 <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />

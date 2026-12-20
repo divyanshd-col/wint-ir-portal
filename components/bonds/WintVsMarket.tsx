@@ -21,7 +21,7 @@ export const gapTone = (v: number | null | undefined) =>
   v === null || v === undefined ? C.muted : v >= 5 ? 'text-[var(--color-text-danger)]' : v <= -5 ? 'text-[var(--color-text-success)]' : 'text-[var(--color-text-warning)]';
 
 export function ResultTag({ r }: { r: CompareResult }) {
-  return <span className={`inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap ${RESULT_STYLE[r]}`}>{RESULT_TEXT[r]}</span>;
+  return <span className={`inline-flex px-1.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${RESULT_STYLE[r]}`}>{RESULT_TEXT[r]}</span>;
 }
 
 /** A competitor's offer of the same ISIN: YTM, then tenure and gap in bps (or why there is no gap). */

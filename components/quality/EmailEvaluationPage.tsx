@@ -6,6 +6,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_PERIOD, type PeriodState } from './PeriodFilter';
+import ScoreRing from './ScoreRing';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import * as T from '@/components/quality/tableStyles';
 import ParamScoreRow from '@/components/quality/ParamScoreRow';
@@ -123,40 +124,6 @@ const tdNum: React.CSSProperties = {
 
 
 
-
-// ─── SVG Score Ring (identical to EvalPanel) ──────────────────────────────────
-function ScoreRing({ score: rawScore }: { score: number | null }) {
-  const score = rawScore == null ? null : Math.round(Number(rawScore));
-  if (score == null) {
-    return (
-      <svg width="60" height="60" viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
-        <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-fill-med)" strokeWidth="5" />
-        <text x="32" y="33" textAnchor="middle" dominantBaseline="central"
-          fontSize="13" fontWeight="700" fill="var(--qa-text-3)" fontFamily={MONO}>
-          NIL
-        </text>
-      </svg>
-    );
-  }
-  const RING_C = 169.6;
-  const offset = ((100 - Math.max(0, Math.min(100, score))) / 100 * RING_C).toFixed(1);
-  const ringColor = score >= 85 ? 'var(--accent)' : score >= 70 ? '#d97706' : '#dc2626';
-
-  return (
-    <svg width="60" height="60" viewBox="0 0 64 64" style={{ flexShrink: 0 }}>
-      <circle cx="32" cy="32" r="27" fill="none" stroke="var(--qa-fill-med)" strokeWidth="5" />
-      <circle
-        cx="32" cy="32" r="27" fill="none" stroke={ringColor} strokeWidth="5"
-        strokeLinecap="round" strokeDasharray="169.6" strokeDashoffset={offset}
-        transform="rotate(-90 32 32)" style={{ transition: 'stroke-dashoffset 0.3s' }}
-      />
-      <text x="32" y="33" textAnchor="middle" dominantBaseline="central"
-        fontSize="17" fontWeight="700" fill="var(--qa-text)" fontFamily={MONO}>
-        {score}
-      </text>
-    </svg>
-  );
-}
 
 // ─── Score Badge (consistent with ChatEvalTable) ──────────────────────────────
 function QualityScoreBadge({ score }: { score: number | null }) {
@@ -1059,7 +1026,7 @@ export default function EmailEvaluationPage({
                               <div className="eval-pane">
                                 <div style={{ padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0 }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                                    <ScoreRing score={currentIQS != null ? Math.round(Number(currentIQS)) : null} />
+                                    <ScoreRing score={currentIQS} size={60} color={Number(currentIQS) >= 85 ? 'var(--accent)' : Number(currentIQS) >= 70 ? '#d97706' : '#dc2626'} />
                                     <div style={{ minWidth: 0 }}>
                                       <div style={{ fontSize: 14, fontWeight: 600 }}>{item.agent_name || 'Unassigned'}</div>
                                       <div style={{ fontSize: 12, color: 'var(--qa-text-3)', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>

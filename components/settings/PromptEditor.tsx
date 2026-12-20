@@ -70,7 +70,7 @@ export default function PromptEditor({ title, description, note, fields, rows = 
             readOnly={!editing} aria-readonly={!editing}
             rows={fields.length > 1 ? Math.min(rows, 12) : rows}
             className={`w-full border rounded-xl px-4 py-3 text-sm font-mono leading-relaxed resize-y focus:outline-none ${editing
-              ? 'border-gray-200 text-gray-700 bg-white focus:ring-2 focus:ring-[#1f7a4d]/30'
+              ? 'border-gray-200 text-gray-700 bg-white focus:ring-2 focus:ring-accent'
               : 'border-gray-100 text-gray-600 bg-gray-50 cursor-default'}`}
           />
           {splitPrompt(f.defaultValue).locked && <LockedBox id={f.field} text={splitPrompt(f.defaultValue).locked} />}
@@ -93,15 +93,15 @@ export default function PromptEditor({ title, description, note, fields, rows = 
         {viewOnly ? null : editing ? (
           <>
             <button onClick={onSave} disabled={saving || !dirty}
-              className="px-6 py-2.5 bg-[#1f7a4d] text-white rounded-xl text-sm font-semibold hover:bg-[#1a6a42] disabled:opacity-50 transition">
+              className="ui-btn ui-btn-primary transition">
               {saving ? 'Saving…' : 'Save Changes'}
             </button>
             <button onClick={onCancel} disabled={saving}
-              className="px-5 py-2.5 border border-gray-200 text-gray-600 rounded-xl text-sm font-semibold hover:bg-gray-50 disabled:opacity-50 transition">Cancel</button>
+              className="ui-btn transition">Cancel</button>
           </>
         ) : (
           <button onClick={() => setEditing(true)}
-            className="px-6 py-2.5 border border-[#1f7a4d] text-[#1f7a4d] rounded-xl text-sm font-semibold hover:bg-green-50 transition">Edit</button>
+            className="px-6 py-2.5 border border-accent text-accent rounded-xl text-sm font-semibold hover:bg-green-50 transition">Edit</button>
         )}
         {isCustom && !viewOnly && (
           <button onClick={onReset} disabled={saving} className="text-xs text-gray-400 hover:text-gray-600 underline transition disabled:opacity-50">Reset to default</button>
