@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { requireRole } from '@/lib/api-guard';
 import { PASCAL_TO_DB, ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { readConfig } from '@/lib/config';
@@ -199,6 +200,11 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     const dbKey = PASCAL_TO_DB[paramFail];
     extraWhere += ` AND COALESCE(i.parameters->'__agent_parameters'->'${dbKey}', i.parameters->'${dbKey}')->>'score' = 'false'`;
     filters.paramFail = paramFail;
+  }
+
+  if (searchParams.get('compliance') === 'failed') {
+    extraWhere += ` AND ${chatComplianceFailedSql('i')}`;
+    filters.complianceFailed = 'true';
   }
 
   // Status filter (e.g. 'reopened')

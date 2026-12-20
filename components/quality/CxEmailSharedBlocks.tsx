@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import EmailMessageView, {
   CustomerCoreQueryCard,
   EmailHistoryPanel,
 } from './EmailContentRenderer';
 import type { EvaluationParameterConfig, ThreadSummary } from '@/lib/email/context-builder';
+import ParamScoreRow from './ParamScoreRow';
 
 const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
 
@@ -447,12 +448,10 @@ export function CxEmailOutboundCard({
         )}
       </div>
 
-      <div style={{ maxHeight: 420, overflowY: 'auto' }}>
-        <EmailMessageView
-          content={content}
-          fallback="No text reply content recorded."
-        />
-      </div>
+      <EmailMessageView
+        content={content}
+        fallback="No text reply content recorded."
+      />
 
       {attachments && attachments.length > 0 && (
         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -482,6 +481,14 @@ export function CxEmailOutboundCard({
   );
 }
 
+export function CloseButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="ui-btn ui-btn-sm" onClick={onClick} aria-label="Close evaluation" title="Close" style={{ padding: '0 8px', flexShrink: 0 }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  );
+}
+
 // ─── 4. Quality Score Card ────────────────────────────────────────────────────
 export function CxEmailScoreCard({
   score,
@@ -489,12 +496,14 @@ export function CxEmailScoreCard({
   isOverridden,
   scoreRing,
   rightAction,
+  onClose,
 }: {
   score: number | null | undefined;
   originalAiScore?: number | null;
   isOverridden?: boolean;
   scoreRing: React.ReactNode;
   rightAction?: React.ReactNode;
+  onClose?: () => void;
 }) {
   return (
     <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -512,9 +521,10 @@ export function CxEmailScoreCard({
           )}
         </div>
       </div>
-      {rightAction && (
+      {(rightAction || onClose) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {rightAction}
+          {onClose && <CloseButton onClick={onClose} />}
         </div>
       )}
     </div>
@@ -654,140 +664,79 @@ export function CxEmailComplianceBanner({
 export function CxEmailParamsAccordion({
   emailParams,
   parameterScores,
-  expandedParams,
-  onToggleParam,
-  paramKeyPrefix = '',
   challengedParams,
   isSelectingDispute = false,
   selectedDisputeParams,
   onToggleDisputeParam,
+  headerRight,
+  editor,
 }: {
   emailParams: EvaluationParameterConfig[];
   parameterScores?: Record<string, any> | null;
-  expandedParams: Record<string, boolean>;
-  onToggleParam: (stateKey: string, defaultExpanded: boolean) => void;
-  paramKeyPrefix?: string;
   challengedParams?: Array<{ param: string }> | null;
   isSelectingDispute?: boolean;
   selectedDisputeParams?: Set<string>;
   onToggleDisputeParam?: (paramKey: string) => void;
+  headerRight?: React.ReactNode;
+  /** Shown in place of the read-only rows (the TL's override). */
+  editor?: React.ReactNode;
 }) {
   const [sectionOpen, setSectionOpen] = useState(false);
+  const editing = !!editor;
+  useEffect(() => { if (editing) setSectionOpen(true); }, [editing]);
   const isSectionOpen = sectionOpen || isSelectingDispute;
+  // Older evaluations store some parameters under an alias.
+  const stored = (map: Record<string, any> | null | undefined, def: EvaluationParameterConfig) =>
+    [def.key, ...(def.aliases ?? [])].map(k => map?.[k]).find(v => v !== undefined);
 
   return (
-    <div style={{ background: '#FFFFFF', border: '1px solid #e2e8f0', borderRadius: 12, padding: isSectionOpen ? '14px 16px' : '11px 16px', display: 'flex', flexDirection: 'column', gap: isSectionOpen ? 10 : 0 }}>
-      <button
-        type="button"
-        onClick={() => setSectionOpen(v => !v)}
-        style={{
-          width: '100%',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          background: 'transparent',
-          border: 'none',
-          padding: 0,
-          cursor: 'pointer',
-          textAlign: 'left',
-          fontFamily: SANS,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#475569' }}>
-            Parameters
+    <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 12, padding: isSectionOpen ? '14px 16px' : '11px 16px', display: 'flex', flexDirection: 'column', gap: isSectionOpen ? 10 : 0 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <button
+          type="button"
+          aria-expanded={isSectionOpen}
+          onClick={() => setSectionOpen(v => !v)}
+          style={{ flex: 1, minWidth: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', textAlign: 'left', fontFamily: SANS }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span className="stat-label">Parameters</span>
+            <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>{isSectionOpen ? '▲' : '▼'}</span>
           </span>
-          <span style={{ fontSize: 11, color: '#94a3b8' }}>{isSectionOpen ? '▲' : '▼'}</span>
-        </div>
-        <span style={{ fontSize: 11.5, fontWeight: 600, color: '#64748b' }}>100% Total Weight</span>
-      </button>
-
-      {isSectionOpen && (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {emailParams.map((def) => {
-          const val = [def.key, ...(def.aliases ?? [])].map(k => parameterScores?.[k]).find(v => v !== undefined);
-          const reason = (parameterScores as any)?.__reasoning?.[def.key];
-          const isChallenged = challengedParams?.some(cp => cp.param === def.key) ?? false;
-          const isPicked = isSelectingDispute && (selectedDisputeParams?.has(def.key) ?? false);
-          const norm = String(val ?? '').toLowerCase();
-          const defaultExpanded = norm === 'no' || norm === 'half' || norm === 'partial';
-          const stateKey = paramKeyPrefix ? `${paramKeyPrefix}:${def.key}` : def.key;
-          const isExpanded = expandedParams[stateKey] ?? defaultExpanded;
-          const w = def.defaultWeight;
-          const badge = norm === 'yes'
-            ? { label: `YES (${w}/${w})`, bg: '#dcfce7', color: '#166534', border: '#bbf7d0' }
-            : norm === 'half' || norm === 'partial'
-              ? { label: `HALF (${w / 2}/${w})`, bg: '#fef3c7', color: '#92400e', border: '#fde68a' }
-              : norm === 'no'
-                ? { label: `NO (0/${w})`, bg: '#ffe4e6', color: '#9f1239', border: '#fecdd3' }
-                : { label: 'NA', bg: '#f1f5f9', color: '#475569', border: '#e2e8f0' };
-
-          return (
-            <div
-              key={def.key}
-              style={{
-                border: (isPicked || isChallenged) ? '1px solid #0f172a' : '1px solid #e2e8f0',
-                borderRadius: 8,
-                overflow: 'hidden',
-                background: '#FFFFFF',
-              }}
-            >
-              <div
-                onClick={() => onToggleParam(stateKey, defaultExpanded)}
-                style={{
-                  padding: '8px 12px',
-                  background: '#f8fafc',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  cursor: 'pointer',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  {isSelectingDispute && onToggleDisputeParam && (
-                    <input
-                      type="checkbox"
-                      checked={isPicked}
-                      onChange={() => onToggleDisputeParam(def.key)}
-                      onClick={e => e.stopPropagation()}
-                      style={{ cursor: 'pointer', width: 14, height: 14, accentColor: '#111111' }}
-                    />
-                  )}
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {def.name}
-                  </span>
-                  <span style={{ fontSize: 11, color: '#94a3b8', flexShrink: 0 }}>({w}%)</span>
-                  {isChallenged && (
-                    <span style={{ fontSize: 9.5, fontWeight: 700, padding: '1px 5px', borderRadius: 999, background: '#2D2D31', color: '#fff', textTransform: 'uppercase' }}>
-                      Disputed
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                  <span style={{
-                    fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 5,
-                    background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`,
-                  }}>
-                    {badge.label}
-                  </span>
-                  <span style={{ fontSize: 10, color: '#94a3b8' }}>{isExpanded ? '▲' : '▼'}</span>
-                </div>
-              </div>
-              {isExpanded && (
-                <div style={{ padding: '10px 12px', borderTop: '1px solid #f1f5f9', fontSize: 12, color: '#334155', lineHeight: 1.55, background: '#FFFFFF' }}>
-                  {reason ? (
-                    <><strong style={{ color: '#0f172a' }}>Reasoning: </strong>{reason}</>
-                  ) : (
-                    <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>No detailed reasoning recorded for this parameter.</span>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
+          <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--qa-text-3)' }}>100% Total Weight</span>
+        </button>
+        {headerRight}
       </div>
-      )}
+
+      {/* One layout for both states: the read-only rows are the override editor's rows with the buttons inert. */}
+      {isSectionOpen && (editor || (
+        <div style={{ border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)', overflow: 'hidden' }}>
+          {emailParams.map((def, i) => {
+            const val = stored(parameterScores, def);
+            return (
+              <ParamScoreRow
+                key={def.key}
+                name={def.name}
+                description={def.description}
+                value={val}
+                allowNA={def.allowNA || String(val).toLowerCase() === 'na'}
+                weight={def.defaultWeight}
+                reason={stored(parameterScores?.__reasoning, def) ?? ''}
+                disputed={challengedParams?.some(cp => cp.param === def.key)}
+                leading={isSelectingDispute && onToggleDisputeParam ? (
+                  <input
+                    type="checkbox"
+                    aria-label={`Dispute ${def.name}`}
+                    checked={selectedDisputeParams?.has(def.key) ?? false}
+                    onChange={() => onToggleDisputeParam(def.key)}
+                    style={{ cursor: 'pointer', width: 14, height: 14 }}
+                  />
+                ) : undefined}
+                last={i === emailParams.length - 1}
+              />
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

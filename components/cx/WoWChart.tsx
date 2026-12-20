@@ -46,7 +46,7 @@ export default function WoWChart({ data, metrics, inProgressWeek }: WoWChartProp
                 <ReferenceLine x={inProgressWeek} stroke="var(--qa-text-3)" strokeDasharray="4 4"
                   label={{ value: 'In progress', position: 'top', fill: 'var(--qa-text-3)', fontSize: 10 }} />
               )}
-              <Line type="monotone" dataKey={m.key} name={m.label} stroke="var(--accent)" strokeWidth={2} dot={{ r: 2 }} activeDot={{ r: 4 }} connectNulls={false} isAnimationActive={false} />
+              <Line type="monotone" dataKey={m.key} name={m.label} stroke="var(--accent)" strokeWidth={2} dot={{ r: 2 }} activeDot={{ r: 4 }} connectNulls={false} animationDuration={400} />
             </LineChart>
           </ResponsiveContainer>
         </div>

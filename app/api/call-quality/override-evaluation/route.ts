@@ -61,11 +61,13 @@ async function _PATCH(req: NextRequest): Promise<NextResponse> {
       ? await checkTlResolve({ role, email, flagId, agentName })
       : (await checkTlOverride({ role, email, agentName, ids: [actualCallId] })) ?? {};
     if ('error' in allowed) return NextResponse.json({ error: allowed.error }, { status: allowed.status });
-    // The TL may re-score any parameter. The AI's reasons and the gates stay as stored.
+    // The TL may re-score any parameter; the AI's reasons stay as stored. Gates change only while resolving a dispute.
     scores = { ...(existingEval.iqs_scores?.scores || {}), ...scores };
     reasoning = undefined;
-    incomingGates = undefined;
-    callGateResult = call_gate_result = undefined;
+    if (!flagId) {
+      incomingGates = undefined;
+      callGateResult = call_gate_result = undefined;
+    }
   }
 
   // Merge gates

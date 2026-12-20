@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import EvalPanel from './EvalPanel';
 import { ErrorBoundary } from '../../scratch/ErrorBoundary';
 import * as T from './tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface UnscoredChatRow {
   id: string;
@@ -188,7 +189,7 @@ export default function UnscoredChatsTable({ leadingFilter, agentFilter = 'all',
             {loading ? (
               <tr>
                 <td colSpan={8} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-                  Loading unscored conversations...
+                  <Skeleton label="Loading unscored conversations" />
                 </td>
               </tr>
             ) : chats.length === 0 ? (

@@ -195,6 +195,7 @@ export async function GET(req: NextRequest) {
     
     if (subTagFilter)  dbOpts.subDisposition  = subTagFilter;
     if (csatFilter)    dbOpts.csat            = csatFilter;
+    if (searchParams.get('compliance') === 'failed') dbOpts.complianceFailed = true;
     if (typeFilter)    dbOpts.conversationType = typeFilter;
   }
   if (minUserMessages && minUserMessages > 0) dbOpts.minUserMessages = minUserMessages;

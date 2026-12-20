@@ -3,13 +3,18 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { normalizeScore } from '@/lib/quality';
+import DisputePane from './DisputePane';
 import { DisputeThread } from './DisputeThread';
 import ScoreRing from './ScoreRing';
 import TicketLinkButton from './TicketLinkButton';
 import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox from './AiEvaluationAuditBox';
-import { END_REASONS } from '@/components/CallTranscriptCard';
+import CallPlayback, { JumpTimes, type CallControls, type CallMoment } from './CallPlayback';
+import { callLines, citedTimes, paramEvidence } from './call-timing';
 import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
+import Skeleton from '@/components/shell/Skeleton';
+import OverrideSwitch from './OverrideSwitch';
+import { holdPage } from '@/components/quality/holdPage';
 
 // Parameter weights for call IQS (v3.1 Spec)
 const CALL_IQS_WEIGHTS: Record<string, number> = {
@@ -114,7 +119,7 @@ export interface CallEvalPanelProps {
   mode?: 'submit' | 'view' | 'review' | 'resolve';
   dispute?: any;
   allowRaiseDispute?: boolean;
-  /** Offers a TL "Override scores" in view mode (pass it only when the call has no open dispute). */
+  /** Offers a TL the override switch in view mode (pass it only when the call has no open dispute). */
   allowOverride?: boolean;
   allowReevaluate?: boolean;
   onDisputeRaised?: () => void;
@@ -129,6 +134,8 @@ export interface CallEvalPanelProps {
   isPcg?: boolean;
   sopTriggers?: any[];
   rightPanelSlot?: React.ReactNode;
+  /** Buttons that act on the dispute (cancel, resolve, forward). Shown in the Dispute tab. */
+  disputeActions?: React.ReactNode;
   onOverrideSubmit?: (data: {
     callId: string;
     scores: Record<string, string>;
@@ -153,6 +160,30 @@ const PARAM_NAMES: Record<string, string> = {
   P10: 'Fillers & Dead Air (P10)',
   P11: 'Energy, Warmth, & Pace (P11)'
 };
+
+/** A parameter's line: name (opens the reason), its score, and the moments it cites. */
+function ScoreHead({ name, weight, open, onToggle, control, times, onJump }: {
+  name: string; weight: string; open: boolean; onToggle?: () => void; control: React.ReactNode; times?: number[]; onJump: (at: number) => void;
+}) {
+  const label = <>{name} <small>{weight}</small></>;
+  return (
+    <div className="sr-head">
+      {onToggle ? (
+        <button type="button" className="sr-name" aria-expanded={open} onClick={onToggle} title={open ? 'Hide reason' : 'Show reason'}>
+          {label}
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+            style={{ transform: open ? 'rotate(180deg)' : 'none' }}><polyline points="6 9 12 15 18 9" /></svg>
+        </button>
+      ) : <span className="sr-name">{label}</span>}
+      <span className="sr-side">{control}<JumpTimes times={times} onJump={onJump} /></span>
+    </div>
+  );
+}
+
+function ScoreText({ score }: { score?: string | number | null | boolean }) {
+  const { label } = normalizeScore(score ?? null);
+  return <span className="sr-score" style={label === 'No' ? { color: 'var(--fail)' } : undefined}>{label === 'Half' ? 'Partial' : label}</span>;
+}
 
 function ScoreBadge({ score }: { score?: string | number | null | boolean }) {
   const norm = normalizeScore(score ?? null);
@@ -466,6 +497,7 @@ export default function CallEvalPanel({
   isPcg = false,
   sopTriggers,
   rightPanelSlot,
+  disputeActions,
   onOverrideSubmit,
   onReevaluate,
 }: CallEvalPanelProps) {
@@ -476,15 +508,8 @@ export default function CallEvalPanel({
   const [segments, setSegments] = useState<any[]>(initialSegments || []);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(initialRecordingUrl || null);
   const [durationSecs, setDurationSecs] = useState<number | null>(durationSeconds ?? null);
-  const [playbackRate, setPlaybackRate] = useState<number>(1);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  const handlePlaybackRateChange = (rate: number) => {
-    setPlaybackRate(rate);
-    if (audioRef.current) {
-      audioRef.current.playbackRate = rate;
-    }
-  };
+  const playback = useRef<CallControls>(null);
+  const [playerSlot, setPlayerSlot] = useState<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(!initialSegments || initialSegments.length === 0);
   const [saving, setSaving] = useState(false);
   const [isReevaluating, setIsReevaluating] = useState(false);
@@ -569,6 +594,17 @@ export default function CallEvalPanel({
       : (iqsScore != null && !isNaN(iqsScore) ? iqsScore : null);
   }, [isJunkCall, hasUserEditedParams, paramState, currentIqs, iqsScore, activeWeights, disposition]);
 
+  // Where each score points in the audio, for the timeline and the time buttons under each row.
+  const lines = useMemo(() => callLines(segments, durationSecs), [segments, durationSecs]);
+  const jumps = useMemo(() => {
+    const raw = currentIqsScores || dispute?.parameters || iqsScores;
+    return Object.fromEntries(Object.keys(activeWeights).map(p => [p, citedTimes(paramEvidence(raw, activeAliases[p] ?? [p]), lines)]));
+  }, [currentIqsScores, dispute, iqsScores, activeWeights, activeAliases, lines]);
+  const gateJumps = useMemo(() => Object.fromEntries(COMPLIANCE_GATES_LIST.map(g => {
+    const gate = currentGates?.[g.key];
+    return [g.key, citedTimes([...(gate?.evidence || []), ...(gate?.borderline || [])], lines)];
+  })), [currentGates, lines]);
+
   // Compliance Gates state
   const [gateState, setGateState] = useState<Record<string, GateParamState>>(() => {
     const initial: Record<string, GateParamState> = {};
@@ -581,6 +617,18 @@ export default function CallEvalPanel({
   // Raising dispute inline state (for TL or agent)
   const [raisingDispute, setRaisingDispute] = useState(false);
   const [overriding, setOverriding] = useState(false);
+  const beforeOverride = useRef({ paramState, currentIqs });
+  const toggleOverride = (on: boolean) => {
+    setOverriding(on);
+    if (on) {
+      beforeOverride.current = { paramState, currentIqs };
+      setIsParametersOpen(true);
+    } else {
+      setParamState(beforeOverride.current.paramState);
+      setCurrentIqs(beforeOverride.current.currentIqs);
+      setHasUserEditedParams(false);
+    }
+  };
   const [disputeSelectedParams, setDisputeSelectedParams] = useState<Record<string, boolean>>({});
   const [disputeParamNotes, setDisputeParamNotes] = useState<Record<string, string>>({});
   const [agentDisputeNote, setAgentDisputeNote] = useState('');
@@ -610,7 +658,11 @@ export default function CallEvalPanel({
 
   const gateFail = overallGateResult === 'FAIL';
 
+  // Which gates the reviewer touched: a TL sends only these, so the AI's evidence on the others is left as stored.
+  const editedGates = useRef(new Set<string>());
+
   const handleGateStatusChange = (gateKey: string, status: 'pass' | 'fail' | 'not_applicable') => {
+    editedGates.current.add(gateKey);
     setGateState(prev => ({
       ...prev,
       [gateKey]: { ...(prev[gateKey] || { reasoning: '' }), status }
@@ -618,6 +670,7 @@ export default function CallEvalPanel({
   };
 
   const handleGateReasoningChange = (gateKey: string, reasoning: string) => {
+    editedGates.current.add(gateKey);
     setGateState(prev => ({
       ...prev,
       [gateKey]: { ...(prev[gateKey] || { status: 'pass' }), reasoning }
@@ -1041,8 +1094,11 @@ export default function CallEvalPanel({
           callId,
           scores,
           reasoning,
-          gates: gatesPayload,
-          callGateResult: overallGateResult,
+          ...(userRole !== 'tl'
+            ? { gates: gatesPayload, callGateResult: overallGateResult }
+            : editedGates.current.size
+              ? { gates: Object.fromEntries([...editedGates.current].map(k => [k, gatesPayload[k]])), callGateResult: overallGateResult }
+              : {}),
           note,
           flagId: dispute?.flagId,
           action: mode === 'review' || mode === 'resolve' ? 'resolve' : 'override',
@@ -1121,10 +1177,31 @@ export default function CallEvalPanel({
   };
 
   const isReadOnly = mode === 'view' && !overriding;
-  // A TL (resolving a dispute, or overriding) may change any score; the AI's reasons and the gates stay read-only (the API enforces the same).
+  const jumpTo = (at: number) => playback.current?.seek(at);
+  const canRaiseDispute = allowRaiseDispute && mode === 'view' && !dispute && !raisingDispute;
+  const expandToggle = <ExpandToggle plain={Boolean(recordingUrl)} expanded={expanded} onToggle={() => setExpanded(e => !e)} />;
+  const reevaluate = allowReevaluate && (
+    hasReevaluated ? (
+      <span style={{ fontSize: 11, color: 'var(--qa-text-2)' }}>✓ Re-evaluation used</span>
+    ) : (
+      <button type="button" className={recordingUrl ? undefined : 'ui-btn ui-btn-sm'} onClick={handleSwapAllSpeakers}
+        disabled={loading || segments.length === 0 || isSavingTranscript || isReevaluating}
+        title="Swap IR Executive and Investor speakers across the entire transcript">
+        ⇄ Swap all speakers
+      </button>
+    )
+  );
+  const moments: CallMoment[] = [
+    ...Object.entries(jumps).flatMap(([p, times]) => times.map(at => ({ at, label: activeNames[p] || p, lost: !['Yes', 'NA'].includes(paramState[p]?.score ?? 'NA') }))),
+    ...COMPLIANCE_GATES_LIST.flatMap(g => gateJumps[g.key].map(at => ({ at, label: g.shortLabel, lost: gateState[g.key]?.status === 'fail' }))),
+  ];
+  // A TL (resolving a dispute, or overriding) may change any score; the AI's reasons stay read-only. Gates open only while
+  // resolving a dispute (the API enforces both).
   const aiLocked = isReadOnly || overriding || (mode === 'resolve' && userRole === 'tl');
+  const gatesLocked = isReadOnly || overriding;
   const isReviewMode = mode === 'review' || mode === 'resolve';
   const effectiveChatId = chatId || fetchedChatId;
+  const chatLink = !hideShowChat && effectiveChatId && <TicketLinkButton id={effectiveChatId} label={`Chat ${effectiveChatId}`} />;
   const effectiveChatStatus = fetchedChatStatus || (mode === 'submit' ? 'pending' : mode === 'view' ? 'reviewed' : 'pending');
   const qaChatTab = effectiveChatStatus === 'reviewed' ? 'reviewed' : 'pending';
 
@@ -1149,74 +1226,13 @@ export default function CallEvalPanel({
     background: 'var(--qa-card)',
     margin: '16px auto', boxSizing: 'border-box',
   };
-  const hasBanners = Boolean((effectiveChallengedParams && effectiveChallengedParams.length > 0) || dispute?.flagId || raisingDispute);
+  const hasDispute = Boolean(effectiveChallengedParams.length > 0 || dispute?.flagId);
 
   const panelContent = (
     <>
-      {hasBanners && (
+      {raisingDispute && (
         <div style={{ padding: '16px 16px 0' }}>
-          {/* Disputed Params banner */}
-          {effectiveChallengedParams && effectiveChallengedParams.length > 0 && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-2)' }}>
-                Disputed Params:
-              </span>
-              {effectiveChallengedParams.map((cp: any) => {
-                const resolvedName = activeNames[cp.param] || (function () {
-                  const rawClean = String(cp.param).toLowerCase().replace(/[^a-z0-9]/g, '');
-                  for (const [k, v] of Object.entries(activeNames)) {
-                    if (k.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean) return v;
-                  }
-                  for (const [k, aliases] of Object.entries(activeAliases)) {
-                    if (aliases.some(a => a.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean)) {
-                      return activeNames[k] || k;
-                    }
-                  }
-                  return cp.param;
-                })();
-                return (
-                  <span
-                    key={cp.param}
-                    title={cp.note}
-                    style={{
-                      fontSize: 11,
-                      fontWeight: 600,
-                      letterSpacing: '0.02em',
-                      background: 'var(--qa-fill-light)',
-                      border: '1px solid var(--qa-border)',
-                      borderRadius: 4,
-                      padding: '2px 8px',
-                      color: 'var(--qa-text-2)',
-                      cursor: cp.note ? 'help' : 'default',
-                    }}
-                  >
-                    {resolvedName && resolvedName !== cp.param ? `${cp.param}: ${resolvedName}` : cp.param}
-                  </span>
-                );
-              })}
-            </div>
-          )}
-
-          {/* Dispute Thread & Activity (When reviewing dispute or viewing existing dispute) */}
-          {dispute?.flagId && (
-            <div style={{ marginBottom: 16 }}>
-              <DisputeThread
-                flagId={dispute.flagId}
-                agentNote={dispute.agentNote}
-                reviewNote={dispute.reviewNote || note}
-                agentName={dispute.agentName || agentName}
-                raisedByRole={dispute.raisedByRole || (dispute.raisedBy === 'TL' ? 'tl' : 'agent')}
-                raisedByName={dispute.raisedByName}
-                reviewedBy={dispute.reviewedBy || dispute.resolvedBy || dispute.qaName}
-                reviewerRole="quality"
-                flaggedAt={dispute.flaggedAt || dispute.raisedAt}
-                reviewedAt={dispute.reviewedAt}
-              />
-            </div>
-          )}
-
           {/* Inline Raise Dispute Form */}
-          {raisingDispute && (
             <div style={{ padding: 16, background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 8, marginBottom: 16 }}>
               <h4 style={{ margin: '0 0 8px 0', fontSize: 14, fontWeight: 600, color: 'var(--qa-text)' }}>
                 Raise Dispute on Call {callId}
@@ -1272,24 +1288,20 @@ export default function CallEvalPanel({
                 </button>
               </div>
             </div>
-          )}
         </div>
       )}
 
       {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
-      <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
+      <div className={`eval-wrap${recordingUrl ? ' has-player' : ''}${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
+        {recordingUrl && <div className="cp-slot" ref={setPlayerSlot} />}
         <div className="eval-pane">
+          {(!recordingUrl || canRaiseDispute) && (
           <div style={{ height: 52, padding: '0 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, minWidth: 0 }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)', flexShrink: 0 }}>Transcript</span>
-            {!hideShowChat && effectiveChatId && <TicketLinkButton id={effectiveChatId} label={`Chat ${effectiveChatId}`} />}
-            <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
+            {!recordingUrl && chatLink}
+            {!recordingUrl && expandToggle}
             <div style={{ flex: 1 }} />
-            {allowOverride && userRole === 'tl' && mode === 'view' && !overriding && (
-              <button type="button" onClick={() => setOverriding(true)} style={{ height: 28, padding: '0 10px', borderRadius: 6, fontFamily: 'inherit', fontSize: 12, fontWeight: 500, border: '1px solid var(--qa-border)', background: 'var(--qa-card)', color: 'var(--qa-text)', cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                Override scores
-              </button>
-            )}
-            {allowRaiseDispute && mode === 'view' && !dispute && !raisingDispute && (
+            {canRaiseDispute && (
               <button
                 onClick={() => setRaisingDispute(true)}
                 style={{
@@ -1306,105 +1318,26 @@ export default function CallEvalPanel({
                 Raise Dispute
               </button>
             )}
-            {allowReevaluate && (
-              hasReevaluated ? (
-                <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--qa-text-2)', background: 'var(--qa-fill-light)', padding: '3px 8px', borderRadius: 4 }}>
-                  ✓ Re-evaluation used
-                </span>
-              ) : (
-                <button
-                  onClick={handleSwapAllSpeakers}
-                  disabled={loading || segments.length === 0 || isSavingTranscript || isReevaluating}
-                  title="Swap IR Executive and Investor speakers across the entire transcript"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    padding: '4px 10px',
-                    borderRadius: 6,
-                    border: '1px solid var(--line-strong)',
-                    background: 'var(--qa-gray-50)',
-                    color: 'var(--qa-gray-700)',
-                    fontSize: 12,
-                    fontWeight: 500,
-                    cursor: (loading || segments.length === 0 || isSavingTranscript || isReevaluating) ? 'not-allowed' : 'pointer',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  ⇄ Swap All Speakers ({isPcg ? 'RM' : 'IR'} ⇋ Investor)
-                </button>
-              )
-            )}
+            {!recordingUrl && reevaluate}
           </div>
-
-          {recordingUrl && (
-            <div style={{
-              padding: '10px 14px',
-              background: 'var(--qa-gray-50)',
-              borderBottom: '1px solid var(--qa-border)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 4,
-              flexShrink: 0,
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--qa-text-3)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Audio Recording</span>
-                  {durationSecs != null && (
-                    <span style={{ fontSize: 11, fontFamily: 'ui-monospace, monospace', color: 'var(--qa-text-2)', fontWeight: 500 }}>
-                      {fmtDuration(durationSecs)}
-                    </span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ fontSize: 10, color: 'var(--qa-text-3)', fontWeight: 600, marginRight: 2 }}>SPEED:</span>
-                  {([1, 1.5, 2] as const).map(rate => {
-                    const active = playbackRate === rate;
-                    return (
-                      <button
-                        key={rate}
-                        type="button"
-                        onClick={() => handlePlaybackRateChange(rate)}
-                        style={{
-                          height: 22,
-                          padding: '0 6px',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          borderRadius: 4,
-                          border: `1px solid ${active ? 'var(--marker, #111111)' : 'var(--qa-border)'}`,
-                          background: active ? 'var(--ink, #111111)' : 'var(--qa-card)',
-                          color: active ? 'var(--ink-fg, #ffffff)' : 'var(--qa-text-2)',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        {rate}x
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <audio
-                ref={audioRef}
-                src={recordingUrl.startsWith('/') ? recordingUrl : `/api/quality/audio-proxy?url=${encodeURIComponent(recordingUrl)}`}
-                controls
-                preload="metadata"
-                onPlay={() => {
-                  if (audioRef.current) audioRef.current.playbackRate = playbackRate;
-                }}
-                onLoadedMetadata={() => {
-                  if (audioRef.current) audioRef.current.playbackRate = playbackRate;
-                }}
-                style={{ width: '100%', height: 32 }}
-              />
-            </div>
           )}
 
-          <div className="eval-scroll-t" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
-            {allowReevaluate && !hasReevaluated && isTranscriptModified && (
+          <CallPlayback
+            callId={callId}
+            agentName={agentName?.split(' ')[0] || (isPcg ? 'RM' : 'IR Executive')}
+            menu={<>{chatLink}{expandToggle}{reevaluate}</>}
+            controls={playback}
+            playerSlot={playerSlot}
+            audioSrc={!recordingUrl ? null : recordingUrl.startsWith('/') ? recordingUrl : `/api/quality/audio-proxy?url=${encodeURIComponent(recordingUrl)}`}
+            duration={durationSecs}
+            segments={segments}
+            lines={lines}
+            moments={moments}
+            sopTriggers={sopTriggers}
+            endReason={endReason}
+            loading={loading}
+            onSwitchSpeaker={allowReevaluate && !hasReevaluated ? handleToggleSpeaker : undefined}
+            banner={allowReevaluate && !hasReevaluated && isTranscriptModified && (
               <div style={{
                 padding: '10px 14px',
                 background: 'var(--sunk)',
@@ -1441,110 +1374,7 @@ export default function CallEvalPanel({
                 </button>
               </div>
             )}
-
-            {loading ? (
-              <p style={{ color: 'var(--qa-text-3)', fontSize: 13 }}>Loading transcript…</p>
-            ) : segments.length === 0 ? (
-              <p style={{ color: 'var(--qa-text-3)', fontSize: 13, fontStyle: 'italic' }}>No segments recorded</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {segments.map((seg, idx) => {
-                  if (seg.type === 'interruption') {
-                    return (
-                      <div key={idx} style={{ alignSelf: 'center', padding: '2px 10px', background: 'var(--fail-soft)', color: 'var(--fail)', borderRadius: 999, fontSize: 11, lineHeight: '16px', border: '1px solid var(--fail-soft)' }}>
-                        <b>{seg.interrupted_speaker || (isPcg ? 'RM' : 'IR EXECUTIVE')}</b> interrupted by <b>{seg.interrupted_by || 'INVESTOR'}</b>
-                      </div>
-                    );
-                  }
-                  if (seg.type === 'dead_air') {
-                    return (
-                      <div key={idx} style={{ padding: '6px 12px', background: 'var(--qa-gray-50)', color: 'var(--qa-text-2)', borderRadius: 8, fontSize: 12, border: '1px solid var(--qa-fill-light)' }}>
-                        Dead air: {seg.duration || '2+ seconds'}
-                      </div>
-                    );
-                  }
-
-                  const textContent = (seg.text || seg.message || seg.translation || seg.content || '').trim();
-                  if (!textContent) return null;
-
-                  const isIR = seg.speaker === 'IR_EXECUTIVE' || seg.speaker === 'IR EXECUTIVE' || (seg.speaker || '').toLowerCase().includes('agent') || (seg.speaker || '').toLowerCase() === 'rm' || (seg.role || '').toLowerCase() === 'agent' || seg.sender === 'agent';
-                  const isSopTurn = Boolean(seg.isSopTrigger || (sopTriggers && sopTriggers.some((st: any) => st.timestamp === seg.ts || (st.quote && textContent && (textContent.includes(st.quote) || st.quote.includes(textContent))))));
-                  const matchedTrigger = seg.sopTrigger || (sopTriggers && sopTriggers.find((st: any) => st.timestamp === seg.ts || (st.quote && textContent && (textContent.includes(st.quote) || st.quote.includes(textContent)))));
-
-                  return (
-                    <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignSelf: isIR ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
-                      {isSopTurn && (
-                        <div style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          padding: '3px 8px',
-                          marginBottom: 4,
-                          borderRadius: 6,
-                          background: '#FEF2F2',
-                          border: '1px solid #FECACA',
-                          color: '#DC2626',
-                          fontSize: 10,
-                          fontWeight: 700,
-                          alignSelf: isIR ? 'flex-end' : 'flex-start',
-                        }}>
-                          <span>⚡ SOP Trigger: {matchedTrigger?.category || 'Monitoring Alert'}</span>
-                          <span style={{ fontSize: 9, padding: '1px 5px', borderRadius: 3, background: '#DC2626', color: '#fff', textTransform: 'uppercase' }}>
-                            {matchedTrigger?.severity || 'CRITICAL'}
-                          </span>
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2, alignSelf: isIR ? 'flex-end' : 'flex-start' }}>
-                        <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>
-                          {isIR ? (isPcg ? 'RM' : 'IR EXECUTIVE') : 'INVESTOR'} · {seg.ts || seg.timestamp || ''}
-                        </span>
-                        {allowReevaluate && !hasReevaluated && (
-                          <button
-                            onClick={() => handleToggleSpeaker(idx)}
-                            title={`Switch speaker to ${isIR ? 'INVESTOR' : (isPcg ? 'RM' : 'IR EXECUTIVE')}`}
-                            style={{
-                              border: '1px solid var(--qa-border)',
-                              background: 'var(--qa-gray-50)',
-                              color: 'var(--qa-text-2)',
-                              borderRadius: 4,
-                              padding: '1px 5px',
-                              fontSize: 10,
-                              cursor: 'pointer',
-                              lineHeight: 1
-                            }}
-                          >
-                            ⇄ Switch
-                          </button>
-                        )}
-                      </div>
-                      <div style={{
-                        padding: '10px 14px',
-                        borderRadius: 18,
-                        background: isSopTurn ? '#FFF1F2' : (isIR ? 'var(--tx-agent-bg)' : 'var(--tx-cust-bg)'),
-                        color: isSopTurn ? '#991B1B' : (isIR ? 'var(--tx-agent-fg)' : 'var(--tx-cust-fg)'),
-                        border: isSopTurn ? '2px solid #EF4444' : undefined,
-                        boxShadow: isSopTurn ? '0 0 0 2px rgba(239, 68, 68, 0.15)' : undefined,
-                        fontSize: 13,
-                        lineHeight: '18px'
-                      }}>
-                        {textContent}
-                      </div>
-                    </div>
-                  );
-                })}
-                {endReason && (() => {
-                  const r = END_REASONS[endReason] ?? { label: endReason, cls: 'text-slate-600 bg-white border-slate-300' };
-                  return (
-                    <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
-                      <span className={`text-[11px] font-bold border px-3 py-1 rounded-full ${r.cls}`} title={`call_end_reason: ${endReason}`}>
-                        Call ended · {r.label}
-                      </span>
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-          </div>
+          />
         </div>
 
         <div className="eval-pane">
@@ -1576,7 +1406,92 @@ export default function CallEvalPanel({
             </div>
           </div>
 
-          <div className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}>
+          <DisputePane
+            className="eval-scroll-s" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16 }}
+            data-padded
+            thread={hasDispute ? (
+              <>
+          {/* Disputed Params banner */}
+          {effectiveChallengedParams && effectiveChallengedParams.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-2)' }}>
+                Disputed Params:
+              </span>
+              {effectiveChallengedParams.map((cp: any) => {
+                const resolvedName = activeNames[cp.param] || (function () {
+                  const rawClean = String(cp.param).toLowerCase().replace(/[^a-z0-9]/g, '');
+                  for (const [k, v] of Object.entries(activeNames)) {
+                    if (k.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean) return v;
+                  }
+                  for (const [k, aliases] of Object.entries(activeAliases)) {
+                    if (aliases.some(a => a.toLowerCase().replace(/[^a-z0-9]/g, '') === rawClean)) {
+                      return activeNames[k] || k;
+                    }
+                  }
+                  return cp.param;
+                })();
+                return (
+                  <span
+                    key={cp.param}
+                    title={cp.note}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 600,
+                      letterSpacing: '0.02em',
+                      background: 'var(--qa-fill-light)',
+                      border: '1px solid var(--qa-border)',
+                      borderRadius: 4,
+                      padding: '2px 8px',
+                      color: 'var(--qa-text-2)',
+                      cursor: cp.note ? 'help' : 'default',
+                    }}
+                  >
+                    {resolvedName && resolvedName !== cp.param ? `${cp.param}: ${resolvedName}` : cp.param}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Dispute Thread & Activity (When reviewing dispute or viewing existing dispute) */}
+          {dispute?.flagId && (
+            <div>
+              <DisputeThread
+                flagId={dispute.flagId}
+                agentNote={dispute.agentNote}
+                reviewNote={dispute.reviewNote || note}
+                agentName={dispute.agentName || agentName}
+                raisedByRole={dispute.raisedByRole || (dispute.raisedBy === 'TL' ? 'tl' : 'agent')}
+                raisedByName={dispute.raisedByName}
+                reviewedBy={dispute.reviewedBy || dispute.resolvedBy || dispute.qaName}
+                reviewerRole={dispute.status === 'tl_resolved' ? 'tl' : 'quality'}
+                flaggedAt={dispute.flaggedAt || dispute.raisedAt}
+                reviewedAt={dispute.reviewedAt}
+                compact
+              />
+            </div>
+          )}
+          {disputeActions}
+              </>
+            ) : undefined}
+            footer={!isReadOnly && (
+              <div style={{ marginTop: 0 }}>
+                <button
+                  type="button"
+                  disabled={saving || (showAiAudit && !callAuditValid)}
+                  onClick={handleSubmitOverride}
+                  className="eval-submit"
+                  style={{
+                    width: '100%',
+                    opacity: saving || (showAiAudit && !callAuditValid) ? 0.45 : 1,
+                    cursor: saving || (showAiAudit && !callAuditValid) ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}
+                </button>
+              </div>
+            )}
+          >
             {rightPanelSlot && (
               <div style={{ marginBottom: 14, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--qa-border, #e5e7eb)' }}>
                 {rightPanelSlot}
@@ -1780,17 +1695,19 @@ export default function CallEvalPanel({
                             <button
                               key={opt.val} type="button" data-v={opt.val}
                               aria-pressed={gItem.status === opt.val}
-                              disabled={aiLocked}
-                              onClick={() => !aiLocked && handleGateStatusChange(g.key, opt.val)}
+                              disabled={gatesLocked}
+                              onClick={() => !gatesLocked && handleGateStatusChange(g.key, opt.val)}
                             >
                               {opt.label}
                             </button>
                           ))}
                         </div>
 
+                        {recordingUrl && <div className="eval-gate-extra"><JumpTimes times={gateJumps[g.key]} onJump={jumpTo} /></div>}
+
                         {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
                         {(gItem.status === 'fail' || (!hideBorderline && (gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')))) && (
-                          aiLocked ? (
+                          gatesLocked ? (
                             gItem.reasoning ? (
                               <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
                                 <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
@@ -1830,48 +1747,53 @@ export default function CallEvalPanel({
               }}
             >
               {/* Dropdown Toggle Header (default hidden/collapsed) */}
-              <button
-                type="button"
-                onClick={() => setIsParametersOpen((prev) => !prev)}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
-                  border: 'none',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'background 0.15s ease',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <svg
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="#4b5563"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    style={{
-                      transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.2s ease',
-                    }}
-                  >
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                  <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
-                    Parameters
-                  </h4>
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsParametersOpen((prev) => !prev)}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <svg
+                      width="13"
+                      height="13"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="#4b5563"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      style={{
+                        transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.2s ease',
+                      }}
+                    >
+                      <polyline points="6 9 12 15 18 9" />
+                    </svg>
+                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
+                      Parameters
+                    </h4>
+                  </div>
 
-                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
-                  {displayedIqs != null ? `IQS ${displayedIqs}%` : '10 Parameters'}
-                </span>
-              </button>
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
+                    {displayedIqs != null ? `IQS ${displayedIqs}%` : '10 Parameters'}
+                  </span>
+                </button>
+                {allowOverride && userRole === 'tl' && mode === 'view' && (
+                  <OverrideSwitch style={{ paddingRight: 14 }} on={overriding} disabled={saving} onChange={toggleOverride} />
+                )}
+              </div>
 
               {/* Collapsible Content */}
               {isParametersOpen && (
@@ -1902,23 +1824,19 @@ export default function CallEvalPanel({
                           const isChallenged = challengedMap.has(p);
                           const challengedNote = challengedMap.get(p);
 
+                          const hasReason = !aiLocked || Boolean(item.reasoning?.trim());
+                          const isOpen = isReasonOpen(p, item.score);
+
                           return (
-                            <div
-                              key={p}
-                              style={{
-                                padding: 10,
-                                background: isChallenged ? '#fffbeb' : 'var(--qa-gray-50)',
-                                border: `1px solid ${isChallenged ? 'var(--marker)' : 'var(--qa-border-sub)'}`,
-                                borderRadius: 8
-                              }}
-                            >
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                                <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
-                                  {def.num}. {def.name} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({def.weightStr})</span>
-                                </span>
-                                {isReadOnly ? (
-                                  <ScoreBadge score={item.score} />
-                                ) : (
+                            <div key={p} className={isChallenged ? 'sr-row challenged' : 'sr-row'}>
+                              <ScoreHead
+                                name={`${def.num}. ${def.name}`}
+                                weight={`(${def.weightStr})`}
+                                open={isOpen}
+                                onToggle={hasReason ? () => toggleParamReason(p, item.score) : undefined}
+                                times={recordingUrl ? jumps[p] : undefined}
+                                onJump={jumpTo}
+                                control={isReadOnly ? <ScoreText score={item.score} /> : (
                                   <div style={{ display: 'flex', gap: 4 }}>
                                     {['Yes', 'No', 'NA'].map(val => (
                                       <button
@@ -1940,61 +1858,15 @@ export default function CallEvalPanel({
                                     ))}
                                   </div>
                                 )}
-                              </div>
+                              />
 
                               {isChallenged && (
                                 <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
-                                  <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}:</strong> {challengedNote || 'No specific note'}
+                                  <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}{challengedNote ? ':' : ''}</strong> {challengedNote}
                                 </div>
                               )}
 
-                              {/* Dropdown toggle for reasoning: default open for No & Partial, closed for Yes & NA */}
-                              {(() => {
-                                const isOpen = isReasonOpen(p, item.score);
-                                const hasReasonContent = Boolean(item.reasoning && item.reasoning.trim());
-                                if (aiLocked && !hasReasonContent) return null;
-
-                                return (
-                                  <>
-                                    <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleParamReason(p, item.score)}
-                                        style={{
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          gap: 4,
-                                          padding: '2px 4px',
-                                          background: 'transparent',
-                                          border: 'none',
-                                          borderRadius: 4,
-                                          cursor: 'pointer',
-                                          fontSize: 11,
-                                          fontWeight: 500,
-                                          color: 'var(--qa-text-3, #6b7280)',
-                                        }}
-                                      >
-                                        <svg
-                                          width="10"
-                                          height="10"
-                                          viewBox="0 0 24 24"
-                                          fill="none"
-                                          stroke="currentColor"
-                                          strokeWidth="2.2"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                          style={{
-                                            transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                            transition: 'transform 0.15s ease',
-                                          }}
-                                        >
-                                          <polyline points="6 9 12 15 18 9" />
-                                        </svg>
-                                        <span>{isOpen ? 'Hide reason' : 'Show reason'}</span>
-                                      </button>
-                                    </div>
-
-                                    {isOpen && (
+                              {hasReason && isOpen && (
                                       aiLocked ? (
                                         item.reasoning ? (
                                           <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4, padding: '4px 6px', background: 'var(--qa-card, #fff)', borderRadius: 4, border: '1px solid var(--qa-border-sub)' }}>
@@ -2021,9 +1893,6 @@ export default function CallEvalPanel({
                                         />
                                       )
                                     )}
-                                  </>
-                                );
-                              })()}
                             </div>
                           );
                         })}
@@ -2035,23 +1904,19 @@ export default function CallEvalPanel({
                       const isChallenged = challengedMap.has(p);
                       const challengedNote = challengedMap.get(p);
 
+                      const hasReason = !aiLocked || Boolean(item.reasoning?.trim());
+                      const isOpen = isReasonOpen(p, item.score);
+
                       return (
-                        <div
-                          key={p}
-                          style={{
-                            padding: 10,
-                            background: isChallenged ? '#fffbeb' : 'var(--qa-gray-50)',
-                            border: `1px solid ${isChallenged ? 'var(--marker)' : 'var(--qa-border-sub)'}`,
-                            borderRadius: 8
-                          }}
-                        >
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)' }}>
-                              {PARAM_NAMES[p]} <span style={{ fontSize: 10, color: 'var(--qa-text-3)' }}>({CALL_IQS_WEIGHTS[p]}%)</span>
-                            </span>
-                            {isReadOnly ? (
-                              <ScoreBadge score={item.score} />
-                            ) : (
+                        <div key={p} className={isChallenged ? 'sr-row challenged' : 'sr-row'}>
+                          <ScoreHead
+                            name={PARAM_NAMES[p]}
+                            weight={`(${CALL_IQS_WEIGHTS[p]}%)`}
+                            open={isOpen}
+                            onToggle={hasReason ? () => toggleParamReason(p, item.score) : undefined}
+                            times={recordingUrl ? jumps[p] : undefined}
+                            onJump={jumpTo}
+                            control={isReadOnly ? <ScoreText score={item.score} /> : (
                               <div style={{ display: 'flex', gap: 4 }}>
                                 {['Yes', 'Half', 'No', 'NA'].map(val => (
                                   <button
@@ -2073,61 +1938,15 @@ export default function CallEvalPanel({
                                 ))}
                               </div>
                             )}
-                          </div>
+                          />
 
                           {isChallenged && (
                             <div style={{ margin: '4px 0', padding: '4px 6px', background: 'var(--sunk)', border: '1px solid var(--line-strong)', borderRadius: 4, fontSize: 11, color: 'var(--qa-text)' }}>
-                              <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}:</strong> {challengedNote || 'No specific note'}
+                              <strong>Challenged by {dispute?.raisedByRole === 'tl' || dispute?.raisedBy === 'TL' ? 'Team Lead' : 'Agent'}{challengedNote ? ':' : ''}</strong> {challengedNote}
                             </div>
                           )}
 
-                          {/* Dropdown toggle for reasoning: default open for No & Partial, closed for Yes & NA */}
-                          {(() => {
-                            const isOpen = isReasonOpen(p, item.score);
-                            const hasReasonContent = Boolean(item.reasoning && item.reasoning.trim());
-                            if (aiLocked && !hasReasonContent) return null;
-
-                            return (
-                              <>
-                                <div style={{ display: 'flex', alignItems: 'center', marginTop: 4 }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleParamReason(p, item.score)}
-                                    style={{
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 4,
-                                      padding: '2px 4px',
-                                      background: 'transparent',
-                                      border: 'none',
-                                      borderRadius: 4,
-                                      cursor: 'pointer',
-                                      fontSize: 11,
-                                      fontWeight: 500,
-                                      color: 'var(--qa-text-3, #6b7280)',
-                                    }}
-                                  >
-                                    <svg
-                                      width="10"
-                                      height="10"
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2.2"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      style={{
-                                        transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                                        transition: 'transform 0.15s ease',
-                                      }}
-                                    >
-                                      <polyline points="6 9 12 15 18 9" />
-                                    </svg>
-                                    <span>{isOpen ? 'Hide reason' : 'Show reason'}</span>
-                                  </button>
-                                </div>
-
-                                {isOpen && (
+                          {hasReason && isOpen && (
                                   aiLocked ? (
                                     item.reasoning ? (
                                       <div style={{ fontSize: 11, color: 'var(--qa-text-2)', marginTop: 4, padding: '4px 6px', background: 'var(--qa-card, #fff)', borderRadius: 4, border: '1px solid var(--qa-border-sub)' }}>
@@ -2154,9 +1973,6 @@ export default function CallEvalPanel({
                                     />
                                   )
                                 )}
-                              </>
-                            );
-                          })()}
                         </div>
                       );
                     })
@@ -2164,26 +1980,7 @@ export default function CallEvalPanel({
                 </div>
               )}
             </div>
-
-            {/* Submit evaluation override button placed directly below the 3 sections */}
-            {!isReadOnly && (
-              <div style={{ marginTop: 0 }}>
-                <button
-                  type="button"
-                  disabled={saving || (showAiAudit && !callAuditValid)}
-                  onClick={handleSubmitOverride}
-                  className="eval-submit"
-                  style={{
-                    width: '100%',
-                    opacity: saving || (showAiAudit && !callAuditValid) ? 0.45 : 1,
-                    cursor: saving || (showAiAudit && !callAuditValid) ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {saving ? 'Saving…' : (isReviewMode ? 'Resolve Dispute & Submit Review' : 'Submit Evaluation Override')}
-                </button>
-              </div>
-            )}
-          </div>
+          </DisputePane>
         </div>
       </div>
     </>
@@ -2198,7 +1995,7 @@ export default function CallEvalPanel({
   }
 
   return (
-    <tr className="eval-panel-row">
+    <tr className="eval-panel-row" ref={holdPage}>
       <td colSpan={colSpan} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
         {panelContent}
       </td>

@@ -4,6 +4,7 @@ import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
 import { readConfig } from '@/lib/config';
 import AgentReportsClient from '@/components/ir/AgentReportsClient';
+import Skeleton from '@/components/shell/Skeleton';
 
 export default async function TLReportsPage() {
   const session = await getServerSession(authOptions);
@@ -33,7 +34,7 @@ export default async function TLReportsPage() {
 
   // Render the same report client component but with TL/Admin role so it runs in read-only mode for comments
   return (
-    <Suspense fallback={<div className="p-8 text-zinc-500 font-sans text-sm">Loading Reports...</div>}>
+    <Suspense fallback={<div className="p-8 text-zinc-500 font-sans text-sm"><Skeleton label="Loading Reports" /></div>}>
       <AgentReportsClient agentName={name} role={resolvedRole} />
     </Suspense>
   );

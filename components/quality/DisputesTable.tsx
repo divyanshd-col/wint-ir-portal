@@ -14,6 +14,7 @@ import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from './sort';
 import { DisputeStatusPill } from '@/components/tl/QualityChatsPage';
 import * as T from './tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface Props {
   leadingFilter?: React.ReactNode;
@@ -149,15 +150,9 @@ export default function DisputesTable({ leadingFilter, onCountChange, agentFilte
         </thead>
         <tbody>
         {loading ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <tr key={i}>
-              {Array.from({ length: colCount }).map((_, j) => (
-                <td key={j} style={td}>
-                  <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%' }} />
-                </td>
-              ))}
-            </tr>
-          ))
+          <tr>
+            <td colSpan={colCount} style={{ ...td, textAlign: 'center' }}><Skeleton label="Loading disputes" /></td>
+          </tr>
         ) : pagedDisputes.length === 0 ? (
           <tr>
             <td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: '40px 16px' }}>
@@ -245,8 +240,9 @@ export default function DisputesTable({ leadingFilter, onCountChange, agentFilte
                     />
                   ) : (
                     <React.Fragment>
-                      <tr>
-                        <td colSpan={colCount} style={{ padding: '12px 20px', borderBottom: '1px solid var(--qa-border-sub)', background: 'var(--qa-gray-50)' }}>
+                      <ErrorBoundary>
+                        <EvalPanel
+                          thread={<>
                           <DisputeThread
                             flagId={d.flagId}
                             agentNote={d.agentNote}
@@ -256,10 +252,7 @@ export default function DisputesTable({ leadingFilter, onCountChange, agentFilte
                             flaggedAt={(d as any).raisedAt || (d as any).flaggedAt}
                             compact
                           />
-                        </td>
-                      </tr>
-                      <ErrorBoundary>
-                        <EvalPanel
+                          </>}
                           chatId={d.chatId}
                           agentName={d.agentName}
                           iqsScore={d.iqsScore ?? 0}

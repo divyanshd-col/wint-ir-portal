@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
 import MemberAnalyticsDashboard from '@/components/tl/MemberAnalyticsDashboard';
+import Skeleton from '@/components/shell/Skeleton';
 
 export default async function MemberAnalyticsPage() {
   const session = await getServerSession(authOptions);
@@ -16,7 +17,7 @@ export default async function MemberAnalyticsPage() {
   }
 
   return (
-    <Suspense fallback={<div className="p-8 text-zinc-500 font-sans text-sm">Loading Member Analytics...</div>}>
+    <Suspense fallback={<div className="p-8 text-zinc-500 font-sans text-sm"><Skeleton label="Loading Member Analytics" /></div>}>
       <MemberAnalyticsDashboard />
     </Suspense>
   );

@@ -254,7 +254,7 @@ export default function DateRangePicker({ onApply, onCancel, align, initialFrom,
   }
 
   return (
-    <div ref={ref} style={{
+    <div ref={ref} className="motion-pop" style={{
       position: 'absolute',
       top: 'calc(100% + 8px)',
       ...(effectiveAlign === 'left' ? { left: 0 } : { right: 0 }),

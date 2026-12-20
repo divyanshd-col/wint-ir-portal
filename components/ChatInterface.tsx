@@ -786,7 +786,7 @@ export default function ChatInterface({ historyEnabled = false, initialConversat
             </div>
           ) : (
             messages.map((msg, index) => (
-              <div key={msg.id} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div key={msg.id} className={`motion-message flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 <div className={`w-full ${msg.role === 'user' ? 'max-w-lg ml-auto' : ''}`}>
 
                   {msg.role === 'assistant' && (index === 0 || messages[index - 1]?.role !== 'assistant') && (
