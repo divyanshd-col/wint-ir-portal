@@ -1060,6 +1060,7 @@ export default function PcgMemberAnalyticsDashboard({
                     }
                   }}
                   placeholder="Search RM or TL name..."
+                  className="border-0"
                   style={{
                     border: 'none',
                     outline: 'none',
