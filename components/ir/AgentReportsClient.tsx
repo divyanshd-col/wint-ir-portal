@@ -66,22 +66,11 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
   const searchParams = useSearchParams();
   const urlAgentParam = searchParams?.get('agent')?.trim() || '';
 
-  // Search Filter State
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedAgentFilter, setSelectedAgentFilter] = useState(() => urlAgentParam || 'all');
-  const [selectedWeekFilter, setSelectedWeekFilter] = useState('all');
   const [latestSystemWeek, setLatestSystemWeek] = useState<string | null>(null);
 
   useEffect(() => {
-    if (urlAgentParam) {
-      setSelectedAgentFilter(urlAgentParam);
-      if (reports && reports.length > 0) {
-        const match = reports.find((r: any) => r.agent_name?.toLowerCase().trim() === urlAgentParam.toLowerCase());
-        if (match) {
-          setActiveReportId(match.id);
-        }
-      }
-    }
+    const match = urlAgentParam && reports.find(r => r.agent_name?.toLowerCase().trim() === urlAgentParam.toLowerCase());
+    if (match) setActiveReportId(match.id);
   }, [urlAgentParam, reports]);
 
   const fetchReports = async () => {
@@ -100,7 +89,6 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
           const match = data.reports.find((r: any) => r.agent_name?.toLowerCase() === urlAgent.toLowerCase());
           if (match) {
             setActiveReportId(match.id);
-            setSelectedAgentFilter(match.agent_name);
           } else {
             setActiveReportId(data.reports[0].id);
           }
@@ -272,45 +260,37 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
     );
   }
 
-  const uniqueAgents = Array.from(new Set(reports.map(r => r.agent_name).filter(Boolean))) as string[];
-
-  // Build unique list of weeks sorted descending
-  const uniqueWeeksMap = new Map<string, string>();
-  reports.forEach(r => {
-    if (r.week_start && !uniqueWeeksMap.has(r.week_start)) {
-      uniqueWeeksMap.set(r.week_start, `${formatDate(r.week_start)} - ${formatDate(r.week_end)}`);
-    }
-  });
-  const uniqueWeeks = Array.from(uniqueWeeksMap.entries()).sort((a, b) => b[0].localeCompare(a[0]));
-
-  const filteredReports = reports.filter(r => {
-    const weekRange = `${formatDate(r.week_start)} - ${formatDate(r.week_end)}`.toLowerCase();
-    const agentMatch = role !== 'agent' && r.agent_name ? r.agent_name.toLowerCase().includes(searchTerm.toLowerCase()) : true;
-    const agentFilterMatch = selectedAgentFilter === 'all' || r.agent_name === selectedAgentFilter;
-    const weekFilterMatch = selectedWeekFilter === 'all' || r.week_start === selectedWeekFilter;
-    return (weekRange.includes(searchTerm.toLowerCase()) || agentMatch) && agentFilterMatch && weekFilterMatch;
-  });
-
-  const isBrowsingHistory = selectedWeekFilter !== 'all' || searchTerm.trim() !== '';
-  const visibleSidebarReports = !isBrowsingHistory
-    ? (() => {
-        if (role === 'agent' || selectedAgentFilter !== 'all') {
-          return filteredReports.slice(0, 1);
-        }
-        const seen = new Set<string>();
-        return filteredReports.filter(r => {
-          const key = String(r.agent_id || r.agent_name || r.id);
-          if (seen.has(key)) return false;
-          seen.add(key);
-          return true;
-        });
-      })()
-    : filteredReports;
+  const uniqueAgents = (Array.from(new Set(reports.map(r => r.agent_name).filter(Boolean))) as string[]).sort();
+  // Weeks on offer: the open report's agent only (an agent sees only their own reports).
+  const history = role === 'agent' ? reports : reports.filter(r => r.agent_name === activeReport?.agent_name);
+  const reportLabel = (r: Report) => {
+    const score = r.generated?.unified?.blendedAvgScore ?? r.generated?.numbers?.averageScore;
+    const isNew = role === 'agent' && !r.viewed_at;
+    return `${formatDate(r.week_start)} - ${formatDate(r.week_end)}${score != null ? ` · ${score}%` : ''}${isNew ? ' · New' : ''}`;
+  };
+  // Switching agent keeps the week when that agent has it, else opens their latest.
+  const openAgent = (name: string) => {
+    const theirs = reports.filter(r => r.agent_name === name);
+    const next = theirs.find(r => r.week_start === activeReport?.week_start) ?? theirs[0];
+    if (next) setActiveReportId(next.id);
+  };
+  // history is newest first, so the previous week sits one place further down.
+  const weekIndex = history.findIndex(r => r.id === activeReportId);
+  const weekStep = (label: string, target?: Report) => (
+    <button
+      type="button"
+      disabled={!target}
+      onClick={() => target && setActiveReportId(target.id)}
+      className="h-8 px-3 rounded-lg border border-[var(--qa-border)] bg-white text-[13px] text-[var(--qa-text)] cursor-pointer hover:bg-[var(--qa-fill-light)] disabled:opacity-40 disabled:cursor-not-allowed"
+    >
+      {label}
+    </button>
+  );
 
   // Check if there is a missing report alert to display
   let missingWeekAlert = null;
   if (latestSystemWeek) {
-    const targetAgentName = role === 'agent' ? agentName : (selectedAgentFilter !== 'all' ? selectedAgentFilter : null);
+    const targetAgentName = role === 'agent' ? agentName : activeReport?.agent_name;
 
     if (targetAgentName) {
       const hasLatestReport = reports.some(r => {
@@ -337,118 +317,24 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
   const numbers = scorecard?.numbers;
 
   return (
-    <div className="flex h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-[#F7F7F8]">
-      {/* Sidebar List */}
-      <aside className="w-72 border-r border-[#E4E4E7] bg-white flex flex-col overflow-y-auto">
-        <div className="p-4 border-b border-[#E4E4E7] bg-gray-50 flex items-center justify-between">
-          <span className="font-bold text-gray-800 text-sm tracking-wide uppercase">Scorecard History</span>
-        </div>
-
-        {/* Agents Dropdown Filter (Admin/TL View) */}
+    <div className="flex flex-col h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-[#F7F7F8]">
+      {/* History filter bar */}
+      <div className="shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-[#E4E4E7] bg-white">
+        <span className="text-xs font-bold uppercase tracking-wide text-gray-500 mr-1">Scorecard History</span>
         {role !== 'agent' && uniqueAgents.length > 0 && (
-          <div className="p-2 border-b border-[#E4E4E7] bg-white">
-            <UISelect
-              value={selectedAgentFilter}
-              onChange={(e) => setSelectedAgentFilter(e.target.value)}
-              style={{ width: '100%' }}
-            >
-              <option value="all">All Agents</option>
-              {uniqueAgents.map(name => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </UISelect>
-          </div>
+          <UISelect plain aria-label="Agent" value={activeReport?.agent_name ?? ''} onChange={(e) => openAgent(e.target.value)}>
+            {uniqueAgents.map(name => <option key={name} value={name}>{name}</option>)}
+          </UISelect>
         )}
-
-        {/* Week Dropdown Filter */}
-        {uniqueWeeks.length > 0 && (
-          <div className="p-2 border-b border-[#E4E4E7] bg-white">
-            <UISelect
-              value={selectedWeekFilter}
-              onChange={(e) => {
-                const val = e.target.value;
-                setSelectedWeekFilter(val);
-                if (val !== 'all') {
-                  const match = reports.find(r => r.week_start === val && (selectedAgentFilter === 'all' || r.agent_name === selectedAgentFilter));
-                  if (match) setActiveReportId(match.id);
-                } else if (reports[0]) {
-                  setActiveReportId(reports[0].id);
-                }
-              }}
-              style={{ width: '100%' }}
-            >
-              <option value="all">Latest Week</option>
-              {uniqueWeeks.map(([weekStart, label]) => (
-                <option key={weekStart} value={weekStart}>{label}</option>
-              ))}
-            </UISelect>
-          </div>
-        )}
-
-        {/* Search Input */}
-        <div className="p-2 border-b border-[#E4E4E7] bg-white">
-          <input
-            type="text"
-            placeholder={role === 'agent' ? "Search by date (e.g. Jul, 2026)..." : "Search by name or date..."}
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full px-3 py-1.5 text-xs border border-[#E4E4E7] rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--accent)] focus:border-[var(--accent)] font-medium bg-gray-50 hover:bg-gray-100/50 transition-all text-gray-700 placeholder-gray-400"
-          />
-        </div>
-
-        <nav className="flex-1 p-2 space-y-1">
-          {visibleSidebarReports.length === 0 ? (
-            <div className="text-center py-8 text-xs text-gray-400 font-medium">
-              No matching scorecards found.
-            </div>
-          ) : (
-            visibleSidebarReports.map((r) => {
-              const isSelected = r.id === activeReportId;
-              const isUnread = !r.viewed_at;
-              const weekRange = `${formatDate(r.week_start)} - ${formatDate(r.week_end)}`;
-              const score = r.generated?.unified?.blendedAvgScore ?? r.generated?.numbers?.averageScore;
-
-              return (
-                <button
-                  key={r.id}
-                  onClick={() => setActiveReportId(r.id)}
-                  className={`w-full text-left p-3 rounded-lg transition-all duration-200 flex items-center justify-between group border ${isSelected
-                      ? 'bg-[var(--accent-weak)] border-[var(--accent-weak)] shadow-sm'
-                      : 'hover:bg-[var(--qa-fill-light)] border-transparent'
-                    }`}
-                >
-                  <div className="truncate flex-1 pr-2">
-                    <div className="flex items-center gap-1.5">
-                      {role !== 'agent' && r.agent_name && (
-                        <span className={`font-semibold text-xs block truncate ${isSelected ? 'text-[var(--accent-active)]' : 'text-[var(--qa-text)]'}`}>
-                          {r.agent_name}
-                        </span>
-                      )}
-                      {isUnread && role === 'agent' && (
-                        <span className="w-2 height-2 min-w-[8px] h-2 rounded-full bg-[var(--accent)] inline-block animate-pulse" title="New unread report" />
-                      )}
-                    </div>
-                    <span className="text-xs text-[var(--qa-text-3)] font-medium block mt-0.5 truncate">{weekRange}</span>
-                  </div>
-                  {score !== null && score !== undefined && (
-                    <span className={`text-sm font-bold font-mono px-2 py-0.5 rounded-md bg-transparent border border-[var(--qa-border)] ${score >= 85
-                        ? 'text-[var(--pass)]'
-                        : score >= 70
-                          ? 'text-[var(--color-text-warning)]'
-                          : 'text-[var(--fail)]'
-                      }`}>
-                      {score}%
-                    </span>
-                  )}
-                </button>
-              );
-            })
-          )}
-        </nav>
-      </aside>
+        {weekStep('‹ Previous', history[weekIndex + 1])}
+        <UISelect plain aria-label="Week" value={activeReportId ?? ''} onChange={(e) => setActiveReportId(e.target.value)}>
+          {history.map(r => <option key={r.id} value={r.id}>{reportLabel(r)}</option>)}
+        </UISelect>
+        {weekStep('Next ›', history[weekIndex - 1])}
+      </div>
 
       {/* Main Scorecard View */}
-      <main className="flex-1 overflow-y-auto p-8 relative">
+      <main className="flex-1 min-h-0 overflow-y-auto p-8 relative">
         {missingWeekAlert && (
           <div className="max-w-4xl mx-auto mb-6 bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl flex items-start gap-3 shadow-sm animate-fade-in">
             <svg className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
