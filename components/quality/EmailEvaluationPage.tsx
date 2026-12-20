@@ -838,7 +838,7 @@ export default function EmailEvaluationPage({
                   <tr key={i}>
                     {cols.map((c, j) => (
                       <td key={j} style={td}>
-                        <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%' }} />
+                        <div className="animate-pulse motion-reduce:animate-none" style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%' }} />
                       </td>
                     ))}
                   </tr>

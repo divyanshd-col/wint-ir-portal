@@ -238,7 +238,7 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
                 <tr key={i}>
                   {Array.from({ length: cols }).map((_, j) => (
                     <td key={j} style={td}>
-                      <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '50%' : '70%' }} />
+                      <div className="animate-pulse motion-reduce:animate-none" style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '50%' : '70%' }} />
                     </td>
                   ))}
                 </tr>

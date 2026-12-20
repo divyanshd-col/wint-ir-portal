@@ -27,6 +27,7 @@ import { IrDisputeActionCell, type IrDisputeActionState } from '@/components/ir/
 import { IrDisputeComposeBox, IrDisputeHeaderBlock } from '@/components/ir/IrDisputeBlocks';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface EvaluationItem {
   id: number;
@@ -485,7 +486,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
               {loading ? (
                 <tr>
                   <td colSpan={colCount} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
-                    Loading email quality evaluations…
+                    <Skeleton label="Loading email quality evaluations" />
                   </td>
                 </tr>
               ) : currentTabItems.length === 0 ? (

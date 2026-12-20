@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { useState, useEffect, useCallback, useRef, Fragment } from 'react';
 import PeriodFilter from '@/components/quality/PeriodFilter';
+import Skeleton from '@/components/shell/Skeleton';
 
 // ─────────────────────────────── Types ────────────────────────────────────────
 
@@ -88,15 +89,6 @@ function DownloadIcon() {
   );
 }
 
-function SpinnerIcon() {
-  return (
-    <span style={{
-      display: 'inline-block', width: 16, height: 16,
-      border: '2px solid var(--qa-fill-med)', borderTopColor: 'var(--qa-text)',
-      borderRadius: '50%', animation: 'qa-spin 0.7s linear infinite',
-    }} />
-  );
-}
 
 
 // ─────────────────────── Main component ───────────────────────────────────────
@@ -234,7 +226,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
 
             {loading && (
               <div style={S({ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 200, gap: 10, color: 'var(--qa-text-2)', fontSize: 13 })}>
-                <SpinnerIcon /> Loading…
+                <div style={{ width: '100%' }}><Skeleton /></div>
               </div>
             )}
 
@@ -476,9 +468,6 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
           </>
         )}
       </main>
-
-      {/* Spinner keyframe — injected via style tag */}
-      <style>{`@keyframes qa-spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

@@ -193,7 +193,7 @@ export default function DispositionTreeTable({ rows, loading, periodLabel, total
                 <tr key={i}>
                   {Array.from({ length: columnCount }).map((_, j) => (
                     <td key={j} style={j === 0 ? td : tdNum}>
-                      <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '60%' : '40%' }} />
+                      <div className="animate-pulse motion-reduce:animate-none" style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '60%' : '40%' }} />
                     </td>
                   ))}
                 </tr>

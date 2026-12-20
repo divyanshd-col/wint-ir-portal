@@ -134,7 +134,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
                 <tr key={i}>
                   {Array.from({ length: 10 }).map((_, j) => (
                     <td key={j} style={td}>
-                      <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '30%' : '60%' }} />
+                      <div className="animate-pulse motion-reduce:animate-none" style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '30%' : '60%' }} />
                     </td>
                   ))}
                 </tr>

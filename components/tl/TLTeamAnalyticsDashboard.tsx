@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import DropdownSearch, { matchesSearch } from '@/components/shell/DropdownSearch';
 import PeriodFilter from '@/components/quality/PeriodFilter';
+import Skeleton from '@/components/shell/Skeleton';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -87,8 +88,8 @@ function StatCard({ label, teamValue, cxValue }: { label: string; teamValue: str
 function StatCardSkeleton() {
   return (
     <div className="stat-card">
-      <div style={{ width: 80, height: 12, background: 'var(--qa-fill-med)', borderRadius: 4, marginBottom: 12 }} />
-      <div style={{ width: 120, height: 36, background: 'var(--qa-fill-med)', borderRadius: 4 }} />
+      <div className="animate-pulse motion-reduce:animate-none" style={{ width: 80, height: 12, background: 'var(--qa-fill-med)', borderRadius: 4, marginBottom: 12 }} />
+      <div className="animate-pulse motion-reduce:animate-none" style={{ width: 120, height: 36, background: 'var(--qa-fill-med)', borderRadius: 4 }} />
     </div>
   );
 }
@@ -368,7 +369,7 @@ export default function TLTeamAnalyticsDashboard({
                     [0,1,2,3].map(i => (
                       <tr key={i}>
                         <td style={td} colSpan={6}>
-                          <div style={{ height: 14, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%', animation: 'pulse 1.5s ease-in-out infinite' }} />
+                          <div style={{ height: 14, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%', }} className="animate-pulse motion-reduce:animate-none" />
                         </td>
                       </tr>
                     ))
@@ -406,7 +407,7 @@ export default function TLTeamAnalyticsDashboard({
               </div>
               <div style={{ overflowX: 'auto' }}>
                 {loading ? (
-                  <div style={{ padding: '32px 20px', color: 'var(--qa-text-3)', fontSize: 13 }}>Loading…</div>
+                  <div style={{ padding: '32px 20px', color: 'var(--qa-text-3)', fontSize: 13 }}><Skeleton /></div>
                 ) : breakdownCh === 'emails' ? (
                   <EmptyChannelState channel="emails" />
                 ) : !data?.agents.length ? (

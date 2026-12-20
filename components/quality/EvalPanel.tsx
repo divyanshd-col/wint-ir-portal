@@ -18,6 +18,7 @@ import { renderWithAttachments } from './attachments';
 import { CsatPill } from './csat';
 import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox, { type AiAuditSelection } from './AiEvaluationAuditBox';
+import Skeleton from '@/components/shell/Skeleton';
 
 // ── Key maps ──────────────────────────────────────────────────────────────────
 
@@ -906,7 +907,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
             {historyOpen && (
               <div style={{ borderBottom: '1px solid var(--qa-border)', flexShrink: 0, maxHeight: 180, overflowY: 'auto' }}>
                 {historyLoading ? (
-                  <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}>Loading history…</div>
+                  <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}><Skeleton label="Loading history" /></div>
                 ) : !history?.length ? (
                   <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}>No previous conversations found</div>
                 ) : (
@@ -957,7 +958,7 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
             <div className="eval-scroll-t" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '16px 14px', display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
               {txLoading ? (
                 <div style={{ color: 'var(--qa-text-3)', fontSize: 13, textAlign: 'center', marginTop: 40 }}>
-                  Loading transcript…
+                  <Skeleton label="Loading transcript" />
                 </div>
               ) : (!transcript?.length && !callRecordings?.length) ? (
                 <div style={{ color: 'var(--qa-text-3)', fontSize: 13, textAlign: 'center', marginTop: 40 }}>

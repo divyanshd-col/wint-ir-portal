@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
-import { getCxBenchmark } from '@/lib/cx/benchmark';
+import { getCxBenchmarks, getAgentWeeks } from '@/lib/cx/benchmark';
 import { getWeekStart } from '@/lib/cx/week';
 
 function weeksInRange(from: string, to: string): string[] {
@@ -51,36 +51,22 @@ export async function GET(req: NextRequest) {
   const currentWeek = getWeekStart();
   const weeks = weeksInRange(from, to);
   const results: any[] = [];
+  const [benchmarks, stats] = await Promise.all([getCxBenchmarks(weeks), getAgentWeeks(agentIds, weeks)]);
+  // Team average = mean over the agents who have a value that week.
+  const mean = (xs: (number | null)[]) => {
+    const v = xs.filter((x): x is number => x != null);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  };
 
   for (let i = 0; i < weeks.length; i++) {
     const w = weeks[i];
     const inProgress = w === currentWeek;
 
-    const qaRows = await query<{ avg_score: string }>(
-      `SELECT AVG(score) AS avg_score FROM (
-         SELECT DISTINCT ON (agent_id, week_start) score FROM cx_qa_audits
-         WHERE agent_id = ANY($1) AND week_start = $2
-         ORDER BY agent_id, week_start, audited_at DESC
-       ) sub`,
-      [agentIds, w]
-    );
-    const csatRows = await query<{ csat_avg: string }>(
-      `SELECT AVG(sub.a) AS csat_avg FROM (
-         SELECT agent_id, AVG(rating) AS a FROM cx_csat_responses WHERE agent_id = ANY($1) AND week_start = $2 GROUP BY agent_id
-       ) sub`,
-      [agentIds, w]
-    );
-    const volRows = await query<{ vol_avg: string }>(
-      `SELECT AVG(sub.v) AS vol_avg FROM (
-         SELECT agent_id, COUNT(ticket_id)::FLOAT AS v FROM cx_tickets WHERE agent_id = ANY($1) AND week_start = $2 GROUP BY agent_id
-       ) sub`,
-      [agentIds, w]
-    );
-
-    const cx = await getCxBenchmark(w);
-    const teamQa   = qaRows[0]?.avg_score  != null ? parseFloat(qaRows[0].avg_score)  : null;
-    const teamCsat = csatRows[0]?.csat_avg != null ? parseFloat(csatRows[0].csat_avg) : null;
-    const teamVol  = volRows[0]?.vol_avg   != null ? parseFloat(volRows[0].vol_avg)   : null;
+    const team = agentIds.map(id => stats(id, w));
+    const cx = benchmarks[w];
+    const teamQa   = mean(team.map(a => a.qa));
+    const teamCsat = mean(team.map(a => a.csat));
+    const teamVol  = mean(team.map(a => a.volume || null)); // agents with no tickets are left out
 
     const prevWeekData = i > 0 ? results[i - 1] : null;
     results.push({

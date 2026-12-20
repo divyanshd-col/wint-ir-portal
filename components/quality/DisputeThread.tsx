@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
+import Skeleton from '@/components/shell/Skeleton';
 
 export interface IQSFlagComment {
   id: string;
@@ -267,7 +268,7 @@ export function DisputeThread({
         {/* Thread Comments */}
         {loading ? (
           <div style={{ fontSize: 12, color: 'var(--qa-text-3, var(--qa-text-2))', fontStyle: 'italic', padding: '4px 0' }}>
-            Loading comments…
+            <Skeleton label="Loading comments" />
           </div>
         ) : (
           comments.map(c => {

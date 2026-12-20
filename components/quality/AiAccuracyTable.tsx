@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import CallEvalPanel from './CallEvalPanel';
 import ScoreRing from './ScoreRing';
+import Skeleton from '@/components/shell/Skeleton';
 
 interface Props {
   channel: 'calls' | 'chats' | 'emails';
@@ -99,7 +100,7 @@ export default function AiAccuracyTable({ channel, filter, qa, onQAsLoaded }: Pr
       <div className="border border-gray-200 rounded-2xl overflow-hidden bg-white shadow-2xs">
         {loading ? (
           <div className="p-12 text-center text-xs text-gray-400 font-mono">
-            Loading {filterLabel.toLowerCase()} {channelLabel.toLowerCase()}…
+            <Skeleton />
           </div>
         ) : items.length === 0 ? (
           <div className="p-16 text-center">

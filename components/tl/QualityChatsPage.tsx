@@ -14,6 +14,7 @@ import { CsatPill, csatLabel } from '@/components/quality/csat';
 import UISelect from '@/components/quality/UISelect';
 import { useSort, sortRows, SortTh } from '@/components/quality/sort';
 import * as T from '@/components/quality/tableStyles';
+import Skeleton from '@/components/shell/Skeleton';
 
 function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -228,7 +229,7 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
               <tr key={i}>
                 {Array.from({ length: 6 }).map((_, j) => (
                   <td key={j} style={td}>
-                    <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '30%' : '60%' }} />
+                    <div className="animate-pulse motion-reduce:animate-none" style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: j === 0 ? '30%' : '60%' }} />
                   </td>
                 ))}
               </tr>
@@ -534,15 +535,9 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
         </thead>
         <tbody>
           {loading ? (
-            Array.from({ length: 3 }).map((_, i) => (
-              <tr key={i}>
-                {Array.from({ length: colCount }).map((_, j) => (
-                  <td key={j} style={td}>
-                    <div style={{ height: 12, background: 'var(--qa-fill-light)', borderRadius: 4, width: '60%' }} />
-                  </td>
-                ))}
-              </tr>
-            ))
+            <tr>
+            <td colSpan={colCount} style={{ ...td, textAlign: 'center', padding: '40px 16px' }}><Skeleton label="Loading disputes" /></td>
+          </tr>
           ) : pagedDisputes.length === 0 ? (
             <tr>
               <td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: '40px 16px' }}>

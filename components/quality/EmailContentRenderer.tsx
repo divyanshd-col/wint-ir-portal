@@ -629,6 +629,7 @@ export function InternalNotesBlock({ notes, style }: InternalNotesBlockProps) {
 // ─── Customer History Panel Component ─────────────────────────────────────────
 
 import TicketLinkButton from './TicketLinkButton';
+import Skeleton from '@/components/shell/Skeleton';
 
 export interface HistoryEntry {
   id: string;
@@ -773,7 +774,7 @@ export function EmailHistoryPanel({
       <div style={{ maxHeight: 280, overflowY: 'auto' }}>
         {loading ? (
           <div style={{ padding: '20px', textAlign: 'center', fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)' }}>
-            Loading previous customer interactions &amp; threads…
+            <Skeleton label="Loading previous customer interactions and threads" />
           </div>
         ) : history.length === 0 ? (
           <div style={{ padding: '20px', textAlign: 'center', fontSize: 12, color: 'var(--qa-text-3, #A1A1AA)' }}>
