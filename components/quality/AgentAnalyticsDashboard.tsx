@@ -247,13 +247,13 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
             {!loading && data && (
               <>
                 {/* ── Stat cards ─────────────────────────────────────────── */}
-                <div style={S({ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 })}>
+                <div style={S({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 32 })}>
                   {(['chats', 'calls', 'emails'] as const).map(ch => {
                     const c = data.statCards[ch];
                     const isEmpty = ch === 'emails' ? (c.volume === 0 && c.iqs === null) : (c.volume === 0 && c.iqs === null && c.csat === null);
                     return (
                       <div key={ch} className="stat-card" style={{ minHeight: 132 }}>
-                        <div style={S({ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 12 })}>
+                        <div className="stat-label" style={{ marginBottom: 12 }}>
                           {ch.charAt(0).toUpperCase() + ch.slice(1)}
                         </div>
                         <div style={S({ display: 'flex', alignItems: 'stretch', gap: 0 })}>
@@ -265,10 +265,10 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                             <div key={item.label} style={S({ display: 'flex', alignItems: 'stretch' })}>
                               {idx > 0 && <span style={S({ width: 1, alignSelf: 'stretch', background: 'var(--qa-border)', marginTop: 2, marginBottom: 2 })} />}
                               <div style={S({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start', lineHeight: 1.1, padding: idx === 0 ? '0 18px 0 0' : '0 18px' })}>
-                                <span style={S({ fontSize: 28, fontWeight: 600, color: isEmpty ? 'var(--qa-text-4)' : 'var(--qa-text)', fontFamily: 'ui-monospace, monospace', lineHeight: 1 })}>
+                                <span className="stat-value stat-value-md" style={S({ color: isEmpty ? 'var(--qa-text-4)' : 'var(--card-ink)' })}>
                                   {item.value}
                                 </span>
-                                <span style={S({ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3)', marginTop: 8 })}>
+                                <span className="stat-label" style={{ marginTop: 8 }}>
                                   {item.label}
                                 </span>
                                 {item.label === 'CSAT' && ch === 'chats' && (
@@ -300,7 +300,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                 {/* ── Section: Performance by Category ───────────────────── */}
                 <section style={S({ marginBottom: 32 })}>
                   <div style={S({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 })}>
-                    <h2 style={S({ fontSize: 18, fontWeight: 600, margin: 0 })}>Performance by Category</h2>
+                    <h2 className="card-title" style={{ margin: 0 }}>Performance by Category</h2>
                     <span style={S({ fontSize: 11, color: 'var(--qa-text-3)', fontStyle: 'italic' })}>
                       {periodLabel}
                     </span>
@@ -381,7 +381,7 @@ export default function AgentAnalyticsDashboard({ userEmail = '', selfAgentName 
                 {/* ── Section: Week-on-Week ────────────────────────────────── */}
                 <section style={S({ marginBottom: 32 })}>
                   <div style={S({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 })}>
-                    <h2 style={S({ fontSize: 18, fontWeight: 600, margin: 0 })}>Week-on-Week Performance</h2>
+                    <h2 className="card-title" style={{ margin: 0 }}>Week-on-Week Performance</h2>
                   </div>
 
                   <div style={S({ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden' })}>

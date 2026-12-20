@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import { Geist_Mono, Inter, Newsreader } from 'next/font/google';
 import './globals.css';
 import './topbar.css';
 import './dark-theme.css';
@@ -7,6 +7,9 @@ import Providers from '@/components/Providers';
 import TopBar from '@/components/shell/TopBar';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+// Card numbers/titles (serif) and card labels (mono)
+const serif = Newsreader({ subsets: ['latin'], variable: '--font-newsreader' });
+const mono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' });
 
 export const metadata: Metadata = {
   title: 'Wint Wealth – IR Portal',
@@ -38,7 +41,7 @@ export default function RootLayout({ children, modal }: { children: React.ReactN
         {/* Set the theme before first paint (saved choice, else the OS setting) so there is no light flash in dark mode. */}
         <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('wint_theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t}catch(e){}" }} />
       </head>
-      <body className={`${inter.variable} font-sans antialiased`} suppressHydrationWarning>
+      <body className={`${inter.variable} ${serif.variable} ${mono.variable} font-sans antialiased`} suppressHydrationWarning>
         <Providers>
           <TopBar />
           {children}

@@ -68,7 +68,7 @@ function agentInitials(name: string) {
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (
-    <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
+    <h2 className="card-title" style={{ margin: 0 }}>
       {children}
     </h2>
   );
@@ -1130,22 +1130,22 @@ export default function PcgMemberAnalyticsDashboard({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginBottom: 32 }}>
         {/* Chats Card (Live PCG Chats Data) */}
         <div className="stat-card">
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
+          <div className="stat-label" style={{ marginBottom: 14 }}>
             CHATS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: chatAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="stat-value stat-value-md" style={{ color: chatAvgIqs != null ? 'var(--card-ink)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {chatAvgIqs != null ? `${chatAvgIqs.toFixed(1)}%` : '—'}
               </span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
+              <span className="stat-label" style={{ marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: chatCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="stat-value stat-value-md" style={{ color: chatCount > 0 ? 'var(--card-ink)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {chatCount}
               </span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
+              <span className="stat-label" style={{ marginTop: 6 }}>VOLUME</span>
             </div>
           </div>
           {chatCount === 0 && (
@@ -1157,40 +1157,40 @@ export default function PcgMemberAnalyticsDashboard({
 
         {/* Calls Card (Live PCG Calls Data) */}
         <div className="stat-card">
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
+          <div className="stat-label" style={{ marginBottom: 14 }}>
             CALLS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsIqs.toFixed(1)}%</span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
+              <span className="stat-value stat-value-md">{callsIqs.toFixed(1)}%</span>
+              <span className="stat-label" style={{ marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: 'var(--qa-text, #111111)' }}>{callsVol}</span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
+              <span className="stat-value stat-value-md">{callsVol}</span>
+              <span className="stat-label" style={{ marginTop: 6 }}>VOLUME</span>
             </div>
           </div>
         </div>
 
         {/* Emails Card (Live PCG Emails Data) */}
         <div className="stat-card">
-          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', marginBottom: 14, fontWeight: 600 }}>
+          <div className="stat-label" style={{ marginBottom: 14 }}>
             EMAILS
           </div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: 0 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingRight: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: emailAvgIqs != null ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="stat-value stat-value-md" style={{ color: emailAvgIqs != null ? 'var(--card-ink)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {emailAvgIqs != null ? `${emailAvgIqs.toFixed(1)}%` : '—'}
               </span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>IQS</span>
+              <span className="stat-label" style={{ marginTop: 6 }}>IQS</span>
             </div>
             <div style={{ width: 1, height: 32, background: 'var(--qa-border, #E4E4E7)', alignSelf: 'center' }} />
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', paddingLeft: 24, lineHeight: 1.1 }}>
-              <span className="tabular-nums" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1, color: emailCount > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <span className="stat-value stat-value-md" style={{ color: emailCount > 0 ? 'var(--card-ink)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {emailCount > 0 ? emailCount : '—'}
               </span>
-              <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--qa-text-3, #A1A1AA)', marginTop: 6 }}>VOLUME</span>
+              <span className="stat-label" style={{ marginTop: 6 }}>VOLUME</span>
             </div>
           </div>
           {emailCount === 0 && (
@@ -1231,10 +1231,10 @@ export default function PcgMemberAnalyticsDashboard({
               <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', fontSize: 14, fontWeight: isTotal ? 600 : 500, color: 'var(--qa-text, #111111)' }}>
                 {label}
               </td>
-              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: evaluated > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 13, color: evaluated > 0 ? 'var(--card-ink)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {evaluated > 0 ? fmtVol(evaluated) : '—'}
               </td>
-              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 14, fontWeight: breaches > 0 ? 700 : 500, color: breaches > 0 ? '#B91C1C' : evaluated > 0 ? 'var(--qa-text, #111111)' : 'var(--qa-text-4, #C7C7CC)' }}>
+              <td style={{ padding: '0 16px', borderBottom: isTotal ? 0 : '1px solid var(--qa-border-sub, #F0F0F2)', textAlign: 'right', fontFamily: 'monospace', fontSize: 14, fontWeight: breaches > 0 ? 700 : 500, color: breaches > 0 ? '#B91C1C' : evaluated > 0 ? 'var(--card-ink)' : 'var(--qa-text-4, #C7C7CC)' }}>
                 {evaluated > 0 || breaches > 0 ? fmtVol(breaches) : '—'}
               </td>
             </tr>
@@ -1255,7 +1255,7 @@ export default function PcgMemberAnalyticsDashboard({
                   Compliance tripwire count across evaluated interactions
                 </span>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', fontWeight: 600 }}>
+                  <span className="stat-label">
                     CHANNEL
                   </span>
                   <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
@@ -1267,7 +1267,7 @@ export default function PcgMemberAnalyticsDashboard({
                         style={{
                           height: 30,
                           padding: '0 13px',
-                          background: breachChannel === ch ? 'var(--qa-text, #111111)' : 'transparent',
+                          background: breachChannel === ch ? 'var(--card-ink)' : 'transparent',
                           border: 0,
                           borderRight: idx < 3 ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
                           fontSize: 13,
@@ -1348,7 +1348,7 @@ export default function PcgMemberAnalyticsDashboard({
                     fontSize: 13,
                     fontFamily: 'inherit',
                     cursor: 'pointer',
-                    color: wowTab === key ? 'var(--qa-text, #111111)' : 'var(--qa-text-2, #6B6B6B)',
+                    color: wowTab === key ? 'var(--card-ink)' : 'var(--qa-text-2, #6B6B6B)',
                     fontWeight: wowTab === key ? 600 : 400,
                     borderBottom: wowTab === key ? '2px solid var(--qa-text, #111111)' : '2px solid transparent',
                     marginBottom: -1,
@@ -1366,7 +1366,7 @@ export default function PcgMemberAnalyticsDashboard({
               {/* Call Categories Filter: 3 Categories of Calls */}
               {wowChannel === 'calls' && (
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3, #A1A1AA)', fontWeight: 600 }}>
+                  <span className="stat-label">
                     CATEGORY
                   </span>
                   <div style={{ display: 'inline-flex', border: '1px solid var(--qa-border, #E4E4E7)', borderRadius: 8, overflow: 'hidden' }}>
@@ -1383,7 +1383,7 @@ export default function PcgMemberAnalyticsDashboard({
                         style={{
                           height: 30,
                           padding: '0 11px',
-                          background: wowCategory === cat.key ? 'var(--qa-text, #111111)' : 'transparent',
+                          background: wowCategory === cat.key ? 'var(--card-ink)' : 'transparent',
                           border: 0,
                           borderRight: idx < arr.length - 1 ? '1px solid var(--qa-border, #E4E4E7)' : 'none',
                           fontSize: 12,
