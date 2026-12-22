@@ -2,7 +2,6 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { redirect } from 'next/navigation';
 import { readConfig } from '@/lib/config';
-import SindhuHomePage from '@/components/ir/SindhuHomePage';
 
 // "/" has no page of its own: it sends each user to their home. Chat lives at /chat (top bar tab).
 // The checks below are the same ones the target pages make, so a redirect can never bounce back here.
@@ -15,18 +14,11 @@ export default async function Home() {
   if (!session) redirect('/login');
 
   const user = session.user as any;
-  const email = (user?.email || '').toLowerCase();
-  const name = user?.name || '';
   const role = (user?.role || '').toLowerCase();
   const isPcg = user?.activeDomain === 'pcg' || user?.platformDomain === 'pcg';
 
-  // CX admins, team leads and IR agents have no launcher page: their sidebar reaches everything, so they open on AI Chat.
-  if (!isPcg && ['admin', 'tl', 'agent'].includes(role)) redirect('/chat');
-
-  // CX QA landing page
-  if (!isPcg && role === 'quality') {
-    return <SindhuHomePage qaName={name || email.split('@')[0] || 'QA'} />;
-  }
+  // No CX role has a launcher page: the sidebar reaches everything, so they open on AI Chat.
+  if (!isPcg && ['admin', 'tl', 'agent', 'quality'].includes(role)) redirect('/chat');
 
   const { hasSkill, getSkillsForPersona } = await import('@/lib/skills');
   const withSkills = { ...user, skills: user.skills || (await getSkillsForPersona(user.role)) };

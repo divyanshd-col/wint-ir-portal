@@ -1274,7 +1274,7 @@ export default function PcgMemberAnalyticsDashboard({
                           fontSize: 13,
                           fontFamily: 'inherit',
                           cursor: 'pointer',
-                          color: breachChannel === ch ? '#ffffff' : 'var(--qa-text-2, #6B6B6B)',
+                          color: breachChannel === ch ? 'var(--qa-card)' : 'var(--qa-text-2, #6B6B6B)',
                           fontWeight: breachChannel === ch ? 500 : 400,
                         }}
                       >
@@ -1390,7 +1390,7 @@ export default function PcgMemberAnalyticsDashboard({
                           fontSize: 12,
                           fontFamily: 'inherit',
                           cursor: 'pointer',
-                          color: wowCategory === cat.key ? '#ffffff' : 'var(--qa-text-2, #6B6B6B)',
+                          color: wowCategory === cat.key ? 'var(--qa-card)' : 'var(--qa-text-2, #6B6B6B)',
                           fontWeight: wowCategory === cat.key ? 500 : 400,
                           whiteSpace: 'nowrap',
                           transition: 'background 0.1s, color 0.1s',
