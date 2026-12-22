@@ -1,50 +1,33 @@
-/* Sign-in page. Colours come from the app tokens, so light and dark follow <html data-theme>. */
-.login-page { --login-glow: rgba(31, 122, 77, .16); --login-frame: rgba(27, 32, 27, .12); --login-field: var(--qa-fill-light);
-  min-height: var(--vh100, 100vh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 32px 16px;
-  color: var(--qa-text); background: radial-gradient(60% 45% at 50% 0%, var(--login-glow), transparent 70%), var(--qa-bg); }
-[data-theme="dark"] .login-page { --login-glow: rgba(76, 194, 135, .17); --login-frame: rgba(231, 235, 230, .13); --login-field: #232923; }
+/* Sign-in page: one flat card. Colours come from the app tokens, so light and dark follow <html data-theme>. */
+.login-page { min-height: var(--vh100, 100vh); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 32px 16px; color: var(--qa-text); background: var(--qa-bg); }
 
-.login-frame { width: 100%; max-width: 600px; padding: 12px; border-radius: 28px; border: 1px solid var(--login-frame); }
-.login-frame .login-frame { padding: 12px; border-radius: 22px; }
-.login-card { display: flex; flex-direction: column; align-items: center; padding: 48px 24px 40px; border-radius: 16px; text-align: center;
-  background: var(--qa-card); border: 1px solid var(--login-frame); box-shadow: 0 24px 64px rgba(0, 0, 0, .10); }
-.login-card > * { width: 100%; max-width: 360px; }
-
-.login-card > .login-logo { width: 168px; height: auto; margin-bottom: 36px; }
+.login-logo { width: 120px; height: auto; }
 .login-logo.dark, [data-theme="dark"] .login-logo.light { display: none; }
 [data-theme="dark"] .login-logo.dark { display: block; }
-/* One 360px column: title, then the form (the only strong colour is its button), then quiet help below a hairline. */
-.login-card h1 { font-size: 26px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
-.login-lead { margin: 4px 0 28px; font-size: 14px; color: var(--qa-text-3); }
-.login-card form { display: flex; flex-direction: column; gap: 12px; text-align: left; }
 
-.login-box { position: relative; }
-.login-box input { display: block; width: 100%; height: 56px; padding: 20px 16px 4px; font: inherit; font-size: 15px; color: var(--qa-text); background: var(--login-field); border: 1px solid transparent; border-radius: 12px; outline: none; transition: border-color .12s, box-shadow .12s; }
-.login-box label { position: absolute; left: 17px; top: 50%; transform: translateY(-50%); font-size: 15px; color: var(--qa-text-3); pointer-events: none; transition: top .12s, font-size .12s; }
-.login-box input:focus + label, .login-box input:not(:placeholder-shown) + label { top: 16px; font-size: 11px; }
-.login-box input:-webkit-autofill + label { top: 16px; font-size: 11px; }   /* its own rule: other browsers drop a list with a prefix they don't know */
-.login-box input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
-.login-box input[aria-invalid="true"] { border-color: var(--fail); }
-.login-box input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px var(--fail-soft); }
+.login-card { width: 100%; max-width: 400px; overflow: hidden; border-radius: 12px; background: var(--qa-card); border: 1px solid var(--qa-border); }
+.login-body { display: flex; flex-direction: column; gap: 20px; padding: 24px; }
+.login-card h1 { font-size: 17px; font-weight: 600; line-height: 1.4; }
+.login-lead { margin-top: 4px; font-size: 14px; line-height: 1.6; color: var(--qa-text-3); }
+
+.login-label { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 14px; }
+.login-label label { font-weight: 500; }
+.login-label a:hover { text-decoration: underline; }
+.login-field input { display: block; width: 100%; height: 40px; padding: 0 12px; font: inherit; font-size: 14px; color: var(--qa-text); background: var(--qa-fill-light); border: 1px solid var(--qa-border); border-radius: 8px; outline: none; }
+.login-field input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-weak); }
+.login-field input[aria-invalid="true"] { border-color: var(--fail); }
+.login-field input[aria-invalid="true"]:focus { box-shadow: 0 0 0 3px var(--fail-soft); }
 /* Keep autofilled fields in the page's colours instead of the browser's tint. */
-.login-box input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--login-field) inset; -webkit-text-fill-color: var(--qa-text); caret-color: var(--qa-text); }
+.login-field input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px var(--qa-fill-light) inset; -webkit-text-fill-color: var(--qa-text); caret-color: var(--qa-text); }
 
 .login-field-error, .login-alert { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 1.4; color: var(--fail); }
-.login-field-error { margin: 6px 0 0; padding: 0 17px; }
-.login-alert { margin: 0; padding: 12px 17px; border-radius: 12px; background: var(--fail-soft); }
+.login-field-error { margin-top: 6px; }
+.login-alert { padding: 10px 12px; border-radius: 8px; background: var(--fail-soft); }
 .login-field-error svg, .login-alert svg { flex-shrink: 0; }
 
-.login-card button { height: 48px; margin-top: 8px; border: 0; border-radius: 12px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; color: var(--accent-on); background: var(--accent); }
-.login-card button:hover { background: var(--accent-hover); }
-.login-card button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.login-card button:disabled { opacity: .6; cursor: default; }
-
-.login-card > .login-help { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--login-frame); font-size: 13px; line-height: 1.8; color: var(--qa-text-3); }
-.login-help a { color: var(--accent); }
-.login-help a:hover { text-decoration: underline; }
-.login-copy { font-size: 12px; color: var(--qa-text-3); }
-
-@media (max-width: 560px) {
-  .login-frame, .login-frame .login-frame { padding: 0; border: 0; }
-  .login-card { padding: 36px 20px 28px; }
-}
+.login-foot { padding: 20px 24px; border-top: 1px solid var(--qa-border); }
+.login-foot button { width: 100%; height: 40px; border: 0; border-radius: 8px; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; color: var(--accent-on); background: var(--accent); }
+.login-foot button:hover { background: var(--accent-hover); }
+.login-foot button:active { transform: scale(.98); }
+.login-foot button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.login-foot button:disabled { opacity: .6; cursor: default; }
