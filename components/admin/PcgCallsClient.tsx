@@ -21,7 +21,6 @@ import PcgQualityParametersView from './PcgQualityParametersView';
 import PcgTlCallsView from './PcgTlCallsView';
 import PcgPeriodFilter, { type PcgPeriod } from './PcgPeriodFilter';
 import PcgChatQualityView from './PcgChatQualityView';
-import PcgRmHomeView from './PcgRmHomeView';
 import PcgNav from './PcgNav';
 import PcgEmailQualityView from './PcgEmailQualityView';
 import KeepAliveTab from '@/components/KeepAliveTab';
@@ -157,7 +156,7 @@ interface TeamLeadSummary {
   rms: string[];
 }
 
-export type PcgTab = 'home' | 'quality' | 'my_performance' | 'team_perf' | 'admin_team_perf' | 'disputes_hub' | 'calls' | 'chat_quality' | 'email_quality' | 'tl_calls' | 'team_analytics' | 'rm_performance' | 'member_analytics' | 'scorecard' | 'disputes' | 'security' | 'parameter_definitions';
+export type PcgTab = 'quality' | 'my_performance' | 'team_perf' | 'admin_team_perf' | 'disputes_hub' | 'calls' | 'chat_quality' | 'email_quality' | 'tl_calls' | 'team_analytics' | 'rm_performance' | 'member_analytics' | 'scorecard' | 'disputes' | 'security' | 'parameter_definitions';
 
 const PCG_FALLBACK_TL_TEAMS: Record<string, string[]> = {
   Swetha: [
@@ -430,6 +429,12 @@ export default function PcgCallsClient() {
     }
   }, [activePersona, activeTab]);
 
+  // Where PCG lands. openPerformance() is the same view plus a history entry, for the sidebar.
+  const showPerformance = () => {
+    setActiveTab(isPcgAdmin ? 'admin_team_perf' : isSwethaTl ? 'team_perf' : 'my_performance');
+    if (isDiyaRm) setPerfSubTab('analytics');
+  };
+
   // Sync tab with URL search params
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -454,16 +459,16 @@ export default function PcgCallsClient() {
         setActiveCohortToggle('tl');
       } else if (tabParam === 'tl_chats') {
         setActiveTab('chat_quality');
-      } else if (tabParam === 'home' || tabParam === 'quality' || tabParam === 'my_performance' || tabParam === 'team_perf' || tabParam === 'admin_team_perf' || tabParam === 'disputes_hub' || tabParam === 'scorecard' || tabParam === 'chat_quality' || tabParam === 'email_quality' || tabParam === 'disputes' || tabParam === 'calls' || tabParam === 'member_analytics' || tabParam === 'team_analytics' || tabParam === 'rm_performance' || tabParam === 'security' || tabParam === 'parameter_definitions') {
+      } else if (tabParam === 'quality' || tabParam === 'my_performance' || tabParam === 'team_perf' || tabParam === 'admin_team_perf' || tabParam === 'disputes_hub' || tabParam === 'scorecard' || tabParam === 'chat_quality' || tabParam === 'email_quality' || tabParam === 'disputes' || tabParam === 'calls' || tabParam === 'member_analytics' || tabParam === 'team_analytics' || tabParam === 'rm_performance' || tabParam === 'security' || tabParam === 'parameter_definitions') {
         if ((activePersona === 'agent' || activePersona === 'tl') && (tabParam === 'team_analytics' || tabParam === 'rm_performance')) {
-          setActiveTab(hasUnifiedPcgHome ? 'home' : 'calls');
+          showPerformance();
         } else if (activePersona === 'agent' && tabParam === 'parameter_definitions') {
-          setActiveTab(isDiyaRm ? 'home' : 'calls');
+          showPerformance();
         } else {
           setActiveTab(tabParam as PcgTab);
         }
-      } else if (!tabParam && hasUnifiedPcgHome) {
-        setActiveTab('home');
+      } else if (!tabParam || tabParam === 'home') {
+        showPerformance();
       }
       const callIdParam = urlParams.get('callId') || urlParams.get('call_id') || urlParams.get('cid');
       if (callIdParam) {
@@ -1789,16 +1794,14 @@ export default function PcgCallsClient() {
         email={session?.user?.email ?? ''}
         role={userRole}
         active={
-          activeTab === 'home' ? 'home'
-            : activeTab === 'quality' ? 'quality'
+          activeTab === 'quality' ? 'quality'
             : activeTab === 'disputes_hub' || activeTab === 'disputes' ? 'disputes'
             : activeTab === 'parameter_definitions' ? 'parameters'
             : activeTab === 'scorecard' && isPcgAdmin ? 'scorecard'
             : 'performance'
         }
         onNavigate={(key) => {
-          if (key === 'home') handleTabChange('home');
-          else if (key === 'performance') openPerformance();
+          if (key === 'performance') openPerformance();
           else if (key === 'scorecard') handleTabChange('scorecard');
           else if (key === 'quality') handleTabChange('quality');
           else if (key === 'disputes') { setDisputeTab('raised'); handleTabChange('disputes_hub'); }
@@ -1814,17 +1817,6 @@ export default function PcgCallsClient() {
               onChange={(r, from, to) => { setDateRange(r); setCustomStartDate(from); setCustomEndDate(to); setPage(1); }} />
           </div>
         )}
-        {activeTab === 'home' ? (
-          <PcgRmHomeView
-            rmName={loggedInUserName || (isPcgAdmin ? 'Admin' : isSwethaTl ? 'Swetha' : 'Diya Sharma')}
-            onOpenAnalytics={openPerformance}
-            onOpenQuality={() => {
-              setQualityChannel(isSwethaTl || isPcgAdmin ? 'calls' : 'chats');
-              handleTabChange('quality');
-            }}
-          />
-        ) : (
-          <>
           {loadingCallById && (
             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 text-blue-800 rounded-lg text-sm flex items-center gap-2 animate-pulse">
               <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin inline-block"></span>
@@ -3438,8 +3430,6 @@ export default function PcgCallsClient() {
               )}
             </div>
           )}
-          </>
-        )}
       </main>
 
       {/* ── SLIDE-OVER CALL VIEW & EVALUATION DRAWER ───────────────────────── */}

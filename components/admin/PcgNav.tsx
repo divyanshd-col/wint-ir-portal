@@ -10,11 +10,10 @@ import PcgTools from './PcgTools';
 const icon = (d: ReactNode) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
 );
-const HOME = icon(<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10" />);
 const SCORECARD = icon(<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8" />);
 const PARAMETERS = icon(<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5zM8 7h8M8 11h8M8 15h5" />);
 
-export type PcgNavKey = 'home' | 'performance' | 'scorecard' | 'quality' | 'disputes' | 'parameters';
+export type PcgNavKey = 'performance' | 'scorecard' | 'quality' | 'disputes' | 'parameters';
 
 /** PCG's navigation, in the same sidebar frame as CX. */
 export default function PcgNav({ persona, active, onNavigate, name, email, role }: {
@@ -37,8 +36,7 @@ export default function PcgNav({ persona, active, onNavigate, name, email, role 
       account={<AccountMenu name={name} email={email} role={role} roleLabel={role === 'agent' ? 'RM' : role === 'tl' ? 'Team Lead' : 'Admin'} inSidebar />}
       modals={<PcgTools tool={tool} onClose={() => setTool(null)} owner={email || name} />}
     >
-      {nav('home', 'Home', HOME)}
-      {nav('performance', persona === 'admin' ? 'Team Performance' : persona === 'tl' ? 'Team Performance & Scorecard' : 'My Performance', ICONS.performance)}
+      {nav('performance', persona === 'agent' ? 'My Performance' : 'Team Performance', ICONS.performance)}
       {persona === 'admin' && nav('scorecard', 'Scorecard', SCORECARD)}
       {nav('quality', 'Quality', ICONS.quality)}
       {nav('disputes', 'Disputes', ICONS.disputes)}
