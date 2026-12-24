@@ -49,7 +49,7 @@ export default function NotificationBell({ row }: { row?: boolean }) {
 
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button type="button" className={row ? `quality-shell-sidebar-link quality-shell-sidebar-btn${open ? ' active' : ''}` : 'topbar-icon-btn'} aria-expanded={open} title={row ? 'Notifications' : undefined} aria-label={`Notifications, ${unread} unread`} onClick={() => { setOpen(o => !o); if (!open) void load(); }} style={{ position: 'relative' }}>
+      <button type="button" className={row ? `quality-shell-sidebar-link quality-shell-sidebar-btn${open ? ' active' : ''}` : 'topbar-icon-btn'} aria-expanded={open} aria-label={`Notifications, ${unread} unread`} onClick={() => { setOpen(o => !o); if (!open) void load(); }} style={{ position: 'relative' }}>
         <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 21h4" /></svg></span>
         {row && <span className="quality-shell-sidebar-label">Notifications</span>}
         {unread > 0 && <span style={{ position: 'absolute', top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 8, background: 'var(--fail)', color: '#fff', fontSize: 10, fontWeight: 700, display: 'grid', placeItems: 'center', padding: '0 4px' }}>{unread > 9 ? '9+' : unread}</span>}

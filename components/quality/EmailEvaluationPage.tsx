@@ -251,6 +251,7 @@ export default function EmailEvaluationPage({
   const [search, setSearch] = useState('');
   const [agentFilter, setAgentFilter] = useState('');
   const [dispositionFilter, setDispositionFilter] = useState('');
+  const [compliance, setCompliance] = useState('');
   const [disputeFilter, setDisputeFilter] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
@@ -259,7 +260,7 @@ export default function EmailEvaluationPage({
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
   const [sort, setSort] = useState<{ col: SortCol; dir: 'asc' | 'desc' } | null>(null);
   const [serverTotal, setServerTotal] = useState(0);
-  const serverPaging = useServerPaging(`${tab}|${search}|${agentFilter}|${dispositionFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
+  const serverPaging = useServerPaging(`${tab}|${search}|${agentFilter}|${dispositionFilter}|${disputeFilter}|${compliance}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}|${sort?.col}|${sort?.dir}`);
 
   // QA action state
   const [overrideScores, setOverrideScores] = useState<Record<string, number | null>>({});
@@ -437,6 +438,7 @@ export default function EmailEvaluationPage({
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
       if (from) params.set('from', from);
       if (to) params.set('to', to);
+      if (compliance) params.set('complianceFailed', 'true');
       if (disputeFilter) params.set('disputeStatus', disputeFilter);
       params.set('tab', tab);
       if (embedded && !isQA) params.set('view', 'tl'); // inside the TL's Disputes Raised tab: the TL queue, for admins too. QA embeds its own queue.
@@ -469,7 +471,7 @@ export default function EmailEvaluationPage({
     } finally {
       if (seq === fetchSeq.current) setLoading(false);
     }
-  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, iqsMin, iqsMax, period, embedded, isQA, serverPaging.page, serverPaging.pageSize]);
+  }, [tab, search, agentFilter, dispositionFilter, disputeFilter, compliance, iqsMin, iqsMax, period, embedded, isQA, serverPaging.page, serverPaging.pageSize]);
 
   useEffect(() => {
     fetchData();
@@ -802,9 +804,10 @@ export default function EmailEvaluationPage({
             ...(!embedded ? [listItem('Disposition', dispositionFilter, [{ value: '', label: isAdmin ? 'All' : 'All mine' }, ...dispositionOptions.map(d => ({ value: d, label: d }))], setDispositionFilter)] : []),
             rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
             periodItem(period, setPeriod),
+            listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
             ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
           ]}
-          onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
+          onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setCompliance(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
           search={search} onSearch={setSearch} placeholder="Search ticket, query, email…"
           pageSize={paging.pageSize} onPageSize={paging.setPageSize}
         />

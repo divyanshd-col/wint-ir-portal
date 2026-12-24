@@ -11,7 +11,7 @@ export default function AgentFilterSelect({ value, onChange, options }: {
   options: AgentFilterOption[];
 }) {
   return (
-    <UISelect aria-label="Interaction filter" value={value} onChange={e => onChange(e.target.value)} style={{ minWidth: 150 }}>
+    <UISelect plain aria-label="Interaction filter" value={value} onChange={e => onChange(e.target.value)} style={{ minWidth: 150 }}>
       {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </UISelect>
   );

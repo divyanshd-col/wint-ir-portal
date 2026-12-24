@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import PromptEditor from './PromptEditor';
+import PromptEditor, { PROMPT_READONLY } from './PromptEditor';
+import { Badge, Group, MUTED, Segmented } from './kit';
 import { CATALOG, CHANNELS, ROLES, type CatalogEntry } from '@/lib/prompt-catalog';
 import { buildEmailEvaluationPrompt, buildEmailOutputFormat, DEFAULT_EMAIL_PARAMETERS, type EvaluationParameterConfig } from '@/lib/email/context-builder';
 
@@ -36,7 +37,7 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
     : e.field ? config.prompts?.[e.field] : undefined;
 
   function body(e: CatalogEntry) {
-    if (e.missing) return <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">{e.missing}</p>;
+    if (e.missing) return <Group title={e.title} action={<Badge tone="warn">No separate prompt</Badge>}><p className="pt-4 text-sm text-[var(--qa-text-2)]">{e.missing}</p></Group>;
     if (e.field) {
       const d = editableData(e);
       if (!d) return null;
@@ -60,19 +61,13 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
     }
     const text = config.readOnlyPrompts?.[e.id];
     return (
-      <div className="space-y-2">
-        <p className="text-xs text-gray-400">{e.description}</p>
-        <textarea readOnly value={text ?? '(prompt text not available)'} rows={16} aria-label={`${e.title} (read-only)`}
-          className="w-full border border-gray-100 rounded-xl px-4 py-3 text-sm text-gray-500 bg-gray-50 font-mono leading-relaxed resize-y cursor-not-allowed focus:outline-none" />
-        <p className="text-xs text-gray-400">Hardcoded in <code>{e.source}</code>. Changing it needs a code change and deploy.</p>
-      </div>
+      <Group title={e.title} sub={e.description} action={<Badge>Hardcoded</Badge>}>
+        <div className="space-y-2 pt-4">
+          <textarea readOnly value={text ?? '(prompt text not available)'} rows={16} aria-label={`${e.title} (read-only)`} className={PROMPT_READONLY} />
+          <p className={MUTED}>Hardcoded in <code>{e.source}</code>. Changing it needs a code change and deploy.</p>
+        </div>
+      </Group>
     );
-  }
-
-  function badge(e: CatalogEntry) {
-    if (e.missing) return <span className="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-lg">No separate prompt</span>;
-    if (e.field) return <span className="text-xs font-semibold text-accent bg-green-50 border border-green-200 px-2 py-0.5 rounded-lg">{EDITING_ENABLED ? 'Editable' : 'View only'}</span>;
-    return <span className="text-xs font-semibold text-gray-500 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded-lg">Hardcoded · read-only</span>;
   }
 
   const visible = (c: string) => CATALOG.filter(e => e.channel === c && inArea(e) && (!e.field || editableData(e)));
@@ -80,20 +75,15 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
   const current = (c: string) => selected[c] ?? visible(c)[0]?.id;
 
   function dot(e: CatalogEntry) {
-    const cls = e.missing ? 'bg-amber-400' : e.field ? 'bg-accent' : 'bg-gray-300';
+    const cls = e.missing ? 'bg-amber-400' : e.field ? 'bg-accent' : 'bg-[var(--line-strong)]';
     return <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${cls}`} aria-hidden />;
   }
 
   return (
     <div className="space-y-5">
-      <div className={area === 'chatbot' ? 'hidden' : 'flex gap-1 bg-gray-100 rounded-xl p-1 w-fit'}>
-        {channels.map(c => (
-          <button key={c.id} onClick={() => setChannel(c.id)}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${channel === c.id ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
-            {c.label}
-          </button>
-        ))}
-      </div>
+      {area === 'quality' && channels.length > 1 && channel && (
+        <Segmented label="Channel" options={channels.map(c => [c.id, c.label] as const)} value={channel} onChange={setChannel} />
+      )}
 
       {/* Every channel and prompt stays mounted so unsaved edits survive switching */}
       {channels.map(c => (
@@ -104,12 +94,12 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
               if (!rows.length) return null;
               return (
                 <div key={r.id}>
-                  <h3 className="px-3 mb-1 text-[11px] font-semibold text-gray-400 uppercase tracking-wider">{r.label}</h3>
+                  <h2 className="mb-1 px-3 text-xs font-medium text-[var(--qa-text-3)]">{r.label}</h2>
                   <ul className="space-y-0.5">
                     {rows.map(e => (
                       <li key={e.id}>
                         <button onClick={() => setSelected(m => ({ ...m, [c.id]: e.id }))} aria-current={current(c.id) === e.id}
-                          className={`w-full flex gap-2 text-left px-3 py-2 rounded-lg text-sm transition ${current(c.id) === e.id ? 'bg-green-50 text-accent font-semibold' : 'text-gray-600 hover:bg-gray-100'}`}>
+                          className={`w-full flex gap-2 text-left px-3 py-2 rounded-lg text-sm transition ${current(c.id) === e.id ? 'bg-[var(--sb-selected)] font-medium text-[var(--qa-text)]' : 'text-[var(--qa-text-2)] hover:bg-[var(--sb-hover)]'}`}>
                           {dot(e)}<span className="leading-snug">{e.title}</span>
                         </button>
                       </li>
@@ -118,29 +108,21 @@ export default function PromptsSection({ area, activeDomain, config, onSaved }: 
                 </div>
               );
             })}
-            <p className="px-3 text-[11px] text-gray-400 leading-relaxed">
+            <p className="px-3 text-[11px] leading-relaxed text-[var(--qa-text-3)]">
               <span className="inline-block h-2 w-2 rounded-full bg-accent mr-1" />{EDITING_ENABLED ? 'Editable' : 'In Settings'}
-              <span className="inline-block h-2 w-2 rounded-full bg-gray-300 ml-3 mr-1" />Hardcoded
+              <span className="inline-block h-2 w-2 rounded-full bg-[var(--line-strong)] ml-3 mr-1" />Hardcoded
               <span className="inline-block h-2 w-2 rounded-full bg-amber-400 ml-3 mr-1" />No prompt
             </p>
           </nav>
 
           <div className="flex-1 min-w-0 w-full">
             {visible(c.id).map(e => (
-              <div key={e.id} className={current(c.id) === e.id ? 'space-y-3' : 'hidden'}>
-                {!e.field && (
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="text-sm font-bold text-gray-900">{e.title}</h3>
-                    {badge(e)}
-                  </div>
-                )}
-                {body(e)}
-              </div>
+              <div key={e.id} className={current(c.id) === e.id ? undefined : 'hidden'}>{body(e)}</div>
             ))}
           </div>
         </div>
       ))}
-      {channels.every(c => visible(c.id).length === 0) && <p className="text-sm text-gray-400">No prompts for this workspace.</p>}
+      {channels.every(c => visible(c.id).length === 0) && <p className="text-sm text-[var(--qa-text-3)]">No prompts for this workspace.</p>}
     </div>
   );
 }

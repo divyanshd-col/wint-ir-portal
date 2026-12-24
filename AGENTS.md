@@ -32,7 +32,8 @@ before writing anything new. Detail: `docs/UI_COMPONENT_GUIDE.md`.
 - Inputs and selects are styled in `app/globals.css`; do not restyle them. Filter bars use
   `.qfilters` with `UISelect`.
 - A field inside a bordered box takes `border-0`, and the box shows focus (`focus-within:`).
-- Dialogs: `bg-black/45` backdrop, `rounded-2xl` panel.
+- Dialogs: `Modal` (`components/shell/Modal.tsx`); by hand, `bg-black/45` backdrop and `rounded-2xl` panel.
+- Settings screens: build from `components/settings/kit.tsx`, and list the section in `lib/settings-sections.ts`.
 
 **Navigation**
 - One sidebar per workspace: `components/tl/TLNav.tsx` (CX) and `components/admin/PcgNav.tsx`

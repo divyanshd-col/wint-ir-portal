@@ -10,3 +10,12 @@ export const chatComplianceFailedSql = (alias: string) => `(
     ELSE jsonb_typeof(${alias}.parameters->'__breaches') = 'array' AND ${alias}.parameters->'__breaches' <> '[]'::jsonb
   END
 )`;
+
+/** SQL for "this call failed compliance": the stored verdict, or any gate shown as failed. `alias` is the call_evaluations table. */
+export const callComplianceFailedSql = (alias: string) => `(
+  ${alias}.call_gate_result = 'FAIL'
+  OR CASE WHEN jsonb_typeof(${alias}.gates) = 'object'
+    THEN EXISTS (SELECT 1 FROM jsonb_each(${alias}.gates) g WHERE lower(g.value->>'status') = 'fail')
+    ELSE FALSE
+  END
+)`;

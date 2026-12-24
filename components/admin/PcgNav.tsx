@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import SidebarShell, { useSidebarCollapsed } from '@/components/shell/SidebarShell';
 import { AccountMenu } from '@/components/shell/TopBar';
 import { ICONS } from '@/components/tl/TLNav';
@@ -22,7 +21,7 @@ export default function PcgNav({ persona, active, onNavigate, name, email, role 
   const [collapsed, toggle] = useSidebarCollapsed();
   const [tool, setTool] = useState<'notes' | 'calendar' | null>(null);
   const row = (key: string, label: string, glyph: ReactNode, on: boolean, onClick: () => void) => (
-    <button key={key} type="button" onClick={onClick} className={`quality-shell-sidebar-link quality-shell-sidebar-btn${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined} aria-label={label} title={collapsed ? label : undefined}>
+    <button key={key} type="button" onClick={onClick} className={`quality-shell-sidebar-link quality-shell-sidebar-btn${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined} aria-label={label}>
       <span>{glyph}</span>
       <span className="quality-shell-sidebar-label">{label}</span>
     </button>
@@ -33,7 +32,7 @@ export default function PcgNav({ persona, active, onNavigate, name, email, role 
     <SidebarShell
       collapsed={collapsed}
       onToggle={toggle}
-      account={<AccountMenu name={name} email={email} role={role} roleLabel={role === 'agent' ? 'RM' : role === 'tl' ? 'Team Lead' : 'Admin'} inSidebar />}
+      account={<AccountMenu name={name} email={email} role={role} roleLabel={role === 'agent' ? 'RM' : role === 'tl' ? 'Team Lead' : 'Admin'} inSidebar settingsHref={persona === 'admin' ? '/settings?section=pcg-users' : undefined} />}
       modals={<PcgTools tool={tool} onClose={() => setTool(null)} owner={email || name} />}
     >
       {nav('performance', persona === 'agent' ? 'My Performance' : 'Team Performance', ICONS.performance)}
@@ -44,12 +43,6 @@ export default function PcgNav({ persona, active, onNavigate, name, email, role 
       <div className="quality-shell-sidebar-title">Tools</div>
       {row('notes', 'Quick notes', ICONS.notes, false, () => setTool('notes'))}
       {row('calendar', 'Holiday calendar', ICONS.calendar, false, () => setTool('calendar'))}
-      {persona === 'admin' && (
-        <Link href="/settings?section=pcg-users" className="quality-shell-sidebar-link" aria-label="Settings" title={collapsed ? 'Settings' : undefined}>
-          <span>{ICONS.settings}</span>
-          <span className="quality-shell-sidebar-label">Settings</span>
-        </Link>
-      )}
     </SidebarShell>
   );
 }

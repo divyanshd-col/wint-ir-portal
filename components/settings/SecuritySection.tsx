@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Field, Group, INPUT, Section } from './kit';
 
 interface SecuritySectionProps {
   onSuccess?: () => void;
 }
 
-export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
+/** The form alone: also opened as a dialog from the account menu. */
+export function ChangePassword({ onSuccess }: SecuritySectionProps) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -49,70 +51,35 @@ export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
         setPasswordMsg({ ok: false, text: data.error || 'Failed to update password' });
       }
     } catch {
-      setPasswordMsg({ ok: false, text: 'Network error — please try again.' });
+      setPasswordMsg({ ok: false, text: 'Network error. Try again.' });
     } finally {
       setChangingPassword(false);
     }
   };
 
   return (
-    <div className="space-y-8">
-      <h2 className="text-xl font-bold text-gray-900">Security</h2>
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5 max-w-md">
-        <h3 className="text-sm font-bold text-gray-900">Change Password</h3>
-        <div className="space-y-3">
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-              CURRENT PASSWORD
-            </label>
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              placeholder="Enter current password"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-              NEW PASSWORD
-            </label>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              placeholder="At least 8 characters"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1.5">
-              CONFIRM NEW PASSWORD
-            </label>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent"
-              placeholder="Repeat new password"
-            />
-          </div>
-        </div>
-        {passwordMsg && (
-          <p className={`text-sm font-medium ${passwordMsg.ok ? 'text-emerald-600' : 'text-red-500'}`}>
-            {passwordMsg.text}
-          </p>
-        )}
-        <button
-          type="button"
-          onClick={changePassword}
-          disabled={changingPassword || !currentPassword || !newPassword || !confirmPassword}
-          className="ui-btn ui-btn-primary transition cursor-pointer"
-        >
-          {changingPassword ? 'Saving…' : 'Update Password'}
-        </button>
-      </div>
-    </div>
+    <form className="max-w-sm space-y-4" onSubmit={e => { e.preventDefault(); void changePassword(); }}>
+      <Field label="Current password">
+        <input type="password" autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} className={`${INPUT} w-full`} />
+      </Field>
+      <Field label="New password" hint="At least 8 characters">
+        <input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} className={`${INPUT} w-full`} />
+      </Field>
+      <Field label="Confirm new password">
+        <input type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} className={`${INPUT} w-full`} />
+      </Field>
+      {passwordMsg && <p role="alert" className={`text-xs ${passwordMsg.ok ? 'text-status-success-fg' : 'text-[var(--fail)]'}`}>{passwordMsg.text}</p>}
+      <button type="submit" disabled={changingPassword || !currentPassword || !newPassword || !confirmPassword} className="ui-btn ui-btn-primary">
+        {changingPassword ? 'Saving…' : 'Update password'}
+      </button>
+    </form>
   );
 }
 
+export default function SecuritySection({ onSuccess }: SecuritySectionProps) {
+  return (
+    <Section title="Security">
+      <Group title="Password"><div className="pt-4"><ChangePassword onSuccess={onSuccess} /></div></Group>
+    </Section>
+  );
+}

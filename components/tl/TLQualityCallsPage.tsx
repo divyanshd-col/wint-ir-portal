@@ -120,6 +120,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   const [dateTo, setDateTo] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
+  const [compliance, setCompliance] = useState('');
   const [disputeFilter, setDisputeFilter] = useState('');
   const [page, setPage] = useState(0);
   const [limit, setLimit] = useState(20);
@@ -165,6 +166,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
       if (dateTo) p.set('dateTo', dateTo);
       if (iqsMin) p.set('minScore', iqsMin);
       if (iqsMax) p.set('maxScore', iqsMax);
+      if (compliance) p.set('compliance', compliance);
       if (disputeFilter) p.set('disputeStatus', disputeFilter);
 
       const res = await fetch(`/api/call-quality/scores?${p}`);
@@ -187,7 +189,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
     } finally {
       setLoadingEntries(false);
     }
-  }, [search, agentFilter, dateFrom, dateTo, iqsMin, iqsMax, disputeFilter, page, limit]);
+  }, [search, agentFilter, dateFrom, dateTo, iqsMin, iqsMax, compliance, disputeFilter, page, limit]);
 
   useEffect(() => {
     fetchEvaluatedCalls();
@@ -407,6 +409,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                 ),
               },
               dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }),
+              listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], v => { setCompliance(v); setPage(0); }),
               listItem('Disputes', disputeFilter, [
                 { value: '', label: 'All calls' },
                 { value: 'forwarded_to_tl', label: 'Disputed' },
@@ -414,7 +417,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
                 { value: 'none', label: 'No dispute' },
               ], v => { setDisputeFilter(v); setPage(0); }),
             ]}
-            onReset={() => { setSearch(''); setAgentFilter(''); setDateFrom(''); setDateTo(''); setIqsMin(''); setIqsMax(''); setDisputeFilter(''); setPage(0); }}
+            onReset={() => { setSearch(''); setAgentFilter(''); setDateFrom(''); setDateTo(''); setIqsMin(''); setIqsMax(''); setCompliance(''); setDisputeFilter(''); setPage(0); }}
             search={search} onSearch={v => { setSearch(v); setPage(0); }} placeholder="Search call ID or phone…"
             pageSize={limit} onPageSize={n => { setLimit(n); setPage(0); }}
           />
