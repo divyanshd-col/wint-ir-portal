@@ -1,5 +1,5 @@
 import { callSearchTerms } from '../call-search';
-import { chatComplianceFailedSql } from '@/lib/cx/compliance';
+import { callComplianceFailedSql, chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { query } from '@/lib/cx/db';
 import { BOT_AGENT_IDS_SQL, PRIMARY_BOT_AGENT_ID, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { PASCAL_TO_DB, LEGACY_V4_FALLBACK_KEY } from '@/lib/param-keys';
@@ -1455,6 +1455,7 @@ export async function getAllScoredCalls(opts: {
   unreviewedOnly?: boolean;
   dispositions?: string[];
   disputeStatus?: string;
+  complianceFailed?: boolean;
   page?: number;
   pageSize?: number;
 } = {}): Promise<{ rows: any[]; total: number }> {
@@ -1512,6 +1513,7 @@ export async function getAllScoredCalls(opts: {
     params.push(opts.dispositions);
     conditions.push(`r.call_disposition = ANY($${params.length})`);
   }
+  if (opts.complianceFailed) conditions.push(callComplianceFailedSql('ce'));
   if (opts.disputeStatus === 'forwarded_to_tl' || opts.disputeStatus === 'pending_tl') {
     conditions.push(`EXISTS (
       SELECT 1 FROM iqs_flags f

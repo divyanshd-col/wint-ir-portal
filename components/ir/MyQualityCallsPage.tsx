@@ -168,6 +168,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   const [dateTo, setDateTo] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
+  const [compliance, setCompliance] = useState('');
   const [qualityParam, setQualityParam] = useState('');
 
   // Pagination
@@ -222,6 +223,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
       if (dateTo) p.set('dateTo', dateTo);
       if (iqsMin) p.set('minScore', iqsMin);
       if (iqsMax) p.set('maxScore', iqsMax);
+      if (compliance) p.set('compliance', compliance);
 
       const res = await fetch(`/api/call-quality/scores?${p}`);
       if (!res.ok) throw new Error('Fetch failed');
@@ -240,7 +242,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
     } finally {
       setLoadingEntries(false);
     }
-  }, [agentName, page, limit, search, disposition, subDisposition, dateFrom, dateTo, iqsMin, iqsMax, qualityParam]);
+  }, [agentName, page, limit, search, disposition, subDisposition, dateFrom, dateTo, iqsMin, iqsMax, compliance, qualityParam]);
 
   useEffect(() => {
     fetchEvaluatedCalls();
@@ -445,8 +447,9 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
               listItem('Failed check', qualityParam, [{ value: '', label: 'Any' }, ...Object.entries(CALL_PARAM_NAMES).map(([value, label]) => ({ value, label }))], v => { setQualityParam(v); setPage(0); }),
               rangeItem('IQS', iqsMin, iqsMax, v => { setIqsMin(v); setPage(0); }, v => { setIqsMax(v); setPage(0); }),
               dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }),
+              listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], v => { setCompliance(v); setPage(0); }),
             ]}
-            onReset={() => { setSearch(''); setDisposition(''); setDateFrom(''); setDateTo(''); setQualityParam(''); setIqsMin(''); setIqsMax(''); setPage(0); }}
+            onReset={() => { setSearch(''); setDisposition(''); setDateFrom(''); setDateTo(''); setQualityParam(''); setIqsMin(''); setIqsMax(''); setCompliance(''); setPage(0); }}
             search={search} onSearch={v => { setSearch(v); setPage(0); }} placeholder="Search call ID or phone…"
             pageSize={limit} onPageSize={n => { setLimit(n); setPage(0); }}
           />

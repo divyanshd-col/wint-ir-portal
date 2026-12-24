@@ -248,6 +248,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       minScore,
       maxScore,
       disputeStatus: disputeStatus || undefined,
+      complianceFailed: url.searchParams.get('compliance') === 'failed',
       page,
       pageSize: limit,
     }));

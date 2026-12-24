@@ -1,6 +1,6 @@
 'use client';
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, dateItem, multiItem, rangeItem, textItem } from '@/components/quality/FilterMenu';
+import { QueueBar, dateItem, listItem, multiItem, rangeItem, textItem } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback } from 'react';
 import CallEvalPanel from './CallEvalPanel';
 import type { CallToReviewRow } from '@/app/api/cx/qa/calls-to-review/route';
@@ -115,6 +115,7 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
   const [dispFilter, setDispFilter] = useState<string[]>([]);
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
+  const [compliance, setCompliance] = useState('');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
@@ -142,6 +143,7 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
       dispFilter.forEach(d => params.append('disposition_filter', d));
       if (iqsMin) params.set('iqs_min', iqsMin);
       if (iqsMax) params.set('iqs_max', iqsMax);
+      if (compliance) params.set('compliance', compliance);
       if (customFrom) params.set('from', customFrom);
       if (customTo) params.set('to', customTo);
 
@@ -166,7 +168,7 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
     } finally {
       setLoading(false);
     }
-  }, [debounced, agentSearch, dispFilter, iqsMin, iqsMax, customFrom, customTo, pageSize, agentFilter, initialCallId]);
+  }, [debounced, agentSearch, dispFilter, iqsMin, iqsMax, compliance, customFrom, customTo, pageSize, agentFilter, initialCallId]);
 
   useEffect(() => { fetchData(1); }, [fetchData]);
 
@@ -210,8 +212,9 @@ export default function ReviewedCallsTable({ leadingFilter, dispositions, agentF
           multiItem('Disposition', dispFilter, dispositions.map(d => ({ value: d, label: d })), setDispFilter),
           rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
           dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
+          listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
         ]}
-        onReset={() => { setSearch(''); setDebounced(''); setAgentSearch(''); setDispFilter([]); setIqsMin(''); setIqsMax(''); setCustomFrom(''); setCustomTo(''); }}
+        onReset={() => { setSearch(''); setDebounced(''); setAgentSearch(''); setDispFilter([]); setIqsMin(''); setIqsMax(''); setCompliance(''); setCustomFrom(''); setCustomTo(''); }}
         search={search} onSearch={setSearch} placeholder="Search call ID or phone…"
         pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
       />

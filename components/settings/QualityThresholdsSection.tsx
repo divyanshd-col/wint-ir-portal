@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { DEFAULT_QUALITY_THRESHOLDS, type QualityThresholds } from '@/lib/quality-thresholds';
 import type { DisputeOwner } from '@/lib/dispute-owner';
+import { ErrorText, Group, INPUT, MUTED, Row, Section, useSaveConfig } from './kit';
 
 const ROWS: { key: keyof QualityThresholds; label: string; rule: string }[] = [
   { key: 'chatReview', label: 'Chats', rule: 'Chats with an IQS at or below this go to QA review. Chats with no IQS but a bad CSAT go too.' },
@@ -19,108 +20,65 @@ const OWNER_OPTIONS: { value: DisputeOwner; label: string; rule: string }[] = [
 export default function QualityThresholdsSection({ initial, initialDisputeOwner = 'qa', onSaved }: { initial: QualityThresholds; initialDisputeOwner?: DisputeOwner; onSaved: (msg: string) => void }) {
   const [owner, setOwner] = useState<DisputeOwner>(initialDisputeOwner);
   const [savedOwner, setSavedOwner] = useState<DisputeOwner>(initialDisputeOwner);
-  const [savingOwner, setSavingOwner] = useState(false);
-  const [ownerError, setOwnerError] = useState('');
-
-  async function saveOwner() {
-    setSavingOwner(true); setOwnerError('');
-    try {
-      const res = await fetch('/api/config', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ disputeOwner: owner }) });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) { setOwnerError(body.error || 'Could not save'); return; }
-      setSavedOwner(owner);
-      onSaved('Dispute owner saved');
-    } catch { setOwnerError('Could not save'); } finally { setSavingOwner(false); }
-  }
+  const ownerSave = useSaveConfig(onSaved);
+  const saveOwner = async () => { if (await ownerSave.save({ disputeOwner: owner }, 'Dispute owner saved')) setSavedOwner(owner); };
 
   const [vals, setVals] = useState<Record<keyof QualityThresholds, string>>({
     chatReview: String(initial.chatReview), callReview: String(initial.callReview), emailReview: String(initial.emailReview),
   });
   const [saved, setSaved] = useState<QualityThresholds>(initial);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const { saving, error, save: patch } = useSaveConfig(onSaved);
 
   const num = (k: keyof QualityThresholds) => (vals[k].trim() === '' ? NaN : Number(vals[k]));
   const invalid = ROWS.some(r => !(num(r.key) >= 0 && num(r.key) <= 100));
   const dirty = ROWS.some(r => num(r.key) !== saved[r.key]);
 
   async function save(next: QualityThresholds) {
-    setSaving(true); setError('');
-    try {
-      const res = await fetch('/api/config', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ qualityThresholds: next }) });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(body.error || 'Could not save'); return; }
-      setSaved(next);
-      setVals({ chatReview: String(next.chatReview), callReview: String(next.callReview), emailReview: String(next.emailReview) });
-      onSaved('Quality thresholds saved');
-    } catch { setError('Could not save'); } finally { setSaving(false); }
+    if (!await patch({ qualityThresholds: next }, 'Quality thresholds saved')) return;
+    setSaved(next);
+    setVals({ chatReview: String(next.chatReview), callReview: String(next.callReview), emailReview: String(next.emailReview) });
   }
 
   return (
-    <div className="space-y-8">
-      <h2 className="text-2xl font-semibold text-gray-900">Quality Thresholds</h2>
-
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
-        <div>
-          <h3 className="text-sm font-bold text-gray-900">QA review threshold</h3>
-          <p className="text-xs text-gray-400 mt-0.5">The IQS (0–100) at or below which an item appears in QA Pending Review. Applies straight away; nothing already stored is changed.</p>
-        </div>
-
+    <Section title="Quality Thresholds">
+      <Group title="QA review threshold" sub="The IQS (0–100) at or below which an item appears in QA Pending Review. Applies straight away; nothing already stored is changed.">
         {ROWS.map(r => (
-          <div key={r.key} className="flex items-center justify-between gap-6 border-t border-gray-100 pt-4 first:border-0 first:pt-0">
-            <div className="min-w-0">
-              <label htmlFor={`thr-${r.key}`} className="text-sm font-semibold text-gray-900">{r.label}</label>
-              <p className="text-xs text-gray-400 mt-0.5">{r.rule}</p>
-            </div>
+          <Row key={r.key} label={r.label} hint={r.rule} htmlFor={`thr-${r.key}`}>
             <input
               id={`thr-${r.key}`} type="number" min={0} max={100} step={1} value={vals[r.key]}
-              onChange={e => setVals(v => ({ ...v, [r.key]: e.target.value }))}
-              className="w-24 shrink-0 border border-gray-200 rounded-xl px-3 py-2 text-sm text-right focus:outline-none focus:ring-2 focus:ring-accent"
+              onChange={e => setVals(v => ({ ...v, [r.key]: e.target.value }))} className={`${INPUT} w-24 text-right`}
             />
-          </div>
+          </Row>
         ))}
-
-        {error && <p role="alert" className="text-xs text-red-600">{error}</p>}
-        <div className="flex items-center gap-3 pt-1">
+        <div className="flex flex-wrap items-center gap-3 pt-4">
           <button
-            onClick={() => save({ chatReview: num('chatReview'), callReview: num('callReview'), emailReview: num('emailReview') })}
-            disabled={saving || invalid || !dirty}
-            className="ui-btn ui-btn-primary transition"
+            type="button" onClick={() => save({ chatReview: num('chatReview'), callReview: num('callReview'), emailReview: num('emailReview') })}
+            disabled={saving || invalid || !dirty} className="ui-btn ui-btn-primary"
           >{saving ? 'Saving…' : 'Save'}</button>
-          <button
-            onClick={() => save(DEFAULT_QUALITY_THRESHOLDS)} disabled={saving}
-            className="text-xs text-gray-400 hover:text-gray-600 underline disabled:opacity-50"
-          >Reset all to 85</button>
-          {invalid && <span className="text-xs text-red-600">Each value must be a number from 0 to 100.</span>}
+          <button type="button" onClick={() => save(DEFAULT_QUALITY_THRESHOLDS)} disabled={saving} className="ui-btn">Reset all to 85</button>
+          <ErrorText>{invalid ? 'Each value must be a number from 0 to 100.' : error}</ErrorText>
         </div>
-      </div>
+      </Group>
 
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-5">
-        <div>
-          <h3 className="text-sm font-bold text-gray-900">Dispute owner</h3>
-          <p className="text-xs text-gray-400 mt-0.5">Who reviews and resolves CX disputes (chats, calls and emails). Applies straight away; disputes already raised move with the setting and nothing stored is changed. PCG is not affected.</p>
-        </div>
-        <div role="radiogroup" aria-label="Dispute owner" className="space-y-3">
+      <Group title="Dispute owner" sub="Who reviews and resolves CX disputes (chats, calls and emails). Applies straight away; disputes already raised move with the setting and nothing stored is changed. PCG is not affected.">
+        <div role="radiogroup" aria-label="Dispute owner">
           {OWNER_OPTIONS.map(o => (
-            <label key={o.value} className="flex items-start gap-3 cursor-pointer">
-              <input type="radio" name="dispute-owner" value={o.value} checked={owner === o.value} onChange={() => setOwner(o.value)} className="mt-1" />
+            <label key={o.value} className="flex cursor-pointer items-start gap-3 border-b border-[var(--qa-border-sub)] py-4">
+              <input type="radio" name="dispute-owner" value={o.value} checked={owner === o.value} onChange={() => setOwner(o.value)} className="mt-1 accent-accent" />
               <span>
-                <span className="text-sm font-semibold text-gray-900">{o.label}</span>
-                <span className="block text-xs text-gray-400 mt-0.5">{o.rule}</span>
+                <span className="text-sm font-medium text-[var(--qa-text)]">{o.label}</span>
+                <span className={`${MUTED} mt-0.5 block`}>{o.rule}</span>
               </span>
             </label>
           ))}
         </div>
-        {ownerError && <p role="alert" className="text-xs text-red-600">{ownerError}</p>}
-        <button
-          onClick={saveOwner} disabled={savingOwner || owner === savedOwner}
-          className="ui-btn ui-btn-primary transition"
-        >{savingOwner ? 'Saving…' : 'Save'}</button>
-      </div>
+        <div className="flex flex-wrap items-center gap-3 pt-4">
+          <button type="button" onClick={saveOwner} disabled={ownerSave.saving || owner === savedOwner} className="ui-btn ui-btn-primary">{ownerSave.saving ? 'Saving…' : 'Save'}</button>
+          <ErrorText>{ownerSave.error}</ErrorText>
+        </div>
+      </Group>
 
-      <p className="text-xs text-gray-400 max-w-xl">
-        The colour bands (green from 85, amber from 70) and the report cut-offs are separate and are not changed here.
-      </p>
-    </div>
+      <p className={MUTED}>The colour bands (green from 85, amber from 70) and the report cut-offs are separate and are not changed here.</p>
+    </Section>
   );
 }

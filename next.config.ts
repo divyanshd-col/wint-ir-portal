@@ -23,7 +23,8 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       // Allow images from self and data URIs (used by SVGs, chart libs)
       // Hosts of e-mail signature and inline images. Freshdesk redirects twice, and every hop has to be listed.
-      "img-src 'self' data: blob: https://indattachment.freshdesk.com https://wintwealth.freshdesk.com https://wintwealth.attachments-ind2.freshdesk.com https://cdn.prod.website-files.com",
+      // The cloudfront host holds the pictures investors send in Robylon chats.
+      "img-src 'self' data: blob: https://indattachment.freshdesk.com https://wintwealth.freshdesk.com https://wintwealth.attachments-ind2.freshdesk.com https://cdn.prod.website-files.com https://d1bqel035sft98.cloudfront.net",
       // API calls only go to same origin + Upstash + Google APIs + Neon
       "connect-src 'self' https://*.upstash.io https://generativelanguage.googleapis.com https://api.anthropic.com",
       "font-src 'self'",

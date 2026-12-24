@@ -67,3 +67,9 @@ export function tlActiveKey(pathname: string, section: string | null): 'chat' | 
 }
 
 export const isAuthPath = (pathname: string) => ['/login', '/setup', '/set-password'].some((b) => inPath(pathname, b));
+
+/** The name at the top of the sidebar: the workspace, then the role. Admins see the workspace alone. */
+export function brandName(domain: 'cx' | 'pcg', role: string | undefined): string {
+  const suffix = domain === 'pcg' ? { agent: 'RM', tl: 'TL' }[role ?? ''] : { agent: 'IR', tl: 'TL', quality: 'QA' }[role ?? ''];
+  return ['Wint', domain.toUpperCase(), suffix].filter(Boolean).join(' ');
+}

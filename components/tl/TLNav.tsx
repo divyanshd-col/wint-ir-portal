@@ -31,7 +31,8 @@ export const ICONS = {
   settings: icon(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" /></>),
 };
 
-/** The one navigation for admins, team leads, QA and IR agents, on every page in place of the top bar. The top bar passes in the pieces it owns. */
+/** Settings for admins is in the account menu at the foot (TopBar.tsx).
+ *  The one navigation for admins, team leads, QA and IR agents, on every page in place of the top bar. The top bar passes in the pieces it owns. */
 export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage: ReactNode; account: ReactNode }) {
   const pathname = usePathname() || '/';
   const section = useSearchParams().get('section');
@@ -54,7 +55,7 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
   const active = tlActiveKey(pathname, section ?? (role === 'agent' && pathname === '/quality' ? 'quality' : null));
 
   const row = (href: string, label: string, glyph: ReactNode, on: boolean, scroll?: boolean) => (
-    <Link href={href} scroll={scroll} className={`quality-shell-sidebar-link${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined} aria-label={label} title={collapsed ? label : undefined}>
+    <Link href={href} scroll={scroll} className={`quality-shell-sidebar-link${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined} aria-label={label}>
       <span>{glyph}</span>
       <span className="quality-shell-sidebar-label">{label}</span>
     </Link>
@@ -62,7 +63,7 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
   const link = (key: keyof typeof ICONS, href: string, label: string) => row(href, label, ICONS[key], active === key);
   const page = (key: keyof typeof ICONS, href: string, label: string, scroll?: boolean) => row(href, label, ICONS[key], pathname === href || pathname.startsWith(`${href}/`), scroll);
   const toolButton = (key: 'notes' | 'calendar', label: string) => (
-    <button type="button" onClick={() => setTool(key)} className="quality-shell-sidebar-link quality-shell-sidebar-btn" aria-label={label} title={collapsed ? label : undefined}>
+    <button type="button" onClick={() => setTool(key)} className="quality-shell-sidebar-link quality-shell-sidebar-btn" aria-label={label}>
       <span>{ICONS[key]}</span>
       <span className="quality-shell-sidebar-label">{label}</span>
     </button>
@@ -107,7 +108,6 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
         {flags.callAnalysisEnabled && can('call_analysis:access') && page('calls', '/call-analysis', 'Call Analysis')}
         {role === 'admin' && page('tokens', '/tokens', 'Token usage')}
         {usage}
-        {role === 'admin' && page('settings', '/settings', 'Settings', false)}
     </SidebarShell>
   );
 }
