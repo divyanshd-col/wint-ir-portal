@@ -5,6 +5,7 @@ import { uiZoom } from '@/lib/ui-zoom';
 import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
+import { brandName } from '@/lib/nav';
 
 type Domain = 'cx' | 'pcg';
 
@@ -14,8 +15,17 @@ const WORKSPACES: { id: Domain; name: string; home: string }[] = [
 ];
 
 // The Wint elephant: green on white for CX, lime on dark for PCG.
-function WorkspaceIcon({ domain, size = 28 }: { domain: Domain; size?: number }) {
+export function WorkspaceIcon({ domain, size = 28 }: { domain: Domain; size?: number }) {
   return <img className="ws-tile" src={`/workspace-${domain}.png`} width={size} height={size} alt="" />;
+}
+
+/** Which workspace this page is in, and the name to show for it ("Wint CX TL"). */
+export function useWorkspace() {
+  const user = useSession().data?.user;
+  // On a PCG page you are in PCG, even when a deep link opened it from a CX session: otherwise "Wint CX" looks selected and does nothing.
+  const onPcgPage = usePathname()?.startsWith('/admin/pcg-calls');
+  const domain: Domain = onPcgPage || (user?.activeDomain || user?.platformDomain) === 'pcg' ? 'pcg' : 'cx';
+  return { domain, brand: brandName(domain, user?.isAdmin ? 'admin' : user?.role?.toLowerCase()) };
 }
 
 /** Workspace name and, for admins, the switcher. Sits at the top of the sidebar, like
@@ -40,18 +50,15 @@ export default function WorkspaceSwitcher() {
   }, [open]);
 
   const user = session?.user;
+  const { domain: activeDomain, brand } = useWorkspace();
   const isSuperAdmin = Boolean(user?.isSuperAdmin);
-  // On a PCG page you are in PCG, even when a deep link opened it from a CX session: otherwise "Wint CX" looks selected and does nothing.
-  const onPcgPage = usePathname()?.startsWith('/admin/pcg-calls');
-  const activeDomain: Domain = onPcgPage || (user?.activeDomain || user?.platformDomain) === 'pcg' ? 'pcg' : 'cx';
-  const active = WORKSPACES.find(w => w.id === activeDomain) ?? WORKSPACES[0];
   // Everyone sees which workspace they are in; only admins with both can switch (and anyone already in PCG, so they can get back).
   const canOpen = (isSuperAdmin || user?.platformDomain === 'both') && (Boolean(user?.isAdmin) || activeDomain === 'pcg');
   if (!canOpen) return (
     <div className="ws-root">
       <span className="ws-trigger ws-static">
-        <WorkspaceIcon domain={active.id} />
-        <span className="ws-trigger-name">{active.name}</span>
+        <WorkspaceIcon domain={activeDomain} />
+        <span className="ws-trigger-name">{brand}</span>
       </span>
     </div>
   );
@@ -85,14 +92,14 @@ export default function WorkspaceSwitcher() {
     <div className="ws-root" ref={rootRef}>
       <button
         ref={btnRef} type="button" className="ws-trigger" onClick={toggle} disabled={loading}
-        aria-haspopup="menu" aria-expanded={open} aria-label={`Workspace: ${active.name}. Switch workspace`}
+        aria-haspopup="menu" aria-expanded={open} aria-label={`Workspace: ${brand}. Switch workspace`}
       >
-        <WorkspaceIcon domain={active.id} />
-        <span className="ws-trigger-name">{active.name}</span>
+        <WorkspaceIcon domain={activeDomain} />
+        <span className="ws-trigger-name">{brand}</span>
         {loading ? (
           <svg className="animate-spin" width="14" height="14" viewBox="0 0 24 24" fill="none"><circle opacity=".25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path opacity=".75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" /></svg>
         ) : (
-          <svg className="ws-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 6l3-3 3 3M5 10l3 3 3-3" /></svg>
+          <svg className="ws-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
         )}
       </button>
 

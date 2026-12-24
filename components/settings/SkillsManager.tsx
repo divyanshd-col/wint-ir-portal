@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import Skeleton from '@/components/shell/Skeleton';
+import { Badge, Group, INPUT, MUTED, Row, SearchBox, Segmented, Switch, Table } from './kit';
 
-export interface Skill {
+interface Skill {
   id: string;
   name: string;
   description: string;
   category: string;
 }
 
-export interface PersonaWithSkills {
+interface PersonaWithSkills {
   id: string;
   name: string;
   description: string | null;
@@ -20,15 +22,6 @@ export interface PersonaWithSkills {
 interface SkillsManagerProps {
   showToast: (msg: string) => void;
 }
-
-const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string }> = {
-  'Core':           { bg: 'bg-blue-50',    text: 'text-blue-700',    border: 'border-blue-100' },
-  'Analytics':      { bg: 'bg-teal-50',  text: 'text-teal-700',  border: 'border-teal-100' },
-  'Quality Tool':   { bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-100' },
-  'Team Lead':      { bg: 'bg-amber-50',   text: 'text-amber-700',   border: 'border-amber-100' },
-  'Agent':          { bg: 'bg-sky-50',     text: 'text-sky-700',     border: 'border-sky-100' },
-  'Administration': { bg: 'bg-rose-50',    text: 'text-rose-700',    border: 'border-rose-100' },
-};
 
 export default function SkillsManager({ showToast }: SkillsManagerProps) {
   const [skills, setSkills] = useState<Skill[]>([]);
@@ -162,305 +155,71 @@ export default function SkillsManager({ showToast }: SkillsManagerProps) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="bg-white rounded-2xl border border-gray-100 p-12 text-center text-sm text-gray-400">
-        <div className="inline-block w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin mb-2" />
-        <p>Loading configurable skills &amp; personas…</p>
-      </div>
-    );
-  }
-
+  if (loading) return <div className="py-10"><Skeleton label="Loading skills" /></div>;
   if (error) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-2xl p-6 text-sm text-red-700 space-y-3">
-        <p className="font-semibold">Failed to load permissions configuration</p>
-        <p>{error}</p>
-        <button
-          onClick={fetchSkillsData}
-          className="ui-btn ui-btn-danger ui-btn-sm transition"
-        >
-          Retry
-        </button>
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--fail-soft)] px-4 py-3 text-sm text-[var(--fail)]">
+        {error}
+        <button type="button" onClick={fetchSkillsData} className="ui-btn ui-btn-sm">Try again</button>
       </div>
     );
   }
 
+  const toggle = (p: PersonaWithSkills, s: Skill) => {
+    const on = p.skills.includes(s.id);
+    return <Switch label={`${s.name} for ${p.name}`} checked={on} disabled={!!togglingKeys[`${p.id}:${s.id}`]} onChange={() => toggleSkill(p.id, s.id, on)} />;
+  };
+  const none = <p className="py-10 text-center text-sm text-[var(--qa-text-3)]">No skills match your search.</p>;
+
   return (
-    <div className="space-y-6">
-      {/* Top Controls & View Mode Toggle */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-base font-bold text-gray-900">Skill-Based Access Control</h3>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Turn specific feature skills ON or OFF for each user persona. Changes take effect immediately without code deployment.
-          </p>
+    <Group
+      title="Skills" sub="Turn each skill on or off for a role. Changes take effect immediately."
+      action={<Segmented label="View" options={[['persona', 'By role'], ['matrix', 'All roles']] as const} value={viewMode} onChange={setViewMode} />}
+    >
+      <div className="space-y-6 pt-4">
+        <div className="flex flex-wrap gap-3">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search skills by name, ID or description" />
+          <select aria-label="Category" value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)} className={INPUT}>
+            <option value="all">All categories ({skills.length})</option>
+            {categories.map(c => <option key={c} value={c}>{c} ({skills.filter(s => s.category === c).length})</option>)}
+          </select>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="bg-gray-100 p-1 rounded-xl flex items-center text-xs font-medium">
-            <button
-              onClick={() => setViewMode('persona')}
-              className={`px-3 py-1.5 rounded-md transition-all ${
-                viewMode === 'persona' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
-              }`}
-            >
-              Persona View
-            </button>
-            <button
-              onClick={() => setViewMode('matrix')}
-              className={`px-3 py-1.5 rounded-md transition-all ${
-                viewMode === 'matrix' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-900'
-              }`}
-            >
-              Full Matrix View
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Filter bar */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-          >
-            <circle cx="7" cy="7" r="4.5" />
-            <path d="M11 11l3 3" />
-          </svg>
-          <input
-            type="text"
-            placeholder="Search skills by name, ID, or description…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-xl bg-white text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-accent"
-          />
-        </div>
-
-        <select
-          value={selectedCategory}
-          onChange={e => setSelectedCategory(e.target.value)}
-          className="border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-700 bg-white focus:outline-none focus:ring-2 focus:ring-accent"
-        >
-          <option value="all">All Categories ({skills.length})</option>
-          {categories.map(c => (
-            <option key={c} value={c}>
-              {c} ({skills.filter(s => s.category === c).length})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* ══════════════════════════════════════════════════════════════════════════
-          MODE 1: PERSONA VIEW
-          ══════════════════════════════════════════════════════════════════════════ */}
-      {viewMode === 'persona' && (
-        <div className="space-y-6">
-          {/* Persona selector tabs */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {personas.map(p => {
-              const isSelected = p.id === selectedPersonaId;
-              const skillCount = p.skills.length;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => setSelectedPersonaId(p.id)}
-                  className={`p-4 rounded-2xl border text-left transition-all ${
-                    isSelected
-                      ? 'bg-emerald-50/50 border-accent shadow-sm'
-                      : 'bg-white border-gray-100 hover:border-gray-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-sm text-gray-900">{p.name}</span>
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                        isSelected ? 'bg-accent text-accent-on' : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {skillCount} / {skills.length}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1 line-clamp-1">{p.description || 'Persona permissions'}</p>
+        {viewMode === 'persona' && activePersona && (
+          <>
+            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
+              {personas.map(p => (
+                <button key={p.id} type="button" onClick={() => setSelectedPersonaId(p.id)} aria-pressed={p.id === activePersona.id}
+                  className={`rounded-xl border p-4 text-left ${p.id === activePersona.id ? 'border-[var(--qa-text)] bg-[var(--qa-gray-50)]' : 'border-[var(--qa-border)] hover:bg-[var(--qa-gray-50)]'}`}>
+                  <span className="block text-sm font-medium text-[var(--qa-text)]">{p.name}</span>
+                  <span className={`${MUTED} mt-0.5 block`}>{p.skills.length} of {skills.length} on</span>
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Persona Skills List Grouped by Category */}
-          {activePersona && (
-            <div className="space-y-6">
-              {Object.entries(skillsByCategory).map(([category, catSkills]) => {
-                const badge = CATEGORY_COLORS[category] || { bg: 'bg-gray-50', text: 'text-gray-700', border: 'border-gray-100' };
-                const enabledCount = catSkills.filter(s => activePersona.skills.includes(s.id)).length;
-
-                return (
-                  <div key={category} className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
-                    <div className="px-5 py-3.5 bg-gray-50/60 border-b border-gray-100 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className={`text-[11px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${badge.bg} ${badge.text} ${badge.border}`}>
-                          {category}
-                        </span>
-                        <span className="text-xs text-gray-400 font-medium">
-                          {enabledCount} of {catSkills.length} active
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="divide-y divide-gray-50">
-                      {catSkills.map(s => {
-                        const isEnabled = activePersona.skills.includes(s.id);
-                        const toggleKey = `${activePersona.id}:${s.id}`;
-                        const isToggling = !!togglingKeys[toggleKey];
-
-                        return (
-                          <div
-                            key={s.id}
-                            className="px-5 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/30 transition"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-gray-900">{s.name}</span>
-                                <code className="text-[11px] bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded font-mono">
-                                  {s.id}
-                                </code>
-                              </div>
-                              <p className="text-xs text-gray-500 mt-1">{s.description}</p>
-                            </div>
-
-                            {/* ON/OFF Toggle Switch */}
-                            <div className="shrink-0 flex items-center gap-3">
-                              <span className={`text-xs font-semibold uppercase tracking-wider ${
-                                isEnabled ? 'text-accent' : 'text-gray-400'
-                              }`}>
-                                {isEnabled ? 'Enabled' : 'Disabled'}
-                              </span>
-
-                              <button
-                                type="button"
-                                role="switch"
-                                aria-checked={isEnabled}
-                                disabled={isToggling}
-                                onClick={() => toggleSkill(activePersona.id, s.id, isEnabled)}
-                                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-50 ${
-                                  isEnabled ? 'bg-accent' : 'bg-gray-200'
-                                }`}
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                                    isEnabled ? 'translate-x-5' : 'translate-x-0'
-                                  }`}
-                                />
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-
-              {filteredSkills.length === 0 && (
-                <div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-400">
-                  No skills matched your search filter.
-                </div>
-              )}
+              ))}
             </div>
-          )}
-        </div>
-      )}
+            {Object.entries(skillsByCategory).map(([category, list]) => (
+              <section key={category}>
+                <h3 className="border-b border-[var(--qa-border)] pb-2 text-xs font-medium text-[var(--qa-text-2)]">
+                  {category} · {list.filter(s => activePersona.skills.includes(s.id)).length} of {list.length} on
+                </h3>
+                {list.map(s => <Row key={s.id} label={s.name} hint={<>{s.description} <code className="text-[11px]">{s.id}</code></>}>{toggle(activePersona, s)}</Row>)}
+              </section>
+            ))}
+            {filteredSkills.length === 0 && none}
+          </>
+        )}
 
-      {/* ══════════════════════════════════════════════════════════════════════════
-          MODE 2: FULL MATRIX VIEW
-          ══════════════════════════════════════════════════════════════════════════ */}
-      {viewMode === 'matrix' && (
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-100 bg-gray-50/60">
-                <th className="text-left px-5 py-3.5 text-[11px] font-semibold text-gray-500 uppercase tracking-wider min-w-[280px]">
-                  Capability Skill
-                </th>
-                <th className="text-left px-3 py-3.5 text-[11px] font-semibold text-gray-500 uppercase tracking-wider">
-                  Category
-                </th>
-                {personas.map(p => (
-                  <th
-                    key={p.id}
-                    className="text-center px-4 py-3.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider min-w-[120px]"
-                  >
-                    <div>{p.name}</div>
-                    <div className="text-[11px] text-gray-400 lowercase font-normal">
-                      {p.skills.length} on
-                    </div>
-                  </th>
-                ))}
+        {viewMode === 'matrix' && (
+          <Table cols={['Skill', 'Category', ...personas.map(p => `${p.name} (${p.skills.length})`)]} empty={filteredSkills.length === 0 && none}>
+            {filteredSkills.map(s => (
+              <tr key={s.id}>
+                <td className="min-w-64"><span className="font-medium">{s.name}</span><span className={`${MUTED} block`}>{s.description}</span></td>
+                <td><Badge>{s.category}</Badge></td>
+                {personas.map(p => <td key={p.id}>{toggle(p, s)}</td>)}
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {filteredSkills.map(s => {
-                const badge = CATEGORY_COLORS[s.category] || { bg: 'bg-gray-50', text: 'text-gray-700', border: 'border-gray-100' };
-
-                return (
-                  <tr key={s.id} className="hover:bg-gray-50/40 transition">
-                    <td className="px-5 py-3.5 align-middle">
-                      <div className="font-semibold text-gray-900">{s.name}</div>
-                      <div className="text-xs text-gray-400 truncate max-w-sm mt-0.5">{s.description}</div>
-                    </td>
-                    <td className="px-3 py-3.5 align-middle">
-                      <span className={`text-[11px] font-semibold uppercase px-2 py-0.5 rounded-full border ${badge.bg} ${badge.text} ${badge.border}`}>
-                        {s.category}
-                      </span>
-                    </td>
-                    {personas.map(p => {
-                      const isEnabled = p.skills.includes(s.id);
-                      const toggleKey = `${p.id}:${s.id}`;
-                      const isToggling = !!togglingKeys[toggleKey];
-
-                      return (
-                        <td key={p.id} className="px-4 py-3.5 text-center align-middle">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={isEnabled}
-                            disabled={isToggling}
-                            onClick={() => toggleSkill(p.id, s.id, isEnabled)}
-                            title={`${isEnabled ? 'Disable' : 'Enable'} ${s.name} for ${p.name}`}
-                            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-accent disabled:opacity-40 ${
-                              isEnabled ? 'bg-accent' : 'bg-gray-200'
-                            }`}
-                          >
-                            <span
-                              aria-hidden="true"
-                              className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                                isEnabled ? 'translate-x-4' : 'translate-x-0'
-                              }`}
-                            />
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {filteredSkills.length === 0 && (
-            <div className="p-8 text-center text-sm text-gray-400">
-              No skills matched your search filter.
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+            ))}
+          </Table>
+        )}
+      </div>
+    </Group>
   );
 }

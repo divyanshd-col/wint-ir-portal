@@ -1,3 +1,4 @@
+import { callComplianceFailedSql } from '@/lib/cx/compliance';
 import { callSearchTerms } from '@/lib/call-search';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole } from '@/lib/api-guard';
@@ -191,6 +192,11 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     extraWhere += ` AND ce.status = $${paramIdx++}`;
     sqlParams.push(statusParam);
     filters.status = statusParam;
+  }
+
+  if (searchParams.get('compliance') === 'failed') {
+    extraWhere += ` AND ${callComplianceFailedSql('ce')}`;
+    filters.complianceFailed = 'true';
   }
 
   // Agent / Interaction filter: all | human_only (default: human_only for QA if applicable or 'all')

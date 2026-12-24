@@ -26,8 +26,6 @@ export default async function SettingsPageContent({ inModal = false }: { inModal
   const isSuperAdmin = Boolean(user?.isSuperAdmin);
   const isAdmin = role === 'admin' || !!user?.isAdmin || isSuperAdmin;
   const platformDomain = user?.platformDomain || 'cx';
-  const isPcgAdmin = isAdmin && (platformDomain === 'pcg' || platformDomain === 'both');
-  const hasPcgAccess = isSuperAdmin || isPcgAdmin;
   const activeDomain = user?.activeDomain || (platformDomain === 'pcg' ? 'pcg' : 'cx');
 
   const config = await readConfig();
@@ -87,7 +85,6 @@ export default async function SettingsPageContent({ inModal = false }: { inModal
       config={safeConfig}
       isAdmin={isAdmin}
       isSuperAdmin={isSuperAdmin}
-      hasPcgAccess={hasPcgAccess}
       platformDomain={platformDomain}
       activeDomain={activeDomain}
       inModal={inModal}

@@ -70,7 +70,9 @@ Rules of thumb:
 | PCG (`/admin/pcg-calls`) | `components/admin/PcgNav.tsx` | notes and calendar pop-ups in `PcgTools.tsx` |
 | HRMS | its own top bar (`components/hrms`) | separate kit, not covered by this guide |
 
-Both sidebars are built on `components/shell/SidebarShell.tsx`, which gives the workspace switcher, the collapse button (state in `localStorage.wint_sidebar`, via `useSidebarCollapsed()`) and the foot slot. Rows use `.quality-shell-sidebar-link` (+ `.active`); do not hand-style one.
+Both sidebars are built on `components/shell/SidebarShell.tsx`, which gives the workspace switcher, the collapse button (state in `localStorage.wint_sidebar`, via `useSidebarCollapsed()`; also ⇧⌘S / Ctrl+Shift+S) and the foot slot. Rows use `.quality-shell-sidebar-link` (+ `.active`); do not hand-style one. Give each row an `aria-label` and no `title`: collapsed, the shell shows that label as the tooltip. The brand text comes from `brandName()` in `lib/nav.ts` (Wint CX IR / TL / QA, Wint PCG RM / TL; admins see Wint CX or Wint PCG). Settings opens from the account menu at the foot.
+
+**Settings** (`components/SettingsClient.tsx`): sections, their group, search words and who sees them are listed once in `lib/settings-sections.ts`. Every section is built from `components/settings/kit.tsx`: a `<Section>` holding `<Group>`s of `<Row>`s, with `Segmented`, `Switch`, `SearchBox`, `Badge`, `Table`, `RowMenu`, `UnsavedBar`, `SecretRow` and `useSaveConfig()`. The two user screens also share `components/settings/people.tsx`.
 
 **Page titles** are one `<h1>` at 24px / 600 inside the page content. No title strip above the content.
 
@@ -88,6 +90,8 @@ Both sidebars are built on `components/shell/SidebarShell.tsx`, which gives the 
 | `ScoreRing` | `components/quality/ScoreRing.tsx` | Neutral IQS ring (64px, serif whole-number score, dash when unscored) used in the evaluation panels; token colours so it works in dark mode. The QA email page keeps its own colour-coded ring. |
 | `StatCard` | `components/shell/StatCard.tsx` | Label, number and optional note (`sub`); `onClick` / `active` for a clickable tile. |
 | `SidebarShell`, `useSidebarCollapsed` | `components/shell/SidebarShell.tsx` | Frame of the CX and PCG sidebars (section 2). |
+| `Modal` | `components/shell/Modal.tsx` | Small dialog on the native `<dialog>`: `title`, `sub`, `busy`, `onClose`. Esc closes only the dialog, not the Settings screen under it. |
+| `renderWithAttachments` | `components/quality/attachments.tsx` | Turns Robylon's `[Image: url]` and `[Attachment: name - url]` into a picture (opens large in `Modal`) or a file link. A new picture host must be added to `img-src` in `next.config.ts`; until then its pictures show as links. |
 | `maskText`, `renderMasked` | `components/quality/mask.tsx` | Masks API keys and tokens wherever notes or messages are shown. |
 | `DateRangePicker` | `components/quality/DateRangePicker.tsx` | Calendar popover used by `PeriodFilter` and the chat/call/email tables. |
 | `DisputeStatusPill` | exported from `components/tl/QualityChatsPage.tsx` | Dispute label for chats/calls (shared by TL chats, TL calls, My Quality Chats/Calls). Now **plain text**, despite the name. |

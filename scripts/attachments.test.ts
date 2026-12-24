@@ -29,6 +29,20 @@ test('[Image: url] becomes an "Image" chip that opens the picture', () => {
   assert.match(attachmentsToHtml(`<p>see [Image: ${URL}]</p>`), /class="attachment-chip"[^>]*>.*Image/);
 });
 
+test('a picture is shown in the message; a PDF stays a chip', () => {
+  const html = renderToStaticMarkup(React.createElement('div', null, renderWithAttachments(`see [Image: https://d1bqel035sft98.cloudfront.net/a/b.jpg]`)));
+  assert.match(html, /<button[^>]*class="attachment-image"[^>]*><img src="https:\/\/d1bqel035sft98\.cloudfront\.net\/a\/b\.jpg"/);
+  assert.ok(!html.includes('attachment-chip'));
+});
+
+test('two markers in one message stay two', () => {
+  const two = `[Image: https://x.test/a.jpg] [Attachment: a.pdf - ${URL}]`;
+  const html = renderToStaticMarkup(React.createElement('div', null, renderWithAttachments(two)));
+  assert.match(html, /attachment-image/);
+  assert.match(html, />a\.pdf</);
+  assert.equal(attachmentsToHtml(two).match(/class="attachment-chip"/g)?.length, 2);
+});
+
 test('text without markers is untouched', () => {
   assert.equal(renderWithAttachments('just a message'), 'just a message');
 });

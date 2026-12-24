@@ -123,6 +123,7 @@ export default function CallEvalTable({ leadingFilter, dispositions, onCountChan
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [compliance, setCompliance] = useState('');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
 
@@ -151,6 +152,7 @@ export default function CallEvalTable({ leadingFilter, dispositions, onCountChan
       if (iqsMin) params.set('iqs_min', iqsMin);
       if (iqsMax) params.set('iqs_max', iqsMax);
       if (statusFilter) params.set('status', statusFilter);
+      if (compliance) params.set('compliance', compliance);
       if (customFrom) params.set('from', customFrom);
       if (customTo) params.set('to', customTo);
 
@@ -178,7 +180,7 @@ export default function CallEvalTable({ leadingFilter, dispositions, onCountChan
     } finally {
       setLoading(false);
     }
-  }, [debounced, agentSearch, dispFilter, iqsMin, iqsMax, statusFilter, customFrom, customTo, onCountChange, pageSize, agentFilter, initialCallId, onCallNotFound]);
+  }, [debounced, agentSearch, dispFilter, iqsMin, iqsMax, statusFilter, compliance, customFrom, customTo, onCountChange, pageSize, agentFilter, initialCallId, onCallNotFound]);
 
   useEffect(() => { fetchData(1); }, [fetchData]);
 
@@ -228,8 +230,9 @@ export default function CallEvalTable({ leadingFilter, dispositions, onCountChan
           listItem('Status', statusFilter, [{ value: '', label: 'All' }, { value: 'pending', label: 'Pending' }, { value: 'reopened', label: 'Reopened' }], setStatusFilter),
           rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
           dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
+          listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
         ]}
-        onReset={() => { setSearch(''); setDebounced(''); setAgentSearch(''); setDispFilter([]); setIqsMin(''); setIqsMax(''); setStatusFilter(''); setCustomFrom(''); setCustomTo(''); }}
+        onReset={() => { setSearch(''); setDebounced(''); setAgentSearch(''); setDispFilter([]); setIqsMin(''); setIqsMax(''); setStatusFilter(''); setCompliance(''); setCustomFrom(''); setCustomTo(''); }}
         search={search} onSearch={setSearch} placeholder="Search call ID or phone…"
         pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
       />

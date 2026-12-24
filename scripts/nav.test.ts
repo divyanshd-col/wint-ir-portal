@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { topTabs, activeTab, isAuthPath, hasNavSkill, tlActiveKey, usesTlNav } from '../lib/nav';
+import { topTabs, activeTab, isAuthPath, hasNavSkill, tlActiveKey, usesTlNav, brandName } from '../lib/nav';
 
 const labels = (role: string, skills?: string[]) => topTabs(role, skills).map((t) => t.label);
 
@@ -73,4 +73,9 @@ test('TL sidebar - only for team leads in the CX workspace', () => {
 test('isAuthPath - login, setup and set-password hide the top bar', () => {
   for (const p of ['/login', '/setup', '/set-password', '/set-password/abc']) assert.equal(isAuthPath(p), true, p);
   for (const p of ['/', '/chat', '/loginx']) assert.equal(isAuthPath(p), false, p);
+});
+
+test('brandName: workspace and role, admins get the workspace alone', () => {
+  assert.deepEqual(['agent', 'tl', 'quality', 'admin'].map(r => brandName('cx', r)), ['Wint CX IR', 'Wint CX TL', 'Wint CX QA', 'Wint CX']);
+  assert.deepEqual(['agent', 'tl', 'admin'].map(r => brandName('pcg', r)), ['Wint PCG RM', 'Wint PCG TL', 'Wint PCG']);
 });

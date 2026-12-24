@@ -36,6 +36,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
   const [chatIdSearch, setChatIdSearch] = useState(initialChatId || '');
   const [agentSearch,  setAgentSearch]  = useState('');
   const [callsFilter,  setCallsFilter]  = useState<'all' | 'has_calls' | 'no_calls'>(hasCallsFilter);
+  const [compliance,   setCompliance]   = useState('');
   const [customFrom,   setCustomFrom]   = useState('');
   const [customTo,     setCustomTo]     = useState('');
 
@@ -62,6 +63,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
       params.set('agent_filter', agentFilter);
       if (chatIdSearch) params.set('chat_id', chatIdSearch);
       if (callsFilter !== 'all') params.set('has_calls', callsFilter);
+      if (compliance)   params.set('compliance', compliance);
       if (customFrom)   params.set('from', customFrom);
       if (customTo)     params.set('to',   customTo);
 
@@ -80,7 +82,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
     } finally {
       setLoading(false);
     }
-  }, [chatIdSearch, agentSearch, callsFilter, customFrom, customTo, pageSize, agentFilter]);
+  }, [chatIdSearch, agentSearch, callsFilter, compliance, customFrom, customTo, pageSize, agentFilter]);
 
   useEffect(() => { fetchData(1); }, [fetchData]);
 
@@ -105,8 +107,9 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
           textItem('Agent', agentSearch, setAgentSearch, 'Agent name…'),
           listItem('Calls', callsFilter === 'all' ? '' : callsFilter, [{ value: '', label: 'All' }, { value: 'has_calls', label: 'Has calls' }, { value: 'no_calls', label: 'No calls' }], v => setCallsFilter((v || 'all') as 'all' | 'has_calls' | 'no_calls')),
           dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
+          listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
         ]}
-        onReset={() => { setChatIdSearch(''); setAgentSearch(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); }}
+        onReset={() => { setChatIdSearch(''); setAgentSearch(''); setCallsFilter('all'); setCompliance(''); setCustomFrom(''); setCustomTo(''); }}
         search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
         pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
       />
