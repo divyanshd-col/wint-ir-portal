@@ -3,9 +3,7 @@
 import { signIn } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
-// Imported (not served from public/) because the middleware blocks public files before sign-in.
-import logoLight from './wint-logo-light.png';
-import logoDark from './wint-logo-dark.png';
+import WintLogo from './WintLogo';
 import './login.css';
 
 // Our own field messages, so the browser's bubble and hover tooltip (which ignore the page design) never show.
@@ -83,8 +81,7 @@ function LoginForm() {
 
   return (
     <main className="login-page">
-      <img className="login-logo light" src={logoLight.src} alt="Wint" width={120} height={29} />
-      <img className="login-logo dark" src={logoDark.src} alt="Wint" width={120} height={29} />
+      <WintLogo />
 
       <form className="login-card" onSubmit={handleSubmit} noValidate>
         <div className="login-body">
