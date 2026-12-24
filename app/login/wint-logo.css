@@ -1,0 +1,51 @@
+/* Animated logo on the sign-in page. Resting styles are the finished logo, so with reduced motion it is simply there.
+   Letters are slices of the logo file; the bar shapes are traced from it (480 x 113) and pair point for point. */
+.wint-logo { --logo: url('./wint-logo-light.png'); --mark-green: rgb(0 161 68); position: relative; width: 180px; aspect-ratio: 480 / 113; }
+[data-theme="dark"] .wint-logo { --logo: url('./wint-logo-dark.png'); }
+.wint-rise { position: absolute; inset: 0; overflow: hidden; }
+.wint-bar, .wint-letter { position: absolute; inset: 0; }
+.wint-bar { background: var(--mark-green); clip-path: var(--mark); }
+.wint-letter { background: var(--logo) 0 0 / 100% 100% no-repeat; }
+.wint-letter.w { clip-path: inset(0 37% 0 38%); }
+.wint-letter.i { clip-path: inset(0 29.4% 0 62.9%); }
+.wint-letter.n { clip-path: polygon(70.5% 0, 88.2% 0, 88.2% 90%, 89.1% 90%, 89.1% 100%, 70.5% 100%); }
+/* Everything but the right half of the crossbar, which the line draws last. */
+.wint-letter.t { clip-path: polygon(88.2% 0, 95.3% 0, 95.3% 50%, 100% 50%, 100% 100%, 89.1% 100%, 89.1% 90%, 88.2% 90%); }
+.wint-letter.cross { clip-path: inset(0 0 50% 95.2%); }
+.wint-logo svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wint-logo path { fill: none; stroke: var(--mark-green); stroke-width: 4; opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .wint-bar { animation: wint-rise .55s cubic-bezier(.2, .75, .3, 1) both, wint-tip .4s 1s cubic-bezier(.35, 0, .2, 1) both; }
+  .wint-bar.b1 { --from: 72%; animation-delay: .05s, 1s; }
+  .wint-bar.b2 { --from: 86%; animation-delay: .1s, 1s; }
+  .wint-bar.b3 { --from: 100%; animation-delay: .19s, 1s; }
+  .wint-letter { --from: 73%; animation: wint-rise .5s cubic-bezier(.2, .75, .3, 1) both; }
+  .wint-letter.w { animation-delay: .1s; }
+  .wint-letter.i { animation-delay: .22s; }
+  .wint-letter.n { animation-delay: .34s; }
+  .wint-letter.t { --from: 90%; animation-delay: .45s; }
+  .wint-letter.cross { animation: wint-cross .15s 1.08s linear both; }
+  .wint-logo path { animation: wint-line 1.17s .03s linear both; }
+}
+
+@keyframes wint-rise { from { transform: translateY(var(--from)); } }
+@keyframes wint-tip { from { clip-path: var(--bar); } }
+@keyframes wint-cross { from { clip-path: inset(0 4.8% 50% 95.2%); } }
+/* A dash travelling along the path: it stretches under the bars, shortens, runs round the loop and settles in the crossbar. */
+@keyframes wint-line {
+  0% { opacity: .5; stroke-dasharray: 0 1000; stroke-dashoffset: 0; }
+  32% { opacity: 1; stroke-dasharray: 160 1000; stroke-dashoffset: -5; }
+  37% { stroke-dasharray: 157 1000; stroke-dashoffset: -99; }
+  43% { stroke-dasharray: 60 1000; stroke-dashoffset: -280; }
+  46% { stroke-dasharray: 10 1000; stroke-dashoffset: -380; }
+  51% { stroke-dasharray: 68 1000; stroke-dashoffset: -480; stroke: var(--mark-green); }
+  60% { stroke-dasharray: 45 1000; stroke-dashoffset: -680; stroke: var(--qa-text); }
+  74% { stroke-dasharray: 40 1000; stroke-dashoffset: -850; stroke: var(--qa-text); }
+  90% { opacity: 1; stroke-dasharray: 45 1000; stroke-dashoffset: -950; stroke: var(--qa-text); }
+  100% { opacity: 0; stroke-dasharray: 25 1000; stroke-dashoffset: -975; stroke: var(--qa-text); }
+}
+
+.wint-bar.b1 { --bar: polygon(9.8% 29.2%, 9.95% 28.7%, 10.12% 28.4%, 10.31% 28.3%, 16.03% 28.3%, 16.15% 28.3%, 16.33% 28.4%, 16.51% 28.7%, 16.66% 29.2%, 16.78% 29.9%, 16.83% 30.4%, 16.88% 31.4%, 16.88% 37.2%, 16.88% 94%, 16.88% 96.4%, 16.88% 96.9%, 16.85% 97.7%, 16.78% 98.5%, 16.66% 99.1%, 16.51% 99.6%, 16.33% 99.9%, 16.15% 100%, 14.07% 100%, 13.78% 100%, 13.3% 100%, 13.21% 100%, 12.99% 100%, 12.67% 100%, 12.39% 100%, 10.31% 100%, 10.12% 99.9%, 9.95% 99.6%, 9.8% 99.1%, 9.7% 98.6%, 9.61% 97.7%, 9.58% 96.9%, 9.58% 96.1%, 9.58% 93.2%, 9.58% 80.8%, 9.58% 52.1%, 9.58% 48.2%, 9.58% 40.8%, 9.58% 39%, 9.58% 32.2%, 9.58% 31.4%, 9.61% 30.6%, 9.68% 29.9%); --mark: polygon(1.17% 39.2%, 1.4% 38.9%, 1.62% 38.5%, 1.85% 38.2%, 8.61% 27.5%, 8.75% 27.5%, 8.99% 27.5%, 9.23% 27.5%, 9.47% 27.5%, 9.63% 28.1%, 9.75% 28.5%, 9.88% 29.6%, 10.58% 35.6%, 17.04% 94.8%, 17.02% 97.6%, 16.92% 98%, 16.77% 98.7%, 16.61% 99.3%, 16.46% 100%, 15.97% 100%, 15.49% 100%, 15.01% 100%, 9.74% 100%, 9.19% 97.8%, 8.71% 93.1%, 8.48% 92.9%, 8.14% 94.8%, 7.87% 98%, 7.34% 100%, 2.05% 100%, 1.57% 100%, 1.09% 100%, 0.6% 100%, 0.57% 99.3%, 0.36% 98.8%, 0.19% 98.3%, 0.02% 97.9%, 0.01% 94.7%, 1.41% 82.9%, 4.37% 54.8%, 4.1% 50.8%, 3.27% 43.6%, 2.91% 42.5%, 1.18% 42.3%, 1.1% 41.6%, 1.01% 40.9%, 1.09% 40%); }
+.wint-bar.b2 { --bar: polygon(18.13% 15.1%, 18.28% 14.6%, 18.46% 14.3%, 18.65% 14.2%, 24.18% 14.2%, 24.48% 14.2%, 24.67% 14.3%, 24.84% 14.6%, 24.99% 15.1%, 25.11% 15.7%, 25.18% 16.5%, 25.2% 17.1%, 25.21% 22.5%, 25.21% 93.6%, 25.21% 96.5%, 25.18% 97.7%, 25.11% 98.4%, 24.99% 99.1%, 24.84% 99.6%, 24.67% 99.9%, 24.48% 100%, 18.65% 100%, 18.46% 99.9%, 18.28% 99.6%, 18.13% 99.1%, 18.01% 98.4%, 17.94% 97.7%, 17.92% 96.9%, 17.92% 96.1%, 17.92% 18.8%, 17.92% 17.3%, 17.92% 17%, 17.94% 16.5%, 18.01% 15.7%); --mark: polygon(11.07% 24%, 11.24% 23.7%, 11.41% 23.5%, 11.58% 23.2%, 16.59% 15.2%, 16.88% 15.1%, 17.07% 15.1%, 17.25% 15.1%, 17.43% 15.1%, 17.59% 15.7%, 17.75% 16.3%, 17.88% 16.8%, 18.5% 22.3%, 26.4% 94.6%, 26.37% 97.8%, 26.12% 98.8%, 25.97% 99.4%, 25.81% 100%, 25.63% 100%, 25.44% 100%, 25.26% 100%, 19.69% 100%, 19.51% 100%, 19.33% 100%, 19.14% 100%, 19% 99.5%, 18.85% 99%, 18.7% 98.4%, 18.56% 97.9%, 10.85% 27.8%, 10.85% 26.2%, 10.85% 26%, 10.91% 25.5%, 10.99% 24.8%); }
+.wint-bar.b3 { --bar: polygon(26.46% 0.9%, 26.61% 0.4%, 26.79% 0.1%, 26.98% 0%, 32.75% 0%, 32.89% 0%, 33.02% 0%, 33.21% 0.1%, 33.39% 0.4%, 33.54% 0.9%, 33.65% 1.5%, 33.73% 2.3%, 33.75% 3.1%, 33.75% 3.9%, 33.75% 31.9%, 33.75% 32.5%, 33.75% 33.5%, 33.75% 37.4%, 33.75% 43.5%, 33.75% 45%, 33.75% 54.5%, 33.75% 59.6%, 33.75% 65.6%, 33.75% 66.3%, 33.75% 68.4%, 33.75% 75.6%, 33.75% 76.8%, 33.75% 77.9%, 33.75% 87.5%, 33.75% 89.9%, 33.75% 92.8%, 33.75% 94.8%, 33.75% 96.9%, 33.73% 97.7%, 33.65% 98.5%, 33.54% 99.1%, 33.39% 99.6%, 33.21% 99.9%, 33.02% 100%, 32.66% 100%, 31.33% 100%, 31.13% 100%, 26.98% 100%, 26.79% 99.9%, 26.61% 99.6%, 26.46% 99.1%, 26.39% 98.7%, 26.27% 97.7%, 26.27% 97.6%, 26.25% 96.9%, 26.25% 96.5%, 26.25% 81.3%, 26.25% 80.4%, 26.25% 79.4%, 26.25% 74.6%, 26.25% 70.4%, 26.25% 68.6%, 26.25% 66.2%, 26.25% 59.8%, 26.25% 58.1%, 26.25% 49.2%, 26.25% 45.1%, 26.25% 42.2%, 26.25% 38%, 26.25% 5.7%, 26.25% 3.1%, 26.27% 2.6%, 26.35% 1.5%); --mark: polygon(19.4% 10.8%, 19.6% 10.5%, 19.81% 10.2%, 20.01% 9.9%, 26.2% 0.6%, 26.22% 0%, 26.37% 0%, 26.59% 0%, 26.8% 0%, 27.02% 0%, 27.23% 1%, 27.44% 2%, 27.64% 3.1%, 27.85% 4.1%, 32.47% 46.4%, 32.43% 47.3%, 32.1% 48.4%, 30.72% 51.1%, 28.42% 53.5%, 28.95% 54.7%, 32.69% 54.6%, 34.63% 52.8%, 36.76% 48.8%, 37.05% 49%, 36.62% 52%, 34.6% 60.3%, 34.34% 62%, 34.37% 63.9%, 36% 78.1%, 36.23% 82%, 36.22% 86.9%, 36% 90%, 35.51% 92.9%, 35.32% 94%, 35.13% 95%, 34.94% 96.1%, 34.79% 96.5%, 34.64% 96.9%, 34.49% 97.3%, 34.21% 98.1%, 33.01% 99.3%, 32.92% 100%, 29.07% 100%, 28.9% 100%, 28.72% 100%, 28.54% 100%, 28.51% 99.3%, 28.19% 98.9%, 28.16% 98.9%, 28.03% 98.2%, 27.95% 97.8%, 26.05% 80%, 26.2% 79%, 26.49% 78.6%, 27.92% 79.5%, 29.21% 79.5%, 29.55% 77.8%, 29.5% 74.6%, 28.58% 67.4%, 28.13% 66.5%, 25.47% 64.4%, 24.4% 61.7%, 23.79% 59%, 23.14% 54.2%, 19.01% 16.5%, 18.98% 13.1%, 18.98% 12.5%, 19.22% 11.5%); }
