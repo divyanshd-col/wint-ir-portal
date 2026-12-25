@@ -193,7 +193,13 @@ function detectMimeType(buffer: Buffer, fallbackUrl: string): { mimeType: string
  * Returns the Gemini file URI.
  */
 async function downloadAndUploadAudio(recordingUrl: string, apiKey: string): Promise<{ fileUri: string; mimeType: string; buffer: Buffer }> {
-  const audioRes = await fetch(recordingUrl);
+  let audioRes = await fetch(recordingUrl);
+  // Expired S3 presigned query params return 403 even when the base recording URL is publicly readable.
+  if (audioRes.status === 403 && recordingUrl.includes('?')) {
+    const cleanUrl = recordingUrl.split('?')[0];
+    const retryRes = await fetch(cleanUrl);
+    if (retryRes.ok) audioRes = retryRes;
+  }
   if (!audioRes.ok) {
     throw new Error(`Failed to download audio from ${recordingUrl}: HTTP ${audioRes.status}`);
   }
