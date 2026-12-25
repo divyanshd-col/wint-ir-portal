@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenTarget } from '@/lib/quality-search';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PARAM_NAMES, type IQSScoreEntry } from '@/lib/quality';
@@ -43,13 +44,15 @@ interface Props {
   agentName: string;
   initialTab?: 'evaluated' | 'disputes' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function MyQualityChatsPage({ agentName, initialTab: propInitialTab, mode = 'all' }: Props) {
+export default function MyQualityChatsPage({ agentName, initialTab: propInitialTab, mode = 'all', open }: Props) {
   const searchParams = useSearchParams();
   const targetChatId = searchParams.get('chatId') || searchParams.get('chat_id') || '';
   const queryInitialTab = searchParams.get('tab') as ('evaluated' | 'disputes' | 'reviewed') | null;
-  const effectiveInitialTab = propInitialTab || queryInitialTab;
+  const effectiveInitialTab = (open?.tab as typeof propInitialTab) || propInitialTab || queryInitialTab;
 
   const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
   const [activeTab, setActiveTab] = useState<'evaluated' | 'disputes' | 'reviewed'>(
@@ -64,10 +67,10 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   // Evaluated Chats State
   const [entries, setEntries] = useState<IQSScoreEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(true);
-  const [expandedEvalId, setExpandedEvalId] = useState<string | null>(null);
+  const [expandedEvalId, setExpandedEvalId] = useState<string | null>(open?.row ?? null);
 
   // Filters state for Evaluated Chats
-  const [chatIdSearch, setChatIdSearch] = useState(targetChatId);
+  const [chatIdSearch, setChatIdSearch] = useState(open?.id ?? targetChatId);
   const [disposition, setDisposition] = useState('');
   const [subDisposition, setSubDisposition] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -102,15 +105,15 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
   const [reviewedDisputes, setReviewedDisputes] = useState<DisputeRow[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
   const [loadingReviewed, setLoadingReviewed] = useState(true);
-  const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(null);
+  const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(open?.row ?? null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Disputes filter state
-  const [pendingSearch, setPendingSearch] = useState('');
+  const [pendingSearch, setPendingSearch] = useState(open?.id ?? '');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
 
-  const [reviewedSearch, setReviewedSearch] = useState('');
+  const [reviewedSearch, setReviewedSearch] = useState(open?.id ?? '');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
   const [reviewedToFilter, setReviewedToFilter] = useState('');
@@ -332,7 +335,7 @@ export default function MyQualityChatsPage({ agentName, initialTab: propInitialT
                 dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); }),
               ],
               onReset: () => { setChatIdSearch(''); setDisposition(''); setSubDisposition(''); setDateFrom(''); setDateTo(''); setCsat(''); setQualityParam(''); setCompliance(''); setIqsMin(''); setIqsMax(''); },
-              search: chatIdSearch, onSearch: setChatIdSearch,
+              search: chatIdSearch, onSearch: setChatIdSearch, placeholder: 'Search ID, phone or email…',
             }}
             paging={{ ...serverPaging, pageItems: sortChats(evaluatedRows, sort), pages: serverPaging.pageCount(totalEntries), total: totalEntries }}
             sort={sort}

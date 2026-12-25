@@ -74,6 +74,7 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
       collapsed={collapsed}
       onToggle={toggle}
       account={account}
+      searchAs={can('quality:analytics:access') ? role : undefined}
       modals={<TLTools tool={tool} onClose={closeTool} notesKey={{ admin: 'wint_admin_notes', agent: 'wint_dhanush_notes', tl: 'wint_harsh_notes', quality: 'wint_qa_notes' }[role]} />}
     >
         {can('chat:access') && link('chat', '/chat', 'IR Assistant')}

@@ -3,6 +3,7 @@ import { chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { requireRole } from '@/lib/api-guard';
 import { ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { query } from '@/lib/cx/db';
+import { chatSearchSql } from '@/lib/chat-search';
 import { isBotAgent } from '@/lib/cx/bots';
 import { getAgentNamesByTL } from '@/lib/robylon/db';
 import { log, withLogging } from '@/lib/log';
@@ -41,6 +42,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
 
   const { searchParams } = new URL(req.url);
 
+  const config = await readConfig();
+
   // Resolve TL / QA / Admin agents
   let agentNames: string[];
   if (role === 'admin' || role === 'quality') {
@@ -56,7 +59,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       agentNames = rows.map(r => r.name);
     }
   } else {
-    const config = await readConfig();
     const configUser = config.users.find(u => (u.email || u.username || '').toLowerCase() === email.toLowerCase());
     let tlAgentName = configUser?.agentName;
     if (!tlAgentName && email) {
@@ -84,7 +86,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let paramIdx = 2;
   let extraWhere = '';
 
-  const config = await readConfig();
   const map = config.qaDispositionMap ?? [];
   const qaEntry = map.find(e => e.email.toLowerCase() === email.toLowerCase());
 
@@ -104,8 +105,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
 
   const chatId = searchParams.get('chatId') || searchParams.get('chat_id');
   if (chatId) {
-    extraWhere += ` AND c.id LIKE $${paramIdx++}`;
-    sqlParams.push(`${chatId.trim()}%`);
+    const add = (v: string) => { sqlParams.push(v); return `$${paramIdx++}`; };
+    const byId = () => `c.id LIKE ${add(`${chatId.trim()}%`)}`;
+    extraWhere += ` AND ${chatSearchSql(chatId, byId, add)}`;
   }
 
   const from = searchParams.get('from');
@@ -166,18 +168,17 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const baseWhere = `a.name = ANY($1)`;
   const t0 = Date.now();
 
-  const [countRow] = await query<{ total: string }>(
+  const countPromise = query<{ total: string }>(
     `SELECT COUNT(*) AS total
      FROM conversations c
      JOIN iqs_scores i ON i.chat_id = c.id
      LEFT JOIN agents a ON a.id = c.agent_id
      WHERE ${baseWhere}${extraWhere}`,
-    sqlParams
+    [...sqlParams]
   );
-  const total = parseInt(countRow?.total ?? '0');
 
   sqlParams.push(limit, offset);
-  const rows = await query<{
+  const rowsPromise = query<{
     chat_id: string; agent_id: number | null; agent_name: string | null; iqs_score: string;
     closed_at: string; disposition: string; sub_disposition: string | null;
     csat_score: string | null; parameters: any; mobile_number: string | null;
@@ -201,6 +202,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
      LIMIT $${paramIdx} OFFSET $${paramIdx + 1}`,
     sqlParams
   );
+  const [[countRow], rows] = await Promise.all([countPromise, rowsPromise]);
+  const total = parseInt(countRow?.total ?? '0');
 
   log.info(ROUTE, 'query', { total, page, limit, agentCount: agentNames.length, durationMs: Date.now() - t0 });
 

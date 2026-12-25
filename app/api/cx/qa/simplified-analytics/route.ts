@@ -192,7 +192,7 @@ export async function GET(req: NextRequest) {
   const flagsPromise = safe(
     (async () => {
       const owner = await getDisputeOwner();
-      const rawFlags = await storeGetIQSFlags();
+      const rawFlags = await storeGetIQSFlags({ kind: 'items', statuses: ['tl_forwarded', 'pending', 'ir_pending_tl'] });
       let parsed: IQSFlag[] = rawFlags
         .map((r) => {
           try {

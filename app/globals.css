@@ -336,7 +336,7 @@ body:has(.quality-shell-sidebar.collapsed) .topbar { padding-left: calc(16px + 5
 .quality-shell-sidebar-head:has(.ws-root) { padding-left: 8px; margin-bottom: 4px; } /* tile centre lines up with the nav icons */
 .quality-shell-sidebar-toggle { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text-3); cursor: pointer; }
 .quality-shell-sidebar-toggle svg { width: 16px; height: 16px; }
-.sb-search { margin-left: auto; }
+.tl-nav .sb-search { flex-shrink: 0; margin-bottom: 8px; }
 .quality-shell-sidebar-toggle:hover { background: var(--sb-hover); color: var(--qa-text); }
 /* Collapsed rail: the logo, which turns into the open button on hover or keyboard focus. */
 .sb-logo { border-radius: 8px; color: var(--qa-text); }
@@ -972,9 +972,13 @@ select:not([multiple]):not(.hrms *) {
 .cmdk::backdrop { background: rgba(0,0,0,.25); }
 .cmdk input:is(input, :focus-visible):not(.hrms *) { width: 100%; height: 52px; padding: 0 18px; border: 0; border-bottom: 1px solid var(--qa-border-sub); border-radius: 0; outline: 0; background: transparent; color: var(--qa-text); font: inherit; font-size: 16px; }
 .cmdk input::placeholder { color: var(--qa-text-3); }
-.cmdk-list { max-height: 380px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; }
+.cmdk-body { max-height: 380px; overflow-y: auto; }
+.cmdk-list { margin: 0; padding: 6px; list-style: none; }
+.cmdk-group { padding: 10px 12px 4px; font-size: 12px; color: var(--qa-text-3); }
 .cmdk-item { display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; }
 .cmdk-item[aria-selected="true"] { background: var(--qa-fill-light); }
 .cmdk-item span { display: inline-flex; color: var(--qa-text-3); }
+.cmdk-item b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cmdk-item small { flex-shrink: 0; margin-left: auto; font-size: 12px; font-weight: 400; color: var(--qa-text-3); }
 .cmdk-item svg { width: 16px; height: 16px; }
 .cmdk-empty { padding: 28px 12px; text-align: center; font-size: 13px; color: var(--qa-text-3); }

@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenTarget } from '@/lib/quality-search';
 import { useState, useEffect, useCallback } from 'react';
 import type { TLDisputeRow } from '@/app/api/cx/tl/disputes/route';
 import { isJunkDisposition } from '@/lib/quality';
@@ -40,9 +41,12 @@ interface TLQualityCallsProps {
   initialTab?: 'evaluated' | 'disputes' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
   hideHeader?: boolean;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false }: TLQualityCallsProps = {}) {
+export default function TLQualityCallsPage({ initialTab, mode = 'all', hideHeader = false, open }: TLQualityCallsProps = {}) {
+  const propInitialTab = (open?.tab as typeof initialTab) || initialTab;
   const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
   const [activeTab, setActiveTab] = useState<'evaluated' | 'disputes' | 'reviewed'>(
     mode === 'evaluated-only'
@@ -55,10 +59,10 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   // Evaluated Calls State
   const [entries, setEntries] = useState<CallScoreEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(true);
-  const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const [expandedCallId, setExpandedCallId] = useState<string | null>(open?.row ?? null);
 
   // Filters State for Evaluated Calls
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(open?.id ?? '');
   const [agentFilter, setAgentFilter] = useState('');
   const [agentsList, setAgentsList] = useState<string[]>([]);
   const [dateFrom, setDateFrom] = useState('');
@@ -76,7 +80,7 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   const [mappedDisputeAgents, setMappedDisputeAgents] = useState<string[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
   const [loadingReviewed, setLoadingReviewed] = useState(true);
-  const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(null);
+  const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(open?.row ?? null);
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // 'tl': this TL resolves IR disputes by updating the scores in the panel (no Forward to QA). 'qa': the old flow.
@@ -84,11 +88,11 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
 
   // Filter state for Disputes
   const [pendingAgentFilter, setPendingAgentFilter] = useState('');
-  const [pendingSearch, setPendingSearch] = useState('');
+  const [pendingSearch, setPendingSearch] = useState(open?.id ?? '');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
 
-  const [reviewedSearch, setReviewedSearch] = useState('');
+  const [reviewedSearch, setReviewedSearch] = useState(open?.id ?? '');
   const [reviewedAgentFilter, setReviewedAgentFilter] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
@@ -135,13 +139,13 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
   }, [fetchEvaluatedCalls]);
 
   // Fetch Disputes
-  const fetchDisputes = useCallback(async () => {
-    setLoadingPending(true);
-    setLoadingReviewed(true);
+  const fetchDisputes = useCallback(async ({ q = '', silent = false } = {}) => {
+    if (!silent) { setLoadingPending(true); setLoadingReviewed(true); }
+    const only = q && `&q=${encodeURIComponent(q)}`;
     try {
       const [pRes, rRes] = await Promise.all([
-        fetch('/api/cx/tl/disputes?status=pending&type=calls'),
-        fetch('/api/cx/tl/disputes?status=resolved&type=calls'),
+        fetch(`/api/cx/tl/disputes?status=pending&type=calls${only}`),
+        fetch(`/api/cx/tl/disputes?status=resolved&type=calls${only}`),
       ]);
       const [pData, rData] = await Promise.all([pRes.json(), rRes.json()]);
 
@@ -160,17 +164,18 @@ export default function TLQualityCallsPage({ initialTab: propInitialTab, mode = 
           : [];
       setMappedDisputeAgents(avail);
     } catch {
-      setPendingDisputes([]);
-      setReviewedDisputes([]);
+      if (!silent) { setPendingDisputes([]); setReviewedDisputes([]); }
     } finally {
       setLoadingPending(false);
       setLoadingReviewed(false);
     }
   }, []);
 
+  // The whole list is slow to load, so an item chosen in the search is loaded first and the rest follows behind it.
+  const openId = open?.id;
   useEffect(() => {
-    fetchDisputes();
-  }, [fetchDisputes]);
+    (async () => { if (openId) await fetchDisputes({ q: openId }); await fetchDisputes({ silent: Boolean(openId) }); })();
+  }, [fetchDisputes, openId]);
 
   const handleForwardToQA = async (flagId: string) => {
     setActioningId(flagId);

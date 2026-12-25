@@ -5,6 +5,7 @@ import CollapseIcon from '@/components/shell/CollapseIcon';
 import CommandMenu from '@/components/shell/CommandMenu';
 import WorkspaceSwitcher, { WorkspaceIcon, useWorkspace } from '@/components/WorkspaceSwitcher';
 import { uiZoom } from '@/lib/ui-zoom';
+import type { SearchRole } from '@/lib/quality-search';
 
 /** Collapsed state shared by every sidebar (same storage key). */
 export function useSidebarCollapsed() {
@@ -25,10 +26,10 @@ export function useSidebarCollapsed() {
 
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.userAgent);
 
-/** The one sidebar frame for CX and PCG: brand, search (⌘K) and collapse on top, rows, account at the foot.
+/** The one sidebar frame for CX and PCG: brand, collapse and search (⌘K) on top, rows, account at the foot. `searchAs` lets the search find chats, calls and e-mails too.
  *  Collapsed, it is an icon rail: the logo turns into the open button on hover, and every row names itself in a tooltip. */
-export default function SidebarShell({ collapsed, onToggle, account, modals, children }: {
-  collapsed: boolean; onToggle: () => void; account: ReactNode; modals?: ReactNode; children: ReactNode;
+export default function SidebarShell({ collapsed, onToggle, account, modals, searchAs, children }: {
+  collapsed: boolean; onToggle: () => void; account: ReactNode; modals?: ReactNode; searchAs?: SearchRole; children: ReactNode;
 }) {
   const { domain } = useWorkspace();
   const [tip, setTip] = useState<{ label: string; keys?: string; top: number; left: number } | null>(null);
@@ -71,20 +72,19 @@ export default function SidebarShell({ collapsed, onToggle, account, modals, chi
     >
       <div className="quality-shell-sidebar-head">
         {!collapsed && <WorkspaceSwitcher />}
-        {!collapsed && (
-          <button type="button" className="quality-shell-sidebar-toggle sb-search" onClick={() => setSearching(true)} aria-label="Go to page">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.9-3.9" /></svg>
-          </button>
-        )}
         <button type="button" className={`quality-shell-sidebar-toggle sb-toggle${collapsed ? ' sb-logo' : ''}`} onClick={onToggle} aria-label={collapsed ? 'Open sidebar' : 'Close sidebar'} aria-expanded={!collapsed}>
           {collapsed && <WorkspaceIcon domain={domain} />}
           <CollapseIcon />
         </button>
       </div>
+      <button type="button" className="quality-shell-sidebar-link quality-shell-sidebar-btn sb-search" onClick={() => setSearching(true)} aria-label="Search">
+        <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.9-3.9" /></svg></span>
+        <span className="quality-shell-sidebar-label">Search</span>
+      </button>
       <div className="tl-nav-scroll" onScroll={hideTip}>{children}</div>
       <div className="tl-nav-foot">{account}</div>
       {modals}
-      {searching && <CommandMenu onClose={() => setSearching(false)} />}
+      {searching && <CommandMenu role={searchAs} onClose={() => setSearching(false)} />}
       {tip && <div className="sb-tip" role="tooltip" style={{ top: tip.top, left: tip.left }}>{tip.label}{tip.keys && <kbd>{tip.keys}</kbd>}</div>}
     </nav>
   );

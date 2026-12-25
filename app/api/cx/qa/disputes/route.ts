@@ -111,7 +111,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   // Default: returns all open disputes awaiting review (both forwarded to TL and forwarded to QA)
   const disputeStatusParam = searchParams.get('dispute_status') || searchParams.get('disputeStatus') || searchParams.get('status');
   const owner = await getDisputeOwner();
-  const rawFlags = await storeGetIQSFlags();
+  const rawFlags = await storeGetIQSFlags({ search: searchParams.get('q'), kind: 'items' });
   const pendingFlags: IQSFlag[] = rawFlags
     .map(r => { try { return JSON.parse(r) as IQSFlag; } catch { return null; } })
     .filter((f): f is IQSFlag => {
@@ -215,7 +215,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
                 cr.call_sub_disposition AS sub_disposition,
                 ce.iqs_percent, ce.iqs_scores AS parameters,
                 ce.gates,
-                ce.reviewed_by, cr.duration_seconds, cr.transcript,
+                ce.reviewed_by, cr.duration_seconds,
+                CASE WHEN cr.duration_seconds > 0 THEN NULL ELSE cr.transcript END AS transcript, -- only read for a missing duration
                 COALESCE(ct_cr.phone, ct_c.phone) AS mobile_number
          FROM call_evaluations ce
          JOIN call_recordings cr ON cr.id = ce.call_id
@@ -239,7 +240,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let callRecordings: any[] = [];
   if (chatIds.length > 0) {
     const sql = `
-      SELECT id, chat_id, contact_id, called_at, transcript, recording_url
+      SELECT id, chat_id, contact_id, called_at, recording_url,
+             -- a transcript is about 13 KB and only "is there one" is asked below
+             CASE jsonb_typeof(transcript) WHEN 'array' THEN CASE WHEN jsonb_array_length(transcript) > 0 THEN '[1]'::jsonb END WHEN 'string' THEN transcript END AS transcript
       FROM call_recordings
       WHERE chat_id = ANY($1)
          ${contactIds.length > 0 ? `OR contact_id = ANY($2)` : ''}

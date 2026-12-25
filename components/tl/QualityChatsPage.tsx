@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenTarget } from '@/lib/quality-search';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { TLChatRow } from '@/app/api/cx/tl/chats/route';
@@ -17,7 +18,7 @@ import { useSort } from '@/components/quality/sort';
 
 /** A team lead's chats and disputes. The table is the shared ChatQueue; this page loads the team's data and offers override, resolve and forward. */
 
-function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: number) => void }) {
+function EvaluatedChatsSection({ onTotalChange, open }: { onTotalChange?: (count: number) => void; open?: OpenTarget }) {
   const searchParams = useSearchParams();
   const targetChatId = searchParams.get('chatId') || searchParams.get('chat_id') || '';
 
@@ -25,10 +26,10 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
   const [total, setTotal] = useState(0);
   const [agents, setAgents] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
 
   // Filters
-  const [chatIdSearch, setChatIdSearch] = useState(targetChatId);
+  const [chatIdSearch, setChatIdSearch] = useState(open?.id ?? targetChatId);
   const [agent, setAgent] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -147,7 +148,8 @@ function EvaluatedChatsSection({ onTotalChange }: { onTotalChange?: (count: numb
 // dispute on to QA (TL has no scoring power, so there's no self-resolve option).
 // 'resolved': read-only history of disputes already forwarded or given a final
 // decision by QA.
-function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resolved'; onTotalChange?: (count: number) => void }) {
+function DisputesSection({ status, onTotalChange, open }: { status: 'pending' | 'resolved'; onTotalChange?: (count: number) => void; open?: OpenTarget }) {
+  const openId = open?.id;
   const [disputes, setDisputes] = useState<TLDisputeRow[]>([]);
   const [mappedAgents, setMappedAgents] = useState<string[]>([]);
   const [definedTopics, setDefinedTopics] = useState<string[]>([]);
@@ -155,12 +157,12 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
   // 'tl': this TL resolves IR disputes by updating the scores in the panel (no Forward to QA). 'qa': the old flow.
   const [ownerTl, setOwnerTl] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
   const [actioning, setActioning] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Filters
-  const [chatSearch, setChatSearch] = useState('');
+  const [chatSearch, setChatSearch] = useState(open?.id ?? '');
   const [agentFilter, setAgentFilter] = useState('');
   const [outcomeFilter, setOutcomeFilter] = useState('');
   const [fromFilter, setFromFilter] = useState('');
@@ -168,9 +170,9 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
 
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    const load = async (q = '') => {
       try {
-        const res = await fetch(`/api/cx/tl/disputes?status=${status}&type=chats`);
+        const res = await fetch(`/api/cx/tl/disputes?status=${status}&type=chats${q && `&q=${encodeURIComponent(q)}`}`);
         if (!res.ok) return;
         const data = await res.json();
         if (!cancelled) {
@@ -185,9 +187,11 @@ function DisputesSection({ status, onTotalChange }: { status: 'pending' | 'resol
       } finally {
         if (!cancelled) setLoading(false);
       }
-    })();
+    };
+    // The whole list is slow to load, so an item chosen in the search is loaded first and the rest follows behind it.
+    (async () => { if (openId) await load(openId); if (!cancelled) await load(); })();
     return () => { cancelled = true; };
-  }, [status, onTotalChange]);
+  }, [status, onTotalChange, openId]);
 
   const agents = Array.from(
     new Set([...mappedAgents, ...disputes.map(d => d.agentName)].filter(Boolean))
@@ -367,13 +371,15 @@ interface QualityChatsProps {
   initialTab?: 'evaluated' | 'disputes' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
   hideHeader?: boolean;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
 // ─── Root page ────────────────────────────────────────────────────────────────
-export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false }: QualityChatsProps = {}) {
+export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false, open }: QualityChatsProps = {}) {
   const searchParams = useSearchParams();
   const queryTab = searchParams.get('tab') as Tab | null;
-  const initialTab = propInitialTab || queryTab;
+  const initialTab = (open?.tab as Tab) || propInitialTab || queryTab;
 
   const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
   const [tab, setTab] = useState<Tab>(
@@ -407,18 +413,18 @@ export default function QualityChatsPage({ initialTab: propInitialTab, mode = 'a
       {/* Tab Contents */}
       {(mode === 'all' || mode === 'evaluated-only') && (
         <div style={{ display: tab === 'evaluated' ? 'block' : 'none' }}>
-          <EvaluatedChatsSection onTotalChange={setEvaluatedCount} />
+          <EvaluatedChatsSection open={open} onTotalChange={setEvaluatedCount} />
         </div>
       )}
 
       {(mode === 'all' || mode === 'disputes-only') && (
         <>
           <div style={{ display: tab === 'disputes' ? 'block' : 'none' }}>
-            <DisputesSection status="pending" onTotalChange={setDisputeCount} />
+            <DisputesSection open={open} status="pending" onTotalChange={setDisputeCount} />
           </div>
 
           <div style={{ display: tab === 'reviewed' ? 'block' : 'none' }}>
-            <DisputesSection status="resolved" onTotalChange={setReviewedCount} />
+            <DisputesSection open={open} status="resolved" onTotalChange={setReviewedCount} />
           </div>
         </>
       )}

@@ -141,7 +141,7 @@ export async function PATCH(req: NextRequest) {
       // Synchronize with iqs_flags if there is an open dispute for this chat
       try {
         const { storeGetIQSFlags, storeUpdateIQSFlag } = await import('@/lib/store');
-        const raw = await storeGetIQSFlags();
+        const raw = await storeGetIQSFlags({ ids: [String(chatId)] });
         const allFlags = raw.map(r => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
         const activeFlags = allFlags.filter((f: any) => f.chatId === chatId && (f.status === 'pending' || f.status === 'ir_pending_tl' || f.status === 'tl_forwarded'));
         for (const flag of activeFlags) {

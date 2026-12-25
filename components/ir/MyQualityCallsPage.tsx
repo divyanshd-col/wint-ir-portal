@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenTarget } from '@/lib/quality-search';
 import { useState, useEffect, useCallback } from 'react';
 import { isJunkDisposition } from '@/lib/quality';
 import { scoreChange } from '@/lib/score-change';
@@ -66,9 +67,12 @@ interface Props {
   agentName: string;
   initialTab?: 'evaluated' | 'disputes' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated', mode = 'all' }: Props) {
+export default function MyQualityCallsPage({ agentName, initialTab: propInitialTab = 'evaluated', mode = 'all', open }: Props) {
+  const initialTab = (open?.tab as typeof propInitialTab) || propInitialTab;
   const [activeTab, setActiveTab] = useState<'evaluated' | 'disputes' | 'reviewed'>(
     mode === 'evaluated-only'
       ? 'evaluated'
@@ -80,10 +84,10 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   // Evaluated Calls State
   const [entries, setEntries] = useState<CallScoreEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(true);
-  const [expandedCallId, setExpandedCallId] = useState<string | null>(null);
+  const [expandedCallId, setExpandedCallId] = useState<string | null>(open?.row ?? null);
 
   // Filters state
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(open?.id ?? '');
   const [disposition, setDisposition] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -100,15 +104,15 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   const [reviewedDisputes, setReviewedDisputes] = useState<DisputeRow[]>([]);
   const [loadingPending, setLoadingPending] = useState(true);
   const [loadingReviewed, setLoadingReviewed] = useState(true);
-  const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(null);
+  const [expandedDisputeId, setExpandedDisputeId] = useState<string | null>(open?.row ?? null);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   // Filter state for Disputes
-  const [pendingSearch, setPendingSearch] = useState('');
+  const [pendingSearch, setPendingSearch] = useState(open?.id ?? '');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
 
-  const [reviewedSearch, setReviewedSearch] = useState('');
+  const [reviewedSearch, setReviewedSearch] = useState(open?.id ?? '');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
   const [reviewedToFilter, setReviewedToFilter] = useState('');

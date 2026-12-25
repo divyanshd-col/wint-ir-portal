@@ -55,7 +55,7 @@ export default function ChatQueue<D>({ view, loading, loadingLabel, emptyText, n
   loadingLabel: string;
   emptyText: string;
   notice?: React.ReactNode;
-  filters: { leading?: React.ReactNode; items: FilterItem[]; onReset: () => void; search: string; onSearch: (v: string) => void };
+  filters: { leading?: React.ReactNode; items: FilterItem[]; onReset: () => void; search: string; onSearch: (v: string) => void; placeholder?: string };
   paging: { pageItems: ChatRow<D>[]; total: number; page: number; pages: number; setPage: (p: number) => void; pageSize: number; setPageSize: (n: number) => void };
   sort: SortState;
   onSort: (key: string) => void;
@@ -81,7 +81,7 @@ export default function ChatQueue<D>({ view, loading, loadingLabel, emptyText, n
       <QueueBar
         count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
         pageSize={paging.pageSize} onPageSize={paging.setPageSize}
-        placeholder="Search chat ID…"
+        placeholder={view === 'evaluated' ? 'Search ID or phone…' : 'Search chat ID…'}
         {...filters}
       />
       <div style={{ overflowX: 'auto' }}>

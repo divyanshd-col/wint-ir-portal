@@ -1,3 +1,4 @@
+import { chatSearchSql } from '@/lib/chat-search';
 import { callSearchTerms } from '../call-search';
 import { callComplianceFailedSql, chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { query } from '@/lib/cx/db';
@@ -197,8 +198,22 @@ export async function getAgentTLByName(agentName: string): Promise<string | null
 }
 
 
-/** Returns agent names whose tl_name matches (case-insensitive, handles email or user name). */
+const TEAM_TTL_MS = 30_000; // as for skills (lib/skills.ts): every list, search and dispute asks for the same team
+const teams = new Map<string, { at: number; names: Promise<string[]> }>();
+
+/** Returns agent names whose tl_name matches (case-insensitive, handles email or user name). A team change shows within 30 seconds. */
 export async function getAgentNamesByTL(tlIdentifier: string): Promise<string[]> {
+  const key = (tlIdentifier ?? '').trim().toLowerCase();
+  let hit = teams.get(key);
+  if (!hit || Date.now() - hit.at > TEAM_TTL_MS) {
+    hit = { at: Date.now(), names: readTeam(tlIdentifier) };
+    teams.set(key, hit);
+    hit.names.catch(() => teams.delete(key));
+  }
+  return [...await hit.names];
+}
+
+async function readTeam(tlIdentifier: string): Promise<string[]> {
   if (!tlIdentifier) return [];
   const normalized = tlIdentifier.trim().toLowerCase();
 
@@ -642,6 +657,8 @@ export interface GetScoredConversationsOptions {
   complianceFailed?: boolean;
   minUserMessages?: number;
   chatIdSearch?: string;
+  /** Let chatIdSearch also match the investor's phone; 'whole' (one agent's own chats): phone or email, typed in full (lib/chat-search.ts). */
+  contactSearch?: 'part' | 'whole';
   excludeNil?: boolean;
   sortBy?: 'recently_evaluated' | 'closed_at';
 }
@@ -743,8 +760,9 @@ function buildFilters(opts: GetScoredConversationsOptions = {}): { conditions: s
     conditions.push(`(c.raw_payload->'counts'->>'user_message_count')::int >= $${params.length}`);
   }
   if (opts.chatIdSearch) {
-    params.push(`%${opts.chatIdSearch.trim()}%`);
-    conditions.push(`c.id LIKE $${params.length}`);
+    const add = (v: string) => `$${params.push(v)}`;
+    const byId = () => `c.id LIKE ${add(`%${opts.chatIdSearch!.trim()}%`)}`;
+    conditions.push(opts.contactSearch ? chatSearchSql(opts.chatIdSearch, byId, add, { wholeOnly: opts.contactSearch === 'whole' }) : byId());
   }
   if (opts.excludeNil) {
     conditions.push(`s.iqs_score IS NOT NULL`);

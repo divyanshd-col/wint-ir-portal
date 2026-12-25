@@ -51,14 +51,15 @@ export interface EmailItem extends EmailOutcomeItem {
   qa_name?: string;
   thread_summary?: any;
   internal_notes?: InternalNote[];
-  latest_three_replies?: Array<{
-    id: string;
+  /** The reply that was scored, as it was sent. */
+  evaluated_reply?: {
     sentAt: string;
     authorName: string;
     authorRole: 'customer' | 'agent' | 'ai';
-    content: string;
+    /** Only when it is not agent_reply_text. */
+    content?: string;
     attachments?: Array<{ filename: string; contentType: string; url?: string; inline?: boolean }>;
-  }>;
+  };
 }
 
 export type EmailView = 'evaluated' | 'raised' | 'reviewed';

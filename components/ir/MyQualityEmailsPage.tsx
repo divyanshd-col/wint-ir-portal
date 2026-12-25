@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenTarget } from '@/lib/quality-search';
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
 import { listItem, periodItem, rangeItem, QueueTabs, QueueTab } from '@/components/quality/FilterMenu';
@@ -18,15 +19,18 @@ interface Props {
   agentName: string;
   initialTab?: 'evaluated' | 'disputes' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
 const isReviewedDispute = (item: EmailItem) => ['Resolved', 'Rejected', 'TL_Resolved'].includes(item.dispute_status ?? '');
 
-export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated', mode = 'all' }: Props) {
+export default function MyQualityEmailsPage({ agentName, initialTab: propInitialTab = 'evaluated', mode = 'all', open }: Props) {
+  const initialTab = (open?.tab as typeof propInitialTab) || propInitialTab;
   const emailParams = useEmailParameters();
   const [items, setItems] = useState<EmailItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
   const [activeTab, setActiveTab] = useState<'evaluated' | 'disputes' | 'reviewed'>(
     mode === 'evaluated-only'
       ? 'evaluated'
@@ -37,7 +41,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
 
   // Filters
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(open?.id ?? '');
   const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
@@ -252,7 +256,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
           ) : view === 'reviewed' ? EMAIL_OUTCOMES[emailOutcome(item)] : disputeLabel(item.dispute_status)}
         >
           {item => {
-            const sent = item.latest_three_replies?.find(r => r.id === item.message_id);
+            const sent = item.evaluated_reply;
             const composing = !isDisputed(item) && disputingId === item.message_id;
             return (
               <EmailDetail

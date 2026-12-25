@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
   const { flagId, disposition } = body;
   if (!flagId) return NextResponse.json({ error: 'flagId required' }, { status: 400 });
 
-  const rawFlags = await storeGetIQSFlags();
+  const rawFlags = await storeGetIQSFlags({ ids: [flagId] });
   const flag = rawFlags
     .map(r => { try { return JSON.parse(r); } catch { return null; } })
     .find((f: any) => f && f.id === flagId);

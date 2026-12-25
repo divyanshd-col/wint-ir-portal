@@ -182,11 +182,11 @@ export async function GET() {
   const { session, response } = await requireRole(['admin', 'quality', 'tl', 'agent']);
   if (response) return response;
 
-  const raw = await storeGetIQSFlags();
-  const flags: IQSFlag[] = raw.map(r => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
-
   const role = (session.user as any)?.role;
   const email = (session.user as any)?.email || '';
+
+  const raw = await storeGetIQSFlags(role === 'agent' ? { agentEmail: email } : {});
+  const flags: IQSFlag[] = raw.map(r => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
 
   if (role === 'agent') {
     return NextResponse.json({ flags: flags.filter(f => f.agentEmail === email) });
@@ -276,7 +276,7 @@ export async function PATCH(req: NextRequest) {
   // Agent can cancel their own ir_pending_tl flag
   if (action === 'cancel' || status === 'cancelled') {
     if (role !== 'agent' && role !== 'admin') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    const raw = await storeGetIQSFlags();
+    const raw = await storeGetIQSFlags({ ids: [String(id)] });
     const flags = raw.map(r => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
     const flag = flags.find((f: any) => f.id === id);
     if (!flag) return NextResponse.json({ error: 'Flag not found' }, { status: 404 });

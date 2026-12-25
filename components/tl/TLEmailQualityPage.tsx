@@ -1,5 +1,6 @@
 'use client';
 
+import type { OpenTarget } from '@/lib/quality-search';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
 import { agentItem, listItem, periodItem, rangeItem, QueueTabs, QueueTab } from '@/components/quality/FilterMenu';
@@ -36,33 +37,36 @@ const raisedBy = (item: EmailItem, me?: string | null) => ({
   raisedByName: item.flag_author_name || (item.raised_by_role === 'tl' ? (me || 'Team Lead') : item.agent_name),
 });
 
-function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: 'tl_pending' | 'tl_history'; period: PeriodState; onPeriod: (v: PeriodState) => void; onChanged: () => void }) {
+function EmailDisputesSection({ queue, period, onPeriod, onChanged, open }: { open?: OpenTarget; queue: 'tl_pending' | 'tl_history'; period: PeriodState; onPeriod: (v: PeriodState) => void; onChanged: () => void }) {
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
   const [rows, setRows] = useState<EmailItem[]>([]);
   const [mappedAgents, setMappedAgents] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
   const [actioning, setActioning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [topics, setTopics] = useState<string[]>([]);
   const [topicPick, setTopicPick] = useState<Record<string, string>>({});
   // 'tl': this TL resolves IR disputes (with an updated score), no Forward to QA. 'qa': the old flow.
   const [ownerTl, setOwnerTl] = useState(false);
-  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketSearch, setTicketSearch] = useState(open?.id ?? '');
   const [agentFilter, setAgentFilter] = useState('');
   const [outcomeFilter, setOutcomeFilter] = useState('');
   const pending = queue === 'tl_pending';
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // The list is slow and stops at 50, so an item chosen in the search is loaded first and stays when the rest arrives.
+  const openId = open?.id;
+  const load = useCallback(async (search = '', keep = '') => {
+    if (!keep) setLoading(true);
     try {
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
-      const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '50' });
+      const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '50', ...(search && { search }) });
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
       if (data.ok) {
-        setRows(data.items || []);
+        const items: EmailItem[] = data.items || [];
+        setRows(had => [...items, ...(keep ? had.filter(h => !items.some(i => i.id === h.id)) : [])]);
         setOwnerTl(data.disputesOwner === 'tl');
         if (Array.isArray(data.availableAgents)) {
           setMappedAgents(data.availableAgents);
@@ -75,7 +79,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
     }
   }, [queue, period]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { (async () => { if (openId) await load(openId); await load('', openId); })(); }, [load, openId]);
   useEffect(() => {
     fetch('/api/cx/tl/topics').then(r => r.json()).then(d => setTopics(d.topics || [])).catch(() => { });
   }, []);
@@ -139,7 +143,7 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
   const paging = usePaging(sortEmails(shown, sort, view, dateOf), `${queue}|${ticketSearch}|${agentFilter}|${outcomeFilter}|${period.period}|${period.customFrom}|${period.customTo}`);
 
   // TLs own disputes: resolve them right here with the full parameter-by-parameter panel (the one QA uses), not on another page.
-  if (pending && ownerTl) return <EmailEvaluationPage embedded onResolved={onChanged} />;
+  if (pending && ownerTl) return <EmailEvaluationPage embedded open={open} onResolved={onChanged} />;
 
   return (
     <>
@@ -291,9 +295,12 @@ interface TLEmailQualityProps {
   initialTab?: 'evaluated' | 'raised' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
   hideHeader?: boolean;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false }: TLEmailQualityProps = {}) {
+export default function TLEmailQualityPage({ initialTab, mode = 'all', hideHeader = false, open }: TLEmailQualityProps = {}) {
+  const propInitialTab = (open?.tab as typeof initialTab) || initialTab;
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
   const [agents, setAgents] = useState<AgentBreakdown[]>([]);
@@ -311,14 +318,14 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         : defaultTab
   );
   const [counts, setCounts] = useState<{ evaluated: number; raised: number; reviewed: number } | null>(null);
-  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketSearch, setTicketSearch] = useState(open?.id ?? '');
   const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
   const [disputeFilter, setDisputeFilter] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
   const [serverTotal, setServerTotal] = useState(0);
   const serverPaging = useServerPaging(`${selectedAgent}|${ticketSearch}|${complianceFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -404,8 +411,8 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         <QueueTab active={tab === 'reviewed'} onClick={() => setTab('reviewed')} count={counts?.reviewed}>Reviewed Disputes</QueueTab>
       </>)}>
 
-      {(mode === 'all' || mode === 'disputes-only') && tab === 'raised' && <EmailDisputesSection queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
-      {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
+      {(mode === 'all' || mode === 'disputes-only') && tab === 'raised' && <EmailDisputesSection open={open?.tab === tab ? open : undefined} queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
+      {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection open={open?.tab === tab ? open : undefined} queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
 
       {(mode === 'all' || mode === 'evaluated-only') && tab === 'evaluated' && (
         <EmailQueue

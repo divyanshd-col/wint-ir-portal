@@ -42,7 +42,8 @@ before writing anything new. Detail: `docs/UI_COMPONENT_GUIDE.md`.
 - One sidebar per workspace: `components/tl/TLNav.tsx` (CX) and `components/admin/PcgNav.tsx`
   (PCG), both on `components/shell/SidebarShell.tsx`. Add a row there; no per-page header or
   second sidebar. The ⌘K menu (`components/shell/CommandMenu.tsx`) lists the rows the sidebar drew, so it
-  needs no entry of its own.
+  needs no entry of its own. It also searches chats, calls, emails and disputes (`lib/quality-search.ts`), only through the
+  list APIs the role already uses. A list opens the chosen row from its `open` prop (`useOpenTarget` in `components/ir/ViewHeader.tsx`).
 - The page is one rounded panel (`--page-bg`) inside a grey frame (`--sb-bg`), drawn in `app/topbar.css`.
   Do not put a second page-sized card inside it. Anything sticky starts at `top: var(--frame-gap)`.
 

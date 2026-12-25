@@ -195,7 +195,7 @@ export default function ChatEvalTable({ leadingFilter, dispositions, onCountChan
           dateItem(customFrom, customTo, (f, t) => { setCustomFrom(f); setCustomTo(t); }),
         ]}
         onReset={() => { setChatIdSearch(''); setDispFilter([]); setSubDispFilter([]); setIqsMin(''); setIqsMax(''); setCsatFilter([]); setParamFail(''); setCompliance(''); setStatusFilter(''); setCallsFilter('all'); setCustomFrom(''); setCustomTo(''); }}
-        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
+        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search ID or phone…"
         pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
       />
 
