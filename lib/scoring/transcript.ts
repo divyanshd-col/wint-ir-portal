@@ -13,7 +13,11 @@ export interface RobyMessage {
   is_internal?: boolean;
 }
 
-export function parseRobyTimestamp(ts: string, year: number, fallbackVal: string = ''): string {
+/**
+ * Robylon message times are IST with no year ("Dec 25, 12:06 PM"). `near` is a known time in the
+ * same chat (its start or close); the message gets the year that puts it closest to that.
+ */
+export function parseRobyTimestamp(ts: string, near: string | Date, fallbackVal: string = ''): string {
   try {
     const match = (ts || '').match(/^(\w+)\s+(\d+),\s+(\d+):(\d+)\s+(AM|PM)$/);
     if (!match) return fallbackVal;
@@ -27,15 +31,19 @@ export function parseRobyTimestamp(ts: string, year: number, fallbackVal: string
     };
     const monthIdx = months[mon];
     if (monthIdx === undefined) return fallbackVal;
-    const d = new Date(Date.UTC(year, monthIdx, parseInt(day, 10), hour, parseInt(min, 10)));
-    d.setMinutes(d.getMinutes() - 330); // IST → UTC
-    return d.toISOString();
+    const parsed = new Date(near).getTime();
+    const ref = Number.isNaN(parsed) ? Date.now() : parsed;
+    const refYear = new Date(ref).getUTCFullYear();
+    const times = [refYear - 1, refYear, refYear + 1].map(
+      y => Date.UTC(y, monthIdx, parseInt(day, 10), hour, parseInt(min, 10) - 330), // IST → UTC
+    );
+    return new Date(times.reduce((a, b) => (Math.abs(b - ref) < Math.abs(a - ref) ? b : a))).toISOString();
   } catch { return fallbackVal; }
 }
 
 const BOT_NAMES = new Set(['myra', 'bot', 'wint bot', 'wintbot', 'robylon ai']);
 
-export function normalizeRobylonMessages(messages: any[], year?: number): {
+export function normalizeRobylonMessages(messages: any[], near?: string | Date): {
   transcriptText: string;
   timedMessages: Array<{ sender: string; content: string; timestamp?: string }>;
   transcriptForStorage: any[];
@@ -56,8 +64,8 @@ export function normalizeRobylonMessages(messages: any[], year?: number): {
     // Determine timestamp
     let isoTs: string | undefined;
     if (m.timestamp) {
-      if (year !== undefined) {
-        isoTs = parseRobyTimestamp(m.timestamp, year) || m.timestamp;
+      if (near !== undefined) {
+        isoTs = parseRobyTimestamp(m.timestamp, near) || m.timestamp;
       } else {
         isoTs = m.timestamp;
       }

@@ -120,7 +120,7 @@ async function handleTicketClosed(body: any): Promise<NextResponse> {
   const convStarted = transcriptObj.conversation_started || body.created_at || '';
   const convEnded   = transcriptObj.conversation_ended || body.data?.closed_at || body.data?.ended_at || body.created_at || new Date().toISOString();
   const chatId      = String(body.chat_id || transcriptObj.chat_id || `wh_${Date.now()}`);
-  const year        = convStarted ? new Date(convStarted).getUTCFullYear() : new Date().getUTCFullYear();
+  const near        = convStarted || convEnded; // dates the messages, which carry no year
 
   // Extract agent info from human_agent_info if available (matching voice calls and email pipelines)
   const webhookAgentName = (
@@ -157,13 +157,13 @@ async function handleTicketClosed(body: any): Promise<NextResponse> {
   for (const m of rawMessages) {
     const content = (m.content || m.text || '').trim().toLowerCase();
     if ((content.includes('assigned by') || content.includes('auto-assigned')) && m.timestamp) {
-      transferTimestamp = parseRobyTimestamp(m.timestamp, year) || undefined;
+      transferTimestamp = parseRobyTimestamp(m.timestamp, near) || undefined;
       break;
     }
   }
 
   // Build timedMessages and filtered transcript array for storage using the unified normalizer
-  const { transcriptText, timedMessages, transcriptForStorage } = normalizeRobylonMessages(rawMessages, year);
+  const { transcriptText, timedMessages, transcriptForStorage } = normalizeRobylonMessages(rawMessages, near);
 
   if (!transcriptText) {
     return NextResponse.json({ ok: true, scored: false, reason: 'Transcript empty after filtering' });
