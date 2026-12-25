@@ -14,7 +14,7 @@ const takenNote = note('Slot already booked, asking user for other slots');
 const carousel = bot('[Carousel: 6 slots left | 6 slots left]');
 const picked = [user('Please call me'), offer, carousel, user('Select this Slot'), bot("You've chosen 1:30 PM IST for the callback.")];
 
-const stored = (raw: object[]) => normalizeRobylonMessages(raw as any[], 2026).transcriptForStorage;
+const stored = (raw: object[]) => normalizeRobylonMessages(raw as any[], '2026-12-16T00:00:00Z').transcriptForStorage;
 const detect = (raw: object[]) => detectMissedCallSlot(stored(raw));
 
 test('a completed booking is not flagged, whatever language confirms it', () => {

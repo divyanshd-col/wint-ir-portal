@@ -148,7 +148,7 @@ export async function GET(req: NextRequest) {
           const payloadMsgs = payload?.data?.transcript?.messages;
           if (Array.isArray(payloadMsgs) && payloadMsgs.length) {
             const closedAt = chatConv.closed_at;
-            const year = closedAt ? new Date(closedAt).getUTCFullYear() : new Date().getUTCFullYear();
+            const near = closedAt || new Date();
             messages = payloadMsgs.map((m: any) => {
               const sender = (m.sender || '').trim();
               const content = (m.content || m.text || '').trim();
@@ -162,7 +162,7 @@ export async function GET(req: NextRequest) {
                 (m.agent_name || '').toLowerCase().includes('robylon');
 
               if (isInternalNote) {
-                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, year, m.timestamp) : undefined;
+                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, near, m.timestamp) : undefined;
                 return {
                   sender_type: 'agent',
                   sender_name: 'Robylon AI',
@@ -174,11 +174,11 @@ export async function GET(req: NextRequest) {
 
               const low = content.toLowerCase();
               if (low.includes('auto-assigned') || low.includes('assigned by') || low.includes('waiting to assign')) {
-                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, year, m.timestamp) : undefined;
+                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, near, m.timestamp) : undefined;
                 return { sender_type: 'activity', sender_name: 'system', content, timestamp: isoTs };
               }
               if (low.includes('please rate your experience') || m.buttons) return null;
-              const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, year, m.timestamp) : undefined;
+              const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, near, m.timestamp) : undefined;
               const senderLow = sender.toLowerCase();
               const senderType = senderLow === 'user' || senderLow === 'customer' ? 'customer'
                                : senderLow === 'bot' || senderLow === 'myra' ? 'bot'
@@ -243,7 +243,7 @@ export async function GET(req: NextRequest) {
         const payloadMsgs = payload?.data?.transcript?.messages;
         if (Array.isArray(payloadMsgs) && payloadMsgs.length) {
           const closedAt = rows[0].closed_at;
-          const year = closedAt ? new Date(closedAt).getUTCFullYear() : new Date().getUTCFullYear();
+          const near = closedAt || new Date();
 
           const rawHasActivity = payloadMsgs.some((m: any) => {
             const c = (m.content || m.text || '').toLowerCase();
@@ -264,7 +264,7 @@ export async function GET(req: NextRequest) {
                 (m.agent_name || '').toLowerCase().includes('robylon');
 
               if (isInternalNote) {
-                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, year, m.timestamp) : undefined;
+                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, near, m.timestamp) : undefined;
                 return {
                   sender_type: 'agent',
                   sender_name: 'Robylon AI',
@@ -277,7 +277,7 @@ export async function GET(req: NextRequest) {
               const low = content.toLowerCase();
 
               if (low.includes('auto-assigned') || low.includes('assigned by') || low.includes('waiting to assign')) {
-                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, year, m.timestamp) : undefined;
+                const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, near, m.timestamp) : undefined;
                 return {
                   sender_type: 'activity',
                   sender_name: 'system',
@@ -288,7 +288,7 @@ export async function GET(req: NextRequest) {
 
               if (low.includes('please rate your experience') || m.buttons) return null;
 
-              const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, year, m.timestamp) : undefined;
+              const isoTs = m.timestamp ? parseRobyTimestamp(m.timestamp, near, m.timestamp) : undefined;
               const senderLow = sender.toLowerCase();
               const senderType = senderLow === 'user' || senderLow === 'customer' ? 'customer'
                                : senderLow === 'bot' || senderLow === 'myra' ? 'bot'
