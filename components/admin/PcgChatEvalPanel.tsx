@@ -699,15 +699,6 @@ export default function PcgChatEvalPanel({
     });
   }, [chat.chatClosedAt, chat.transcriptTurns]);
 
-  const panelWrap: React.CSSProperties = {
-    width: '100%',
-    maxWidth: '100%',
-    border: '1px solid var(--qa-border)',
-    borderRadius: 8,
-    background: 'var(--qa-card)',
-    margin: '16px auto',
-    boxSizing: 'border-box',
-  };
 
   const hasDisputeBanner = Boolean((chat.disputeStatus && chat.disputeStatus !== 'none') || comments.length > 0 || chat.disputeReason);
   const hasBanners = Boolean(hasDisputeBanner || raisingDispute);
@@ -1324,7 +1315,7 @@ export default function PcgChatEvalPanel({
         </div>
       )}
 
-      <div className="eval-wrap" style={panelWrap}>
+      <div className="eval-wrap">
 
         {/* ── LEFT PANE: WhatsApp Transcript ── */}
         <div className="eval-pane">
@@ -2494,7 +2485,7 @@ export default function PcgChatEvalPanel({
 
   if (standalone) {
     return (
-      <div className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderRadius: 8 }}>
+      <div className="eval-panel-cell">
         {panelContent}
       </div>
     );
@@ -2505,11 +2496,6 @@ export default function PcgChatEvalPanel({
       <td
         colSpan={colSpan}
         className="eval-panel-cell"
-        style={{
-          padding: 0,
-          background: 'var(--qa-gray-50)',
-          borderBottom: '1px solid var(--qa-border)',
-        }}
       >
         {panelContent}
       </td>

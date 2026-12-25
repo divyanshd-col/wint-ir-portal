@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   const { flagId, reviewNote } = body;
   if (!flagId) return NextResponse.json({ error: 'flagId required' }, { status: 400 });
 
-  const rawFlags = await storeGetIQSFlags();
+  const rawFlags = await storeGetIQSFlags({ ids: [flagId] });
   const flag: IQSFlag | undefined = rawFlags
     .map(r => { try { return JSON.parse(r) as IQSFlag; } catch { return null; } })
     .find((f): f is IQSFlag => Boolean(f && f.id === flagId));

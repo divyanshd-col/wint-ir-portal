@@ -1,41 +1,22 @@
 'use client';
 
-import { scoreChange } from '@/lib/score-change';
-import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, listItem, periodItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
+import type { OpenTarget } from '@/lib/quality-search';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
+import { agentItem, listItem, periodItem, rangeItem, QueueTabs, QueueTab } from '@/components/quality/FilterMenu';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
-import TicketLinkButton from '@/components/quality/TicketLinkButton';
-import ScoreRing from '@/components/quality/ScoreRing';
-import { usePaging, useServerPaging, Pager } from '@/components/quality/TablePaging';
-import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
+import { usePaging, useServerPaging } from '@/components/quality/TablePaging';
+import { useSort } from '@/components/quality/sort';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
+import { CxEmailParamsAccordion } from '@/components/quality/CxEmailSharedBlocks';
+import EmailQueue, { EmailDetail, EmailDisputeThread, isDisputed, isPendingDispute, sortEmails, type EmailItem } from '@/components/quality/EmailQueue';
 import EmailScoreOverride from '@/components/tl/EmailScoreOverride';
-import EmailMessageView, {
-  CustomerCoreQueryCard,
-  CustomerEmailThreadCard,
-  InternalNotesBlock,
-  type InternalNote,
-} from '@/components/quality/EmailContentRenderer';
-import {
-  CxEmailCoreQueryToggle,
-  CxEmailInboundCard,
-  CxEmailOutboundCard,
-  CxEmailScoreCard,
-  CloseButton,
-  CxEmailComplianceBanner,
-  CxEmailParamsAccordion,
-} from '@/components/quality/CxEmailSharedBlocks';
-import { DisputeThread } from '@/components/quality/DisputeThread';
-import UISelect from '@/components/quality/UISelect';
-import EmailSplit from '@/components/quality/EmailSplit';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
-import { useSort, sortRows, SortTh } from '@/components/quality/sort';
+import UISelect from '@/components/quality/UISelect';
 import * as T from '@/components/quality/tableStyles';
-import Skeleton from '@/components/shell/Skeleton';
-import { holdPage } from '@/components/quality/holdPage';
+import { periodBounds, intentLabel, disputeLabel, emailOutcome, matchesEmailFilters, EMAIL_OUTCOMES } from '@/lib/email/ui';
 
+/** A team lead's e-mails and disputes. The table and the opened row are the shared EmailQueue; this page loads the team's data and offers override, resolve and forward. */
 
 interface AgentBreakdown {
   agent_name: string;
@@ -46,87 +27,46 @@ interface AgentBreakdown {
   overrides_count: number;
 }
 
-interface EvaluationItem {
-  id: number;
-  ticket_id: string;
-  intent_l1?: string | null;
-  message_id: string;
-  agent_name: string;
-  sent_at: string;
-  subject_line?: string;
-  customer_message?: string;
-  agent_reply_text?: string;
-  quality_score?: number;
-  qa_override_score?: number;
-  effective_score?: number;
-  compliance_passed?: boolean;
-  compliance_issues?: string[];
-  dispute_status?: string;
-  qa_notes?: string;
-  parameter_scores?: Record<string, any>;
-  chat_id?: string;
-  customer_email?: string;
-  customer_phone?: string;
-  thread_summary?: any;
-  ticket_summary?: string | null;
-  dispute_notes?: string;
-  flag_id?: string;
-  challenged_params?: { param: string; note?: string }[];
-  reviewed_by?: string;
-  updated_at?: string;
-  reviewed_at?: string;
-  internal_notes?: InternalNote[];
-  raised_by_role?: string;
-  flag_raised_at?: string | null;
-  flag_author_name?: string;
-}
-
-// ─── Design Tokens & Styles ───────────────────────────────────────────────────
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-
-const th: React.CSSProperties = T.th;
-
-const td: React.CSSProperties = T.td;
-
-const tdMono: React.CSSProperties = T.tdMono;
-
-const tdNum: React.CSSProperties = T.tdNum;
-
+const MONO = T.MONO;
 
 // ─── Disputes (same flow as Quality Chats: raised -> TL resolves or forwards to QA -> history) ──
 
-const actionBtn: React.CSSProperties = {
-  height: 28, padding: '0 10px', borderRadius: 6, border: '1px solid var(--qa-border)',
-  background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 12, fontWeight: 500, cursor: 'pointer',
-};
+/** Who raised it, as team leads see it. */
+const raisedBy = (item: EmailItem, me?: string | null) => ({
+  raisedByRole: item.raised_by_role || (item.dispute_status === 'Under_Review' ? 'tl' : 'agent'),
+  raisedByName: item.flag_author_name || (item.raised_by_role === 'tl' ? (me || 'Team Lead') : item.agent_name),
+});
 
-function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: 'tl_pending' | 'tl_history'; period: PeriodState; onPeriod: (v: PeriodState) => void; onChanged: () => void }) {
+function EmailDisputesSection({ queue, period, onPeriod, onChanged, open }: { open?: OpenTarget; queue: 'tl_pending' | 'tl_history'; period: PeriodState; onPeriod: (v: PeriodState) => void; onChanged: () => void }) {
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
-  const [rows, setRows] = useState<EvaluationItem[]>([]);
+  const [rows, setRows] = useState<EmailItem[]>([]);
   const [mappedAgents, setMappedAgents] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
   const [actioning, setActioning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [topics, setTopics] = useState<string[]>([]);
   const [topicPick, setTopicPick] = useState<Record<string, string>>({});
   // 'tl': this TL resolves IR disputes (with an updated score), no Forward to QA. 'qa': the old flow.
   const [ownerTl, setOwnerTl] = useState(false);
-  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketSearch, setTicketSearch] = useState(open?.id ?? '');
   const [agentFilter, setAgentFilter] = useState('');
   const [outcomeFilter, setOutcomeFilter] = useState('');
   const pending = queue === 'tl_pending';
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  // The list is slow and stops at 50, so an item chosen in the search is loaded first and stays when the rest arrives.
+  const openId = open?.id;
+  const load = useCallback(async (search = '', keep = '') => {
+    if (!keep) setLoading(true);
     try {
       const { from, to } = periodBounds(period.period, period.customFrom, period.customTo);
-      const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '50' });
+      const params = new URLSearchParams({ disputeQueue: queue, from, to, limit: '50', ...(search && { search }) });
       const res = await fetch(`/api/email-evaluations?${params.toString()}`);
       const data = await res.json();
       if (data.ok) {
-        setRows(data.items || []);
+        const items: EmailItem[] = data.items || [];
+        setRows(had => [...items, ...(keep ? had.filter(h => !items.some(i => i.id === h.id)) : [])]);
         setOwnerTl(data.disputesOwner === 'tl');
         if (Array.isArray(data.availableAgents)) {
           setMappedAgents(data.availableAgents);
@@ -139,19 +79,19 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
     }
   }, [queue, period]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { (async () => { if (openId) await load(openId); await load('', openId); })(); }, [load, openId]);
   useEffect(() => {
     fetch('/api/cx/tl/topics').then(r => r.json()).then(d => setTopics(d.topics || [])).catch(() => { });
   }, []);
   // Only needed when the email has no topic a QA owns; an existing matching intent routes it already.
-  const needsTopic = (item: EvaluationItem) =>
+  const needsTopic = (item: EmailItem) =>
     topics.length > 0 && !topics.some(t => t.trim().toLowerCase() === String(item.intent_l1 ?? '').trim().toLowerCase());
 
-  const [modalItem, setModalItem] = useState<EvaluationItem | null>(null);
+  const [modalItem, setModalItem] = useState<EmailItem | null>(null);
   const [modalAction, setModalAction] = useState<'forward_dispute' | 'tl_resolve_dispute' | null>(null);
   const [modalNotes, setModalNotes] = useState('');
 
-  const act = async (item: EvaluationItem, action: 'forward_dispute' | 'tl_resolve_dispute', notes?: string) => {
+  const act = async (item: EmailItem, action: 'forward_dispute' | 'tl_resolve_dispute', notes?: string) => {
     setActioning(item.message_id);
     setError(null);
     try {
@@ -174,13 +114,13 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
     }
   };
 
-  const openResolveModal = (item: EvaluationItem) => {
+  const openResolveModal = (item: EmailItem) => {
     setModalItem(item);
     setModalAction('tl_resolve_dispute');
     setModalNotes('');
   };
 
-  const openForwardModal = (item: EvaluationItem) => {
+  const openForwardModal = (item: EmailItem) => {
     setModalItem(item);
     setModalAction('forward_dispute');
     setModalNotes('');
@@ -189,49 +129,24 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
   const agentsInRows = Array.from(
     new Set([...mappedAgents, ...rows.map(r => r.agent_name)].filter(Boolean))
   ).sort();
-  const getTlEmailOutcomeKey = (r: EvaluationItem): 'score_updated' | 'reviewed' | 'rejected' | 'cancelled' => {
-    if (r.dispute_status === 'Rejected') return 'rejected';
-    if ((r.dispute_status as string) === 'Cancelled') return 'cancelled';
-    const eff = r.effective_score ?? r.quality_score;
-    const scoreChanged =
-      r.quality_score != null &&
-      eff != null &&
-      Math.round(Number(r.quality_score)) !== Math.round(Number(eff));
-    if (scoreChanged) return 'score_updated';
-    return 'reviewed';
-  };
-  const TL_EMAIL_OUTCOME_LABEL: Record<string, string> = {
-    score_updated: 'Score Updated',
-    reviewed: 'Reviewed',
-    rejected: 'Rejected',
-    cancelled: 'Cancelled',
-  };
-
   const shown = rows.filter(r =>
     (!ticketSearch.trim() || String(r.chat_id ?? r.ticket_id ?? '').toLowerCase().includes(ticketSearch.trim().toLowerCase())) &&
     (!agentFilter || r.agent_name === agentFilter) &&
     (!outcomeFilter ||
       (pending
         ? (outcomeFilter === 'Raised' ? (r.dispute_status === 'Raised' || !r.dispute_status) : r.dispute_status === outcomeFilter)
-        : getTlEmailOutcomeKey(r) === outcomeFilter))
+        : emailOutcome(r) === outcomeFilter))
   );
   const [sort, toggleSort] = useSort();
-  const scores = (r: EvaluationItem) => pending
-    ? { old: r.effective_score ?? r.quality_score ?? null, updated: null }
-    : scoreChange(r.quality_score, r.effective_score ?? r.quality_score);
-  const sortedSrc = sortRows(shown, sort, { date: r => pending ? (r.flag_raised_at ?? r.updated_at) : (r.reviewed_at ?? r.updated_at), agent: r => r.agent_name, iqs: r => scores(r).old, newIqs: r => scores(r).updated });
-  const paging = usePaging(sortedSrc, `${queue}|${ticketSearch}|${agentFilter}|${outcomeFilter}|${period.period}|${period.customFrom}|${period.customTo}`);
-  const colCount = pending ? 5 : 6;
+  const view = pending ? 'raised' : 'reviewed';
+  const dateOf = (r: EmailItem) => pending ? (r.flag_raised_at ?? r.updated_at) : (r.reviewed_at ?? r.updated_at);
+  const paging = usePaging(sortEmails(shown, sort, view, dateOf), `${queue}|${ticketSearch}|${agentFilter}|${outcomeFilter}|${period.period}|${period.customFrom}|${period.customTo}`);
 
   // TLs own disputes: resolve them right here with the full parameter-by-parameter panel (the one QA uses), not on another page.
-  if (pending && ownerTl) return <EmailEvaluationPage embedded onResolved={onChanged} />;
+  if (pending && ownerTl) return <EmailEvaluationPage embedded open={open} onResolved={onChanged} />;
 
   return (
-    <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, position: 'relative' }}>
-      {error && (
-        <div style={{ padding: '10px 16px', fontSize: 13, color: '#b91c1c', background: '#fef2f2', borderBottom: '1px solid var(--qa-border)' }}>{error}</div>
-      )}
-
+    <>
       {/* Action Dialog Modal */}
       {modalItem && modalAction && (
         <div className="motion-scrim" style={{
@@ -318,200 +233,61 @@ function EmailDisputesSection({ queue, period, onPeriod, onChanged }: { queue: '
         </div>
       )}
 
-      <QueueBar
-        count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${shown.length}`}
-        items={[
-          ...(agentsInRows.length > 0 ? [agentItem(agentFilter, agentsInRows, setAgentFilter)] : []),
-          ...(!pending ? [listItem('Outcome', outcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], setOutcomeFilter)] : []),
-          periodItem(period, onPeriod),
-        ]}
-        onReset={() => { setTicketSearch(''); setAgentFilter(''); setOutcomeFilter(''); onPeriod(DEFAULT_PERIOD); }}
-        search={ticketSearch} onSearch={setTicketSearch} placeholder="Search ticket ID…"
-        pageSize={paging.pageSize} onPageSize={paging.setPageSize}
-      />
-
-      <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-        <colgroup>
-          <col style={{ width: 160 }} />
-          <col />
-          <col style={{ width: 100 }} />
-          {!pending && <col style={{ width: 130 }} />}
-          <col style={{ width: 150 }} />
-          <col style={{ width: 200 }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th style={th}>Ticket ID</th>
-            <SortTh k="agent" sort={sort} onSort={toggleSort} style={th}>Agent</SortTh>
-            <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>{pending ? 'IQS' : 'Old IQS'}</SortTh>
-            {!pending && <SortTh k="newIqs" sort={sort} onSort={toggleSort} style={{ ...th, textAlign: 'right' }}>Updated IQS</SortTh>}
-            <SortTh k="date" sort={sort} onSort={toggleSort} style={th}>{pending ? 'Raised' : 'Updated'}</SortTh>
-            <th style={th}>{pending ? 'Status' : 'Outcome'}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {loading ? (
-            <tr><td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}><Skeleton label="Loading disputes" /></td></tr>
-          ) : paging.pageItems.length === 0 ? (
-            <tr><td colSpan={colCount} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-              {pending ? 'No disputes waiting for review' : 'No reviewed disputes'}
-            </td></tr>
-          ) : paging.pageItems.map(item => {
-            const isOpen = expandedId === item.message_id;
-            const { old, updated } = scores(item);
-            return (
-              <React.Fragment key={item.message_id}>
-                <tr
-                  {...rowProps(() => setExpandedId(isOpen ? null : item.message_id))}
-                  style={{ background: isOpen ? 'var(--accent-weak)' : undefined }}
-                >
-                  <td style={tdMono}>
-                    <TicketLinkButton id={item.chat_id ?? item.ticket_id} label={item.chat_id ?? `${item.ticket_id.slice(0, 8)}…`} />
-                  </td>
-                  <td style={{ ...td, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.agent_name || 'Unassigned'}</td>
-                  <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
-                    {old != null ? Math.round(Number(old)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
-                  </td>
-                  {!pending && (
-                    <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
-                      {updated != null ? Math.round(updated) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
-                    </td>
-                  )}
-                  <td style={{ ...td, whiteSpace: 'nowrap', color: 'var(--qa-text-2)' }}><T.DateTime value={pending ? (item.flag_raised_at ?? item.updated_at) : (item.reviewed_at ?? item.updated_at)} /></td>
-                  <td style={{ ...td, fontSize: 13 }}>{pending ? disputeLabel(item.dispute_status) : TL_EMAIL_OUTCOME_LABEL[getTlEmailOutcomeKey(item)]}</td>
-                </tr>
-                {isOpen && (
-                  <tr className="eval-panel-row" ref={holdPage}>
-                    <td colSpan={colCount} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
-                      <div style={{ margin: '16px 20px', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
-                        <EmailSplit
-                          label="Response"
-                          thread={
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                        <div style={{ minWidth: 0, display: 'grid' }}>
-                          <DisputeThread
-                            flagId={item.flag_id || item.message_id}
-                            agentNote={item.dispute_notes}
-                            agentName={item.agent_name}
-                            raisedByRole={item.raised_by_role || (item.dispute_status === 'Under_Review' ? 'tl' : 'agent')}
-                            raisedByName={item.flag_author_name || (item.raised_by_role === 'tl' ? (session?.user?.name || 'Team Lead') : item.agent_name)}
-                            reviewedBy={item.reviewed_by}
-                            qaName={(item as any).qa_name || item.reviewed_by}
-                            reviewerRole={item.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
-                            flaggedAt={item.sent_at}
-                            reviewedAt={item.reviewed_at}
-                            compact
-                          />
-                        </div>
-                        {item.challenged_params && item.challenged_params.length > 0 && (
-                          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)' }}>Disputed Params</span>
-                            {item.challenged_params.map(cp => {
-                              const def = emailParams.find(d => d.key === cp.param);
-                              return (
-                                <span key={cp.param} title={cp.note} style={{
-                                  fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em',
-                                  background: 'var(--qa-fill-light)', border: '1px solid var(--qa-border)',
-                                  borderRadius: 4, padding: '2px 6px', color: 'var(--qa-text-2)', cursor: cp.note ? 'help' : 'default',
-                                }}>{def?.name || cp.param}</span>
-                              );
-                            })}
-                          </div>
-                        )}
-                        {pending && (
-                          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, boxShadow: '0 1px 3px rgba(0,0,0,0.04)', boxSizing: 'border-box' }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text)', marginBottom: 4 }}>Action</div>
-                            {!ownerTl && needsTopic(item) && (
-                              <UISelect aria-label="Disposition" value={topicPick[item.message_id] ?? ''} onChange={e => setTopicPick(p => ({ ...p, [item.message_id]: e.target.value }))} style={{ width: '100%' }}>
-                                <option value="">{intentLabel(item.intent_l1) !== '—' ? `${intentLabel(item.intent_l1)} (not assigned), choose` : 'Choose disposition'}</option>
-                                {topics.map(t => <option key={t} value={t}>{t}</option>)}
-                              </UISelect>
-                            )}
-                            <button style={{ ...actionBtn, width: '100%', height: 32 }} disabled={actioning === item.message_id} onClick={() => openResolveModal(item)}>Resolve</button>
-                            {(!ownerTl || item.raised_by_role === 'tl') && (
-                              <button style={{ ...actionBtn, width: '100%', height: 32, background: 'var(--qa-gray-700)', color: '#fff', border: 'none' }} disabled={actioning === item.message_id || (needsTopic(item) && !topicPick[item.message_id])} onClick={() => openForwardModal(item)}>
-                                {actioning === item.message_id ? '…' : 'Forward to QA'}
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                          }
-                          conversation={<>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                              {/* 1. Customer Core Query (Separate & prominent) */}
-                              <CustomerCoreQueryCard
-                                threadSummary={item.thread_summary}
-                                customerMessage={item.customer_message}
-                                subjectLine={item.subject_line}
-                                customerEmail={item.customer_email}
-                                parameterScores={item.parameter_scores}
-                              />
-
-                              {/* 2. Customer Inbound Email Thread */}
-                              {item.customer_message && (
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                    <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)' }}>
-                                      Customer Inbound Email Thread
-                                    </div>
-                                    {item.customer_email && (
-                                      <span
-                                        style={{
-                                          fontSize: 11,
-                                          color: '#1d4ed8',
-                                          background: '#eff6ff',
-                                          border: '1px solid #bfdbfe',
-                                          padding: '1px 7px',
-                                          borderRadius: 4,
-                                          fontWeight: 500,
-                                          fontFamily: MONO,
-                                        }}
-                                        title={`User Email: ${item.customer_email}`}
-                                      >
-                                        {item.customer_email}
-                                      </span>
-                                    )}
-                                  </div>
-                                  <CustomerEmailThreadCard
-                                    customerMessage={item.customer_message}
-                                    subjectLine={item.subject_line}
-                                    customerEmail={item.customer_email}
-                                  />
-                                </div>
-                              )}
-
-                              {/* Internal Working Notes (highlighted amber, matching chat style) */}
-                              {item.internal_notes && item.internal_notes.length > 0 && (
-                                <InternalNotesBlock notes={item.internal_notes} />
-                              )}
-                            </div>
-                          </>}
-                          header={<div style={{ textAlign: 'right' }}><CloseButton onClick={() => setExpandedId(null)} /></div>}
-                          scoring={<>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                              <div>
-                                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 8 }}>
-                                  Agent Outbound Response
-                                </div>
-                                <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8, padding: '12px 16px' }}>
-                                  <EmailMessageView content={item.agent_reply_text} fallback="No text content." />
-                                </div>
-                              </div>
-                            </div>
-                          </>}
-                        />
-                      </div>
-                    </td>
-                  </tr>
+      <EmailQueue
+        view={view}
+        loading={loading}
+        loadingLabel="Loading disputes"
+        emptyText={pending ? 'No disputes waiting for review' : 'No reviewed disputes'}
+        notice={error && <div role="alert" style={{ padding: '10px 16px', fontSize: 13, color: 'var(--fail)', background: 'var(--fail-soft)', borderBottom: '1px solid var(--qa-border)' }}>{error}</div>}
+        filters={{
+          items: [
+            ...(agentsInRows.length > 0 ? [agentItem(agentFilter, agentsInRows, setAgentFilter)] : []),
+            ...(!pending ? [listItem('Outcome', outcomeFilter, [{ value: '', label: 'All' }, ...Object.entries(EMAIL_OUTCOMES).map(([value, label]) => ({ value, label }))], setOutcomeFilter)] : []),
+            periodItem(period, onPeriod),
+          ],
+          onReset: () => { setTicketSearch(''); setAgentFilter(''); setOutcomeFilter(''); onPeriod(DEFAULT_PERIOD); },
+          search: ticketSearch, onSearch: setTicketSearch, placeholder: 'Search ticket ID…',
+        }}
+        paging={paging}
+        sort={sort}
+        onSort={toggleSort}
+        dateHead={pending ? 'Raised' : 'Updated'}
+        dateOf={dateOf}
+        openId={expandedId}
+        onOpen={setExpandedId}
+        lastCell={item => pending ? disputeLabel(item.dispute_status) : EMAIL_OUTCOMES[emailOutcome(item)]}
+      >
+        {item => (
+          <EmailDetail
+            item={item}
+            onClose={() => setExpandedId(null)}
+            params={<CxEmailParamsAccordion emailParams={emailParams} parameterScores={item.parameter_scores} challengedParams={item.challenged_params} />}
+            thread={
+              <EmailDisputeThread item={item} emailParams={emailParams} {...raisedBy(item, session?.user?.name)}>
+                {pending && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {!ownerTl && needsTopic(item) && (
+                      <UISelect aria-label="Disposition" value={topicPick[item.message_id] ?? ''} onChange={e => setTopicPick(p => ({ ...p, [item.message_id]: e.target.value }))} style={{ width: '100%' }}>
+                        <option value="">{intentLabel(item.intent_l1) !== '—' ? `${intentLabel(item.intent_l1)} (not assigned), choose` : 'Choose disposition'}</option>
+                        {topics.map(t => <option key={t} value={t}>{t}</option>)}
+                      </UISelect>
+                    )}
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                      <button type="button" className="ui-btn" disabled={actioning === item.message_id} onClick={() => openResolveModal(item)}>Resolve</button>
+                      {(!ownerTl || item.raised_by_role === 'tl') && (
+                        <button type="button" className="ui-btn ui-btn-primary" disabled={actioning === item.message_id || (needsTopic(item) && !topicPick[item.message_id])} onClick={() => openForwardModal(item)}>
+                          {actioning === item.message_id ? '…' : 'Forward to QA'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 )}
-              </React.Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-      <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
-    </div>
+              </EmailDisputeThread>
+            }
+          />
+        )}
+      </EmailQueue>
+    </>
   );
 }
 
@@ -519,14 +295,17 @@ interface TLEmailQualityProps {
   initialTab?: 'evaluated' | 'raised' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
   hideHeader?: boolean;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 'all', hideHeader = false }: TLEmailQualityProps = {}) {
+export default function TLEmailQualityPage({ initialTab, mode = 'all', hideHeader = false, open }: TLEmailQualityProps = {}) {
+  const propInitialTab = (open?.tab as typeof initialTab) || initialTab;
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
   const [agents, setAgents] = useState<AgentBreakdown[]>([]);
   const [availableAgents, setAvailableAgents] = useState<string[]>([]);
-  const [replies, setReplies] = useState<EvaluationItem[]>([]);
+  const [replies, setReplies] = useState<EmailItem[]>([]);
   const [selectedAgent, setSelectedAgent] = useState<string>('');
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
   const [loading, setLoading] = useState<boolean>(true);
@@ -539,16 +318,14 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         : defaultTab
   );
   const [counts, setCounts] = useState<{ evaluated: number; raised: number; reviewed: number } | null>(null);
-  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketSearch, setTicketSearch] = useState(open?.id ?? '');
   const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
   const [disputeFilter, setDisputeFilter] = useState('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
   const [serverTotal, setServerTotal] = useState(0);
   const serverPaging = useServerPaging(`${selectedAgent}|${ticketSearch}|${complianceFilter}|${disputeFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState<Record<string, boolean>>({});
-  const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
 
   const fetchData = useCallback(async () => {
     setLoading(true);
@@ -599,8 +376,6 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         return false;
       }
     }
-    if (complianceFilter === 'compliant' && r.compliance_passed === false) return false;
-    if (complianceFilter === 'breach' && r.compliance_passed !== false) return false;
     if (disputeFilter) {
       if (disputeFilter === 'forwarded_to_tl') {
         if (r.dispute_status !== 'Raised') return false;
@@ -610,26 +385,11 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
         if (r.dispute_status && r.dispute_status !== 'None') return false;
       }
     }
-    const rawScore = r.effective_score ?? r.quality_score;
-    const score = rawScore != null ? Math.round(Number(rawScore)) : null;
-    if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) {
-      if (score === null || score < Number(iqsMin)) return false;
-    }
-    if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) {
-      if (score === null || score > Number(iqsMax)) return false;
-    }
-    return true;
-  });
-  const sortedReplies = sortRows(filteredReplies, sortR, {
-    date: r => r.sent_at,
-    agent: r => r.agent_name,
-    intent: r => r.intent_l1,
-    iqs: r => r.effective_score ?? r.quality_score,
-    dispute: r => r.dispute_status ?? '',
+    return matchesEmailFilters(r, { compliance: complianceFilter, iqsMin, iqsMax });
   });
   const paging = {
     ...serverPaging,
-    pageItems: sortedReplies,
+    pageItems: sortEmails(filteredReplies, sortR, 'evaluated'),
     pages: serverPaging.pageCount(serverTotal),
     total: serverTotal,
   };
@@ -646,327 +406,58 @@ export default function TLEmailQualityPage({ initialTab: propInitialTab, mode = 
       )}
 
       <QueueTabs tabs={mode !== 'evaluated-only' && (<>
-            {([
-              ...(mode === 'all' ? [['evaluated', 'Evaluated Emails', counts?.evaluated] as const] : []),
-              ['raised', 'Disputes Raised', counts?.raised] as const,
-              ['reviewed', 'Reviewed Disputes', counts?.reviewed] as const,
-            ] as const).map(([key, label, n]) => {
-              const active = tab === key;
-              return (
-                <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  style={{
-                    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-                    background: 'transparent',
-                    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-                    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-                    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-                    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-                  }}
-                >
-                  {label}
-                  {n != null && (key === 'evaluated' || n > 0 || key === 'reviewed') && (
-                    <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 10, fontWeight: 600, lineHeight: '18px', background: active ? 'var(--ink)' : 'var(--qa-fill-light)', color: active ? 'var(--ink-fg)' : 'var(--qa-text-2)' }}>{n}</span>
-                  )}
-                </button>
-              );
-            })}
+        {mode === 'all' && <QueueTab active={tab === 'evaluated'} onClick={() => setTab('evaluated')} count={counts?.evaluated}>Evaluated Emails</QueueTab>}
+        <QueueTab active={tab === 'raised'} onClick={() => setTab('raised')} count={counts?.raised || undefined}>Disputes Raised</QueueTab>
+        <QueueTab active={tab === 'reviewed'} onClick={() => setTab('reviewed')} count={counts?.reviewed}>Reviewed Disputes</QueueTab>
       </>)}>
 
-      {(mode === 'all' || mode === 'disputes-only') && tab === 'raised' && <EmailDisputesSection queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
-      {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
+      {(mode === 'all' || mode === 'disputes-only') && tab === 'raised' && <EmailDisputesSection open={open?.tab === tab ? open : undefined} queue="tl_pending" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
+      {(mode === 'all' || mode === 'disputes-only') && tab === 'reviewed' && <EmailDisputesSection open={open?.tab === tab ? open : undefined} queue="tl_history" period={period} onPeriod={setPeriod} onChanged={fetchData} />}
 
       {(mode === 'all' || mode === 'evaluated-only') && tab === 'evaluated' && (
-        <>
-          {/* ── Evaluated Replies Feed (with Page 6 filters) ── */}
-          <div style={{
-            background: 'var(--qa-card)',
-            border: '1px solid var(--qa-border)',
-            borderRadius: 8,
-          }}>
-            {/* Filter bar, same slots as the chat tables: filters left, count + rows per page right */}
-            <QueueBar
-              count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
-              items={[
-                agentItem(selectedAgent, availableAgents.length > 0 ? availableAgents : agents.map(a => a.agent_name), setSelectedAgent),
-                rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
-                periodItem(period, setPeriod),
-                listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Breached' }], v => setComplianceFilter(v as '' | 'compliant' | 'breach')),
-                listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
-              ]}
-              onReset={() => { setTicketSearch(''); setSelectedAgent(''); setComplianceFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); }}
-              search={ticketSearch} onSearch={setTicketSearch} placeholder="Search ticket ID…"
-              pageSize={paging.pageSize} onPageSize={paging.setPageSize}
-            />
-
-            {/* Replies Table */}
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-                <colgroup>
-                  <col style={{ width: '12%' }} />
-                  <col style={{ width: '17%' }} />
-                  <col style={{ width: '32%' }} />
-                  <col style={{ width: '8%' }} />
-                  <col style={{ width: '14%' }} />
-                  <col style={{ width: '17%' }} />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <th style={th}>Ticket ID</th>
-                    <SortTh k="agent" sort={sortR} onSort={toggleSortR} style={th}>Agent</SortTh>
-                    <SortTh k="intent" sort={sortR} onSort={toggleSortR} style={th}>Disposition</SortTh>
-                    <SortTh k="iqs" sort={sortR} onSort={toggleSortR} style={{ ...th, textAlign: 'right' }}>IQS</SortTh>
-                    <SortTh k="date" sort={sortR} onSort={toggleSortR} style={th}>Date</SortTh>
-                    <SortTh k="dispute" sort={sortR} onSort={toggleSortR} style={{ ...th, textAlign: 'right' }}>Action</SortTh>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
-                    <tr>
-                      <td colSpan={6} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-                        <Skeleton label="Loading team email replies" />
-                      </td>
-                    </tr>
-                  ) : paging.pageItems.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} style={{ ...td, textAlign: 'center', color: 'var(--qa-text-3)', padding: 32 }}>
-                        No replies matching selected filters
-                      </td>
-                    </tr>
-                  ) : (
-                    paging.pageItems.map((reply) => {
-                      const isExpanded = expandedId === reply.message_id;
-                      const score = reply.effective_score ?? reply.quality_score;
-                      return (
-                        <React.Fragment key={reply.message_id}>
-                          <tr
-                            {...rowProps(() => setExpandedId(isExpanded ? null : reply.message_id))}
-                            style={{
-                              background: isExpanded ? 'var(--accent-weak)' : undefined,
-                            }}
-                            onMouseEnter={e => { if (!isExpanded) e.currentTarget.style.background = 'var(--qa-fill-light)'; }}
-                            onMouseLeave={e => { if (!isExpanded) e.currentTarget.style.background = ''; }}
-                          >
-                            <td style={tdMono}>
-                              <TicketLinkButton id={reply.chat_id ?? reply.ticket_id} label={reply.chat_id ?? `${reply.ticket_id.slice(0, 8)}…`} />
-                            </td>
-                            <td style={{ ...td, fontWeight: 500 }}>
-                              {reply.agent_name || 'Unassigned'}
-                            </td>
-                            <td style={{ ...td, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              {intentLabel(reply.intent_l1)}
-                            </td>
-                            <td style={{ ...tdNum, color: 'var(--qa-text)', fontWeight: 600 }}>
-                              {score != null ? Math.round(Number(score)) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
-                            </td>
-                            {(() => {
-                              const dt = formatEmailDateTime(reply.sent_at);
-                              return (
-                                <td style={{ ...td, whiteSpace: 'nowrap' }}>
-                                  <div style={{ fontSize: 13, color: 'var(--qa-text)' }}>{dt.date}</div>
-                                  {dt.time && (
-                                    <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginTop: 2, fontFamily: MONO }}>
-                                      {dt.time}
-                                    </div>
-                                  )}
-                                </td>
-                              );
-                            })()}
-                            <td style={{ ...td, fontSize: 13, textAlign: 'right', color: 'var(--qa-text-2)' }}>
-                              {reply.dispute_status && reply.dispute_status !== 'None' ? (
-                                disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)
-                              ) : (
-                                <span style={{ color: 'var(--qa-text-3)' }}>—</span>
-                              )}
-                            </td>
-                          </tr>
-
-                          {isExpanded && (
-                            <tr className="eval-panel-row" ref={holdPage}>
-                              <td colSpan={6} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
-                                <EmailSplit
-                                  conversation={<>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                      <CxEmailCoreQueryToggle
-                                        isOpen={Boolean(coreQueryOpen[reply.message_id])}
-                                        onToggle={() => setCoreQueryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
-                                        threadSummary={reply.thread_summary}
-                                        customerMessage={reply.customer_message}
-                                        subjectLine={reply.subject_line}
-                                        customerEmail={reply.customer_email}
-                                        parameterScores={reply.parameter_scores}
-                                      />
-
-                                      <CxEmailInboundCard
-                                        customerEmail={reply.customer_email}
-                                        subjectLine={reply.subject_line}
-                                        customerMessage={reply.customer_message}
-                                        chatId={reply.chat_id}
-                                        ticketId={reply.ticket_id}
-                                        messageId={reply.message_id}
-                                        historyOpen={Boolean(historyOpen[reply.message_id])}
-                                        onToggleHistory={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: !prev[reply.message_id] }))}
-                                        onCloseHistory={() => setHistoryOpen(prev => ({ ...prev, [reply.message_id]: false }))}
-                                      />
-
-                                      {/* Internal Working Notes (kept in CX format) */}
-                                      {reply.internal_notes && reply.internal_notes.length > 0 && (
-                                        <InternalNotesBlock notes={reply.internal_notes} />
-                                      )}
-
-                                      <CxEmailOutboundCard
-                                        authorName={reply.agent_name || 'Unassigned'}
-                                        role="agent"
-                                        sentAt={reply.sent_at}
-                                        content={reply.agent_reply_text}
-                                        isHighlighted
-                                        footerText={
-                                          (reply.effective_score ?? reply.quality_score) !== null && (reply.effective_score ?? reply.quality_score) !== undefined
-                                            ? `✓ Quality evaluation applied to this reply with full preceding thread context. · IQS Score: ${Math.round(Number(reply.effective_score ?? reply.quality_score))}%`
-                                            : null
-                                        }
-                                      />
-                                    </div>
-                                  </>}
-                                  thread={reply.dispute_status && reply.dispute_status !== 'None' ? (
-                                        <div style={{
-                                          border: '1px solid var(--qa-border)',
-                                          borderRadius: 8,
-                                          background: 'var(--qa-card)',
-                                          overflow: 'hidden',
-                                        }}>
-                                          <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                              <div
-                                                style={{
-                                                  background: reply.dispute_status === 'Resolved' ? '#f0fdf4' : (reply.dispute_status === 'Rejected' ? '#fef2f2' : 'var(--qa-fill-light)'),
-                                                  border: `1px solid ${reply.dispute_status === 'Resolved' ? '#bbf7d0' : (reply.dispute_status === 'Rejected' ? '#fecaca' : 'var(--qa-border)')}`,
-                                                  borderRadius: 8,
-                                                  padding: '12px 14px',
-                                                  fontSize: 12,
-                                                  color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : 'var(--qa-text)'),
-                                                }}
-                                              >
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                                                  <div style={{ fontWeight: 600, fontSize: 13 }}>
-                                                    Dispute Status: {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
-                                                  </div>
-                                                </div>
-
-                                                {reply.challenged_params && reply.challenged_params.length > 0 && (
-                                                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0 6px' }}>
-                                                    <span style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--qa-text-2)' }}>
-                                                      Challenged:
-                                                    </span>
-                                                    {reply.challenged_params.map(cp => {
-                                                      const paramDef = emailParams.find(d => d.key === cp.param);
-                                                      return (
-                                                        <span
-                                                          key={cp.param}
-                                                          title={cp.note}
-                                                          style={{
-                                                            fontSize: 11, fontWeight: 600,
-                                                            background: 'var(--qa-card)',
-                                                            border: '1px solid var(--qa-border)',
-                                                            borderRadius: 4,
-                                                            padding: '2px 8px',
-                                                            color: 'var(--qa-text)',
-                                                          }}
-                                                        >
-                                                          {paramDef?.name || cp.param}
-                                                        </span>
-                                                      );
-                                                    })}
-                                                  </div>
-                                                )}
-
-                                                {reply.dispute_notes && (
-                                                  <div style={{ marginTop: 4, lineHeight: 1.4, color: 'var(--qa-text-2)' }}>
-                                                    &ldquo;{reply.dispute_notes}&rdquo;
-                                                  </div>
-                                                )}
-                                              </div>
-
-                                              {/* Integrated Dispute Discussion Thread */}
-                                              <DisputeThread
-                                                flagId={reply.flag_id || reply.message_id}
-                                                agentNote={reply.dispute_notes}
-                                                agentName={reply.agent_name}
-                                                raisedByRole={reply.raised_by_role || (reply.dispute_status === 'Under_Review' ? 'tl' : 'agent')}
-                                                raisedByName={reply.flag_author_name || (reply.raised_by_role === 'tl' ? (session?.user?.name || 'Team Lead') : reply.agent_name)}
-                                                reviewedBy={reply.reviewed_by}
-                                                qaName={(reply as any).qa_name || reply.reviewed_by}
-                                                reviewerRole={reply.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
-                                                flaggedAt={reply.sent_at}
-                                                reviewedAt={reply.reviewed_at}
-                                                compact
-                                              />
-                                            </div>
-                                        </div>
-                                  ) : undefined}
-                                  header={
-                                      <CxEmailScoreCard
-                                        onClose={() => setExpandedId(null)}
-                                        score={reply.effective_score ?? reply.quality_score}
-                                        scoreRing={<ScoreRing score={reply.effective_score ?? reply.quality_score ?? null} />}
-                                        rightAction={
-                                          reply.dispute_status && reply.dispute_status !== 'None' ? (
-                                            <span style={{
-                                              fontSize: 11.5,
-                                              fontWeight: 600,
-                                              color: reply.dispute_status === 'Resolved' ? '#166534' : (reply.dispute_status === 'Rejected' ? '#991b1b' : '#334155'),
-                                              padding: '4px 8px',
-                                              borderRadius: 6,
-                                              background: '#f8fafc',
-                                              border: '1px solid #e2e8f0',
-                                            }}>
-                                              {disputeLabel(reply.dispute_status, (reply as any).qa_name || reply.reviewed_by)}
-                                            </span>
-                                          ) : undefined
-                                        }
-                                      />
-                                  }
-                                  scoring={<>
-                                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                                      <CxEmailComplianceBanner
-                                        parameterScores={reply.parameter_scores}
-                                        complianceIssues={reply.compliance_issues}
-                                        compliancePassed={reply.compliance_passed}
-                                      />
-
-                                      {(() => {
-                                        const breakdown = (card?: { headerRight: React.ReactNode; editor: React.ReactNode }) => (
-                                            <CxEmailParamsAccordion
-                                              emailParams={emailParams}
-                                              parameterScores={reply.parameter_scores}
-                                              challengedParams={reply.challenged_params}
-                                              {...card}
-                                            />
-                                        );
-                                        const mayOverride = (session?.user as any)?.role === 'tl' && !['Raised', 'Under_Review'].includes(reply.dispute_status ?? '');
-                                        return mayOverride ? (
-                                          <EmailScoreOverride key={reply.message_id} messageId={reply.message_id} parameterScores={reply.parameter_scores} emailParams={emailParams} onSaved={fetchData}>
-                                            {breakdown}
-                                          </EmailScoreOverride>
-                                        ) : breakdown();
-                                      })()}
-                                    </div>
-
-                                  </>}
-                                />
-                              </td>
-                            </tr>
-                          )}
-                        </React.Fragment>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
-          </div>
-        </>
+        <EmailQueue
+          view="evaluated"
+          loading={loading}
+          loadingLabel="Loading team email replies"
+          emptyText="No replies matching selected filters"
+          filters={{
+            items: [
+              agentItem(selectedAgent, availableAgents.length > 0 ? availableAgents : agents.map(a => a.agent_name), setSelectedAgent),
+              rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+              periodItem(period, setPeriod),
+              listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Non-compliant' }], v => setComplianceFilter(v as '' | 'compliant' | 'breach')),
+              listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'reviewed', label: 'Reviewed disputes' }, { value: 'none', label: 'No dispute' }], setDisputeFilter),
+            ],
+            onReset: () => { setTicketSearch(''); setSelectedAgent(''); setComplianceFilter(''); setDisputeFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); },
+            search: ticketSearch, onSearch: setTicketSearch, placeholder: 'Search ticket ID…',
+          }}
+          paging={paging}
+          sort={sortR}
+          onSort={toggleSortR}
+          openId={expandedId}
+          onOpen={setExpandedId}
+          lastCell={item => isDisputed(item) ? disputeLabel(item.dispute_status, item.qa_name || item.reviewed_by) : null}
+        >
+          {item => {
+            const breakdown = (card?: { headerRight: React.ReactNode; editor: React.ReactNode }) => (
+              <CxEmailParamsAccordion emailParams={emailParams} parameterScores={item.parameter_scores} challengedParams={item.challenged_params} {...card} />
+            );
+            const mayOverride = (session?.user as any)?.role === 'tl' && !isPendingDispute(item);
+            return (
+              <EmailDetail
+                item={item}
+                onClose={() => setExpandedId(null)}
+                scoreAction={isDisputed(item) ? <span className="eval-chip eval-chip-disputed">{disputeLabel(item.dispute_status, item.qa_name || item.reviewed_by)}</span> : undefined}
+                thread={isDisputed(item) ? <EmailDisputeThread item={item} emailParams={emailParams} {...raisedBy(item, session?.user?.name)} /> : undefined}
+                params={mayOverride ? (
+                  <EmailScoreOverride key={item.message_id} messageId={item.message_id} parameterScores={item.parameter_scores} emailParams={emailParams} onSaved={fetchData}>
+                    {breakdown}
+                  </EmailScoreOverride>
+                ) : breakdown()}
+              />
+            );
+          }}
+        </EmailQueue>
       )}
     </QueueTabs>
     </div>

@@ -1,50 +1,50 @@
 /* Light/dark theme. Light is the default; dark applies with <html data-theme="dark"> (set by the top bar toggle, persisted in localStorage).
    1) token values   2) overrides for the Tailwind colour classes pages use. Only active in dark, so light mode is unchanged. */
 
-/* Shared chrome tokens: the top bar, the sidebars and the page ground blend as one muted gray-green surface in light mode. */
+/* Shared chrome tokens: the top bar, the sidebars and the page ground. The frame (--sb-bg) is one step darker than the page panel (--page-bg). */
 :root {
-  --page-bg: #f5f6f4;
-  --tb-bg: #f5f6f4; --tb-border: #dde1db; --tb-capsule: #eaede8; --tb-pill: #ffffff;
-  --sb-bg: #f5f6f4; --sb-border: #dde1db;
-  --sb-text: #3a423a; --sb-text-muted: #4f584f; --sb-hover: rgba(27,32,27,.05); --sb-selected: rgba(27,32,27,.09);
-  --sb-active-bg: #ffffff; --sb-active-text: #1b201b; --sb-active-shadow: 0 1px 3px rgba(27,32,27,.10);
+  --page-bg: #f9f9fa;
+  --tb-bg: #f9f9fa; --tb-border: #e2e2e4; --tb-capsule: #eaede8; --tb-pill: #ffffff;
+  --sb-bg: #eeeeef; --sb-border: #e2e2e4;  /* the frame: sidebar and the margin round the page panel */
+  --sb-text: #4a4b50; --sb-text-muted: #4a4b50; --sb-hover: rgba(0,0,0,.035); --sb-selected: rgba(0,0,0,.065);
+  --sb-active-bg: #ffffff; --sb-active-text: #1b1b1d; --sb-active-shadow: 0 1px 3px rgba(0,0,0,.10);
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  /* Chat Evaluation reference dark scheme: deep green-black ground, green-tinted surface steps, brighter green accent.
-     Surface steps: page #121512 < sunk #151815 < card #1a1e1a < raised #1e231e < fill #222722 < hover #272d27. Lines #2b312b / #3c443c.
+  /* Chat Evaluation reference dark scheme: near-black neutral ground, neutral surface steps, brighter green accent.
+     Surface steps: page #161719 < sunk #131416 < card #1d1e20 < raised #212225 < fill #242528 < hover #2a2b2f. Lines #2c2d31 / #3e3f45.
      Green = pass, red = breach, blue = change markers only; focus outlines use the accent. */
-  --page-bg: #121512;
-  --tb-bg: #1a1e1a; --tb-border: #2b312b; --tb-capsule: #222722; --tb-pill: #2f362f;
-  --sb-bg: #151815; --sb-border: #ffffff1a;
-  --sb-text: #d6dcd5; --sb-text-muted: #a3ada2; --sb-hover: rgba(231,235,230,.07); --sb-selected: rgba(231,235,230,.12);
-  --sb-active-bg: #ffffff1a; --sb-active-text: #e7ebe6; --sb-active-shadow: none;
+  --page-bg: #161719;
+  --tb-bg: #1d1e20; --tb-border: #2c2d31; --tb-capsule: #242528; --tb-pill: #313237;
+  --sb-bg: #0d0e0f; --sb-border: #ffffff14;
+  --sb-text: #a6a7ad; --sb-text-muted: #a6a7ad; --sb-hover: rgba(255,255,255,.07); --sb-selected: rgba(255,255,255,.12);
+  --sb-active-bg: #ffffff1a; --sb-active-text: #e8e8ea; --sb-active-shadow: none;
 
-  --background: #121512; --foreground: #e7ebe6;
+  --background: #161719; --foreground: #e8e8ea;
 
   /* Accent #4cc287 (8.6:1 on the page). Text on green is near-black (#0b1a11). --accent-active is the lighter green for text/links. */
   --accent: #4cc287; --accent-hover: #62cf98; --accent-active: #7be0a8; --accent-weak: #1c3326; --accent-on: #0b1a11;
 
   --pass: #4cc287; --pass-soft: #1c3326; --fail: #f07167; --fail-soft: #3a1d1a;
-  --marker: #7c94f5; --marker-fg: #0f1320; --ink: #e7ebe6; --ink-fg: #121512;
+  --marker: #7c94f5; --marker-fg: #0f1320; --ink: #e8e8ea; --ink-fg: #161719;
   --alt-bg: #123331; --alt-fg: #5eead4; --alt-bd: #1f4f4b;
   --chart-1: #4cc287; --chart-2: #63a4e8; --chart-3: #e0a84a; --chart-4: #4fb8b9;
-  --chart-5: #c08b72; --chart-6: #a3ada2; --chart-7: #d5dbd3; --chart-8: #6f807c;
-  --sunk: #151815; --line: #2b312b; --line-strong: #3c443c; --faint: #818b80;
+  --chart-5: #c08b72; --chart-6: #a6a7ad; --chart-7: #d6d6da; --chart-8: #6f807c;
+  --sunk: #131416; --line: #2c2d31; --line-strong: #3e3f45; --faint: #8b8c93;
 
-  --color-background-primary: #1a1e1a; --color-background-secondary: #222722; --color-background-tertiary: #272d27;
+  --color-background-primary: #1d1e20; --color-background-secondary: #242528; --color-background-tertiary: #2a2b2f;
   --color-background-danger: #3a1d1a; --color-background-warning: #3d2f10; --color-background-success: #1c3326; --color-background-info: #172554;
-  --color-text-primary: #e7ebe6; --color-text-secondary: #a3ada2; --color-text-tertiary: #818b80;
+  --color-text-primary: #e8e8ea; --color-text-secondary: #a6a7ad; --color-text-tertiary: #8b8c93;
   --color-text-danger: #f07167; --color-text-warning: #fcd34d; --color-text-success: #4cc287; --color-text-info: #93c5fd;
-  --color-border-tertiary: #2b312b; --color-border-secondary: #3c443c;
+  --color-border-tertiary: #2c2d31; --color-border-secondary: #3e3f45;
 
-  --qa-bg: #121512; --qa-card: #1a1e1a; --qa-border: #2b312b; --qa-border-sub: #232823;
-  --qa-fill-light: #222722; --qa-fill-med: #2b312b;
-  --qa-text: #e7ebe6; --qa-text-2: #a3ada2; --qa-text-3: #818b80; --qa-text-4: #5a645a;
-  --card-ink: #f4f6f3; --card-label: #8d978c; --card-sub: #a3ada2;
-  --qa-on-text: #121512;
-  --qa-gray-700: #e0e5df; --qa-gray-50: #1e231e; --qa-gray-100: #222722;
+  --qa-bg: #161719; --qa-card: #1d1e20; --qa-border: #2c2d31; --qa-border-sub: #26272a;
+  --qa-fill-light: #242528; --qa-fill-med: #2c2d31;
+  --qa-text: #e8e8ea; --qa-text-2: #a6a7ad; --qa-text-3: #8b8c93; --qa-text-4: #5d5e65;
+  --card-ink: #f3f3f5; --card-label: #8f9097; --card-sub: #a6a7ad;
+  --qa-on-text: #161719;
+  --qa-gray-700: #e3e3e6; --qa-gray-50: #212225; --qa-gray-100: #242528;
 }
 
 /* ---- Tailwind colour families that pages use but the semantic rules below do not cover (placed first so the semantic rules win where they exist) ---- */
@@ -99,7 +99,7 @@
 [data-theme="dark"] .bg-gray-200, [data-theme="dark"] .bg-slate-200 { background-color: var(--color-background-tertiary); }
 
 [data-theme="dark"] .hover\:bg-gray-50:hover, [data-theme="dark"] .hover\:bg-slate-50:hover, [data-theme="dark"] .hover\:bg-stone-50:hover { background-color: var(--color-background-tertiary); }
-[data-theme="dark"] .hover\:bg-gray-100:hover { background-color: #2b312b; }
+[data-theme="dark"] .hover\:bg-gray-100:hover { background-color: #2c2d31; }
 
 /* status tints */
 [data-theme="dark"] .bg-emerald-50, [data-theme="dark"] .bg-green-50, [data-theme="dark"] .bg-emerald-100, [data-theme="dark"] .bg-green-100 { background-color: var(--color-background-success); }
@@ -141,7 +141,7 @@
 [data-theme="dark"] .border-gray-200\/80, [data-theme="dark"] .border-gray-200\/60 { border-color: var(--color-border-secondary); }
 [data-theme="dark"] .bg-gray-50\/40, [data-theme="dark"] .bg-gray-50\/60, [data-theme="dark"] .bg-gray-50\/80, [data-theme="dark"] .bg-slate-50\/50, [data-theme="dark"] .bg-slate-50\/60 { background-color: rgba(255,255,255,.04); }
 
-[data-theme="dark"] .hover\:bg-gray-200:hover, [data-theme="dark"] .hover\:bg-slate-200:hover { background-color: #3c443c; }
+[data-theme="dark"] .hover\:bg-gray-200:hover, [data-theme="dark"] .hover\:bg-slate-200:hover { background-color: #3e3f45; }
 [data-theme="dark"] .hover\:text-gray-900:hover, [data-theme="dark"] .hover\:text-gray-800:hover { color: var(--color-text-primary); }
 [data-theme="dark"] .hover\:text-gray-700:hover, [data-theme="dark"] .hover\:text-gray-600:hover { color: #e4e4e7; }
 [data-theme="dark"] .hover\:border-gray-400:hover { border-color: #52525b; }

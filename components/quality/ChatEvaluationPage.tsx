@@ -1,8 +1,10 @@
 'use client';
-import { QueueTabs } from '@/components/quality/FilterMenu';
+import { QueueTabs, tabStyle } from '@/components/quality/FilterMenu';
 import AgentFilterSelect from './AgentFilterSelect';
 
 import { useState, useEffect } from 'react';
+import type { OpenTarget } from '@/lib/quality-search';
+import { usePageTarget } from '@/components/ir/ViewHeader';
 import { useSearchParams } from 'next/navigation';
 import ChatEvalTable from './ChatEvalTable';
 import DisputesTable from './DisputesTable';
@@ -14,12 +16,19 @@ type Tab = 'pending' | 'disputes' | 'reviewed' | 'unscored';
 interface Props {
   role?: string;
   hideDisputes?: boolean;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function ChatEvaluationPage({ role, hideDisputes = false }: Props) {
+export default function ChatEvaluationPage(props: Props) {
+  const open = usePageTarget(props.open);
+  return <ChatEvaluation key={open && `${open.section}|${open.row}`} {...props} open={open} />;
+}
+
+function ChatEvaluation({ role, hideDisputes = false, open }: Props) {
   const searchParams = useSearchParams();
-  const targetChatId = searchParams.get('chatId') || searchParams.get('chat_id') || '';
-  const initialTabParam = searchParams.get('tab') as Tab | null;
+  const targetChatId = open?.id || searchParams.get('chatId') || searchParams.get('chat_id') || '';
+  const initialTabParam = (open?.tab || searchParams.get('tab')) as Tab | null;
 
   const isAdmin = role === 'admin';
   const [dispositions,   setDispositions]   = useState<string[]>([]);
@@ -49,15 +58,6 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
       }
     })();
   }, []);
-
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
 
   function CountBadge({ count, active }: { count: number; active: boolean }) {
     return (
@@ -108,7 +108,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
           agentFilter={agentFilter}
           leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }, { value: 'bot_only', label: 'Bot Only' }, { value: 'has_calls', label: 'Has Calls' }]} />}
           initialChatId={targetChatId}
-          onChatNotFound={() => setTab('reviewed')}
+          onChatNotFound={() => setTab(t => t === 'pending' ? 'reviewed' : t)}
         />
       </div>
 
@@ -116,6 +116,7 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
         <div style={{ display: tab === 'disputes' ? 'block' : 'none' }}>
           <DisputesTable
             type="chats"
+            open={open?.section === 'disputes' ? open : undefined}
             onCountChange={setDisputeCount}
             agentFilter={agentFilter}
             leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }, { value: 'bot_only', label: 'Bot Only' }, { value: 'has_calls', label: 'Has Calls' }]} />}

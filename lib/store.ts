@@ -3,6 +3,8 @@
  * Falls back to no-op if env vars not set (local dev uses file only).
  */
 
+import { callSearchTerms } from '@/lib/call-search';
+import { chatContactSql } from '@/lib/chat-search';
 import type { PortalConfig } from './config';
 import type { KnowledgeChunk, SavedConversation } from './types';
 import { log } from '@/lib/log';
@@ -364,8 +366,48 @@ export function isChatFlag(f: { callId?: string | null; messageId?: string | nul
   return !f.callId && !f.messageId;
 }
 
-export async function storeGetIQSFlags(): Promise<string[]> {
+/** Which disputes to load. Everything here only narrows, and callers still apply their own rules to what comes back. Always pass what you know: the
+ *  whole table is over 2 MB, and reading all of it for one team or one dispute is what made these pages slow. */
+export interface FlagFilter {
+  /** Chat or call ID, investor phone or email (the ⌘K search). `wholeOnly`: see chatContactSql. */
+  search?: string | null; wholeOnly?: boolean;
+  /** Disputes with one of these ids, or on one of these chats or calls. */
+  ids?: string[];
+  agentEmail?: string;
+  statuses?: string[];
+  kind?: 'chats' | 'calls' | 'items'; // items = chats and calls, no emails
+  /** Agents of one team, matched like agentInTeam (lib/dispute-owner.ts): the flag's own agent, or the chat's or call's. */
+  team?: string[];
+}
+
+export async function storeGetIQSFlags(o: FlagFilter = {}): Promise<string[]> {
   try {
+    const params: unknown[] = [];
+    const p = (v: unknown) => `$${params.push(v)}`;
+    const only: string[] = [];
+    if (o.ids) { const ids = p(o.ids); only.push(`(f.id::text = ANY(${ids}) OR f.chat_id = ANY(${ids}) OR f.call_id = ANY(${ids}))`); }
+    if (o.agentEmail !== undefined) only.push(`f.agent_email = ${p(o.agentEmail)}`);
+    if (o.statuses) only.push(`f.status = ANY(${p(o.statuses)})`);
+    if (o.kind) only.push(`f.message_id IS NULL`);
+    if (o.kind === 'chats') only.push(`COALESCE(f.call_id, '') = ''`);
+    if (o.kind === 'calls') only.push(`f.call_id <> ''`);
+    if (o.team) only.push(`EXISTS (
+      SELECT 1 FROM unnest(${p(o.team.map(n => n.trim().toLowerCase()))}::text[]) t, LATERAL (
+        SELECT LOWER(TRIM(f.agent_name)) AS n
+        UNION ALL SELECT LOWER(TRIM(a.name)) FROM conversations c JOIN agents a ON a.id = c.agent_id WHERE COALESCE(f.call_id, '') = '' AND c.id = f.chat_id
+        UNION ALL SELECT LOWER(TRIM(a.name)) FROM call_evaluations ce JOIN agents a ON a.id = ce.agent_id WHERE ce.call_id = f.call_id OR ce.chat_id = f.call_id
+      ) x WHERE x.n <> '' AND (t = x.n OR starts_with(t, x.n || ' ') OR starts_with(x.n, t || ' ')))`);
+    const { id, phone } = callSearchTerms(o.search ?? '');
+    if (id) {
+      const contact = chatContactSql(id, p, o);
+      only.push(`(COALESCE(f.call_id, f.chat_id) ILIKE ${p(`%${id}%`)}
+         OR EXISTS (SELECT 1 FROM call_recordings r LEFT JOIN conversations c ON c.id = r.chat_id
+                      LEFT JOIN contacts a ON a.id = r.contact_id LEFT JOIN contacts b ON b.id = c.contact_id
+                     WHERE r.id = f.call_id AND COALESCE(a.phone, b.phone) LIKE ${p(`%${phone}%`)})
+         ${contact ? `OR (f.call_id IS NULL AND (SELECT ${contact} FROM conversations c WHERE c.id = f.chat_id)) /* not EXISTS: that reads every chat */` : ''})`);
+    }
+    const where = only.length ? `
+      WHERE ${only.join(' AND ')}` : '';
     const rows = await query(`
       SELECT
         f.id, f.score_id AS "scoreId", f.chat_id AS "chatId", f.call_id AS "callId",
@@ -379,9 +421,9 @@ export async function storeGetIQSFlags(): Promise<string[]> {
         f.param_category AS "paramCategory", f.parent_flag_id AS "parentFlagId", f.status,
         f.reviewed_by AS "reviewedBy", f.reviewed_at AS "reviewedAt", f.review_note AS "reviewNote",
         f.original_score AS "originalScore"
-      FROM iqs_flags f
+      FROM iqs_flags f${where}
       ORDER BY f.flagged_at DESC
-    `);
+    `, params);
     // Map dates back to ISO strings, then stringify
     return rows.map(row => {
       const entry = {

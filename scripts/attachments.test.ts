@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { renderWithAttachments, attachmentsToHtml } from '../components/quality/attachments';
+import { renderWithAttachments, attachmentsToHtml, attachmentsNotInText } from '../components/quality/attachments';
 
 const URL = 'https://d1bqel035sft98.cloudfront.net/email/a/b/OpTransactionHistory15-10-2026.pdf';
 const TEXT = `hi pls find the updated statement attached\n[Attachment: OpTransactionHistory15-10-2026.pdf - ${URL}]`;
@@ -90,4 +90,12 @@ test('the transcript stream adds days, groups a speaker and folds machine notes'
   assert.deepEqual(rows.map(r => r.type), ['day', 'message', 'message', 'message']);
   assert.deepEqual(rows.flatMap(r => (r.type === 'message' ? [[r.name, r.first, r.data.length]] : [])), [['Investor', true, 0], ['Investor', false, 0], ['Bot', true, 1]]);
   assert.deepEqual(buildStream(messages, [], true).map(r => r.type), ['day', 'message', 'message', 'note', 'note', 'message']);
+});
+
+test('files the text already links to are not listed again', () => {
+  const linked = { filename: 'OpTransactionHistory15-10-2026.pdf', url: URL };
+  assert.deepEqual(attachmentsNotInText([linked], TEXT), []);
+  assert.deepEqual(attachmentsNotInText([{ ...linked, url: 'https://other.test/signed-copy' }], TEXT), [], 'same file under another link');
+  assert.deepEqual(attachmentsNotInText([linked], 'no files mentioned'), [linked]);
+  assert.deepEqual(attachmentsNotInText(undefined, TEXT), []);
 });

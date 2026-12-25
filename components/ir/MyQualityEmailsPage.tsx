@@ -1,143 +1,36 @@
 'use client';
 
-import { scoreChange } from '@/lib/score-change';
-import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, listItem, periodItem, rangeItem, QueueTabs } from '@/components/quality/FilterMenu';
-import React, { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
+import type { OpenTarget } from '@/lib/quality-search';
+import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PERIOD, type PeriodState } from '@/components/quality/PeriodFilter';
-import TicketLinkButton from '@/components/quality/TicketLinkButton';
-import { useServerPaging, Pager } from '@/components/quality/TablePaging';
-import ScoreRing from '@/components/quality/ScoreRing';
-import { periodBounds, intentLabel, disputeLabel, formatEmailDateTime } from '@/lib/email/ui';
-import type { CSSProperties } from 'react';
+import { listItem, periodItem, rangeItem, QueueTabs, QueueTab } from '@/components/quality/FilterMenu';
+import { useServerPaging } from '@/components/quality/TablePaging';
 import { useEmailParameters } from '@/components/quality/useEmailParameters';
-import {
-  InternalNotesBlock,
-  type InternalNote,
-} from '@/components/quality/EmailContentRenderer';
-import {
-  CxEmailCoreQueryToggle,
-  CxEmailInboundCard,
-  CxEmailOutboundCard,
-  CxEmailScoreCard,
-  CxEmailComplianceBanner,
-  CxEmailParamsAccordion,
-} from '@/components/quality/CxEmailSharedBlocks';
-import { IrDisputeActionCell, type IrDisputeActionState } from '@/components/ir/IrDisputeActionCell';
-import DisputePane from '../quality/DisputePane';
-import { IrDisputeComposeBox, IrDisputeHeaderBlock } from '@/components/ir/IrDisputeBlocks';
-import { useSort, sortRows, SortTh } from '@/components/quality/sort';
-import * as T from '@/components/quality/tableStyles';
-import Skeleton from '@/components/shell/Skeleton';
+import { useSort } from '@/components/quality/sort';
+import { CxEmailParamsAccordion } from '@/components/quality/CxEmailSharedBlocks';
+import EmailQueue, { EmailDetail, EmailDisputeThread, isDisputed, isPendingDispute, sortEmails, type EmailItem, type EmailView } from '@/components/quality/EmailQueue';
+import { IrDisputeActionCell } from '@/components/ir/IrDisputeActionCell';
+import { IrDisputeComposeBox } from '@/components/ir/IrDisputeBlocks';
+import { periodBounds, disputeLabel, emailOutcome, matchesEmailFilters, EMAIL_OUTCOMES } from '@/lib/email/ui';
 
-interface EvaluationItem {
-  id: number;
-  ticket_id: string;
-  message_id: string;
-  chat_id?: string;
-  intent_l1?: string | null;
-  customer_email?: string;
-  agent_name: string;
-  sent_at: string;
-  customer_message?: string;
-  agent_reply_text?: string;
-  quality_score?: number;
-  qa_override_score?: number;
-  effective_score?: number;
-  compliance_passed?: boolean;
-  compliance_issues?: string[];
-  parameter_scores?: Record<string, any>;
-  qa_notes?: string;
-  dispute_status?: 'None' | 'Raised' | 'Under_Review' | 'TL_Resolved' | 'Resolved' | 'Rejected';
-  dispute_notes?: string;
-  flag_id?: string;
-  challenged_params?: { param: string; note?: string }[];
-  reviewed_by?: string;
-  reviewed_at?: string;
-  subject_line?: string;
-  thread_summary?: any;
-  ticket_summary?: string | null;
-  total_replies_in_thread?: number;
-  latest_three_replies?: Array<{
-    id: string;
-    replyNumber: number;
-    sentAt: string;
-    authorName: string;
-    authorRole: 'customer' | 'agent' | 'ai';
-    direction: 'inbound' | 'outbound';
-    snippet: string;
-    content: string;
-    cleanContent?: string;
-    attachments?: Array<{ filename: string; contentType: string; url?: string; inline?: boolean }>;
-    isEvaluatedReply?: boolean;
-  }>;
-  internal_notes?: InternalNote[];
-}
-
-interface SummaryStats {
-  totalCount: number;
-  completedCount: number;
-  avgScore: number;
-  complianceBreachCount: number;
-  activeDisputesCount: number;
-  qaOverridesCount: number;
-}
-
-// ─── Shared UI Tokens & Styles (Consistent with MyQualityChatsPage) ───────────
-
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
-
-const TH_BASE: CSSProperties = T.th;
-
-const TD_BASE: CSSProperties = T.td;
-
-const TD_MONO: CSSProperties = T.tdMono;
-
-const TD_NUM: CSSProperties = T.tdNum;
-
-// ─── Badges (Exact match with MyQualityChatsPage) ─────────────────────────────
-
-function IQSBadge({ score }: { score: number | null }) {
-  if (score == null) return <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))', fontSize: 13, fontWeight: 500 }}>NIL</span>;
-  return <span style={{ fontFamily: MONO, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111111)' }}>{Math.round(Number(score))}</span>;
-}
-
-function CountBadge({ count, active }: { count: number; active: boolean }) {
-  return (
-    <span
-      style={{
-        fontSize: 11,
-        padding: '1px 6px',
-        borderRadius: 10,
-        fontWeight: 600,
-        lineHeight: '18px',
-        background: active ? 'var(--ink)' : 'var(--qa-fill-light)',
-        color: active ? 'var(--ink-fg)' : 'var(--qa-text-2, var(--qa-text-2))',
-      }}
-    >
-      {count}
-    </span>
-  );
-}
+/** An IR agent's own e-mails. The table and the opened row are the shared EmailQueue; this page loads the agent's data and lets them raise or withdraw a dispute. */
 
 interface Props {
   agentName: string;
   initialTab?: 'evaluated' | 'disputes' | 'reviewed';
   mode?: 'all' | 'evaluated-only' | 'disputes-only';
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated', mode = 'all' }: Props) {
-  const emailParams = useEmailParameters();
-  const [items, setItems] = useState<EvaluationItem[]>([]);
-  const [summary, setSummary] = useState<SummaryStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
+const isReviewedDispute = (item: EmailItem) => ['Resolved', 'Rejected', 'TL_Resolved'].includes(item.dispute_status ?? '');
 
-  // Tabs
-  const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
+export default function MyQualityEmailsPage({ agentName, initialTab: propInitialTab = 'evaluated', mode = 'all', open }: Props) {
+  const initialTab = (open?.tab as typeof propInitialTab) || propInitialTab;
+  const emailParams = useEmailParameters();
+  const [items, setItems] = useState<EmailItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
   const [activeTab, setActiveTab] = useState<'evaluated' | 'disputes' | 'reviewed'>(
     mode === 'evaluated-only'
       ? 'evaluated'
@@ -148,14 +41,13 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
 
   // Filters
   const [period, setPeriod] = useState<PeriodState>(DEFAULT_PERIOD);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(open?.id ?? '');
   const [complianceFilter, setComplianceFilter] = useState<'' | 'compliant' | 'breach'>('');
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
-  const [disputeStatusFilter, setDisputeStatusFilter] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [serverTotal, setServerTotal] = useState(0);
-  const serverPaging = useServerPaging(`${activeTab}|${search}|${disputeStatusFilter}|${reviewedOutcomeFilter}|${complianceFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
+  const serverPaging = useServerPaging(`${activeTab}|${search}|${reviewedOutcomeFilter}|${complianceFilter}|${iqsMin}|${iqsMax}|${period.period}|${period.customFrom}|${period.customTo}`);
 
   // Dispute state
   const [disputingId, setDisputingId] = useState<string | null>(null);
@@ -192,7 +84,6 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
       const data = await res.json();
       if (data.ok) {
         setItems(data.items || []);
-        setSummary(data.summary || null);
         setServerTotal(Number(data.total ?? data.items?.length ?? 0));
       }
     } catch (err) {
@@ -215,7 +106,7 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
     });
   };
 
-  const startDispute = (item: EvaluationItem) => {
+  const startDispute = (item: EmailItem) => {
     setDisputingId(item.message_id);
     setSelectedParams(new Set());
     setDisputeNotes('');
@@ -300,500 +191,119 @@ export default function MyQualityEmailsPage({ agentName, initialTab = 'evaluated
     }
   };
 
-  // Tab filtering
-  const evaluatedItems = useMemo(() => {
-    return items;
-  }, [items]);
+  const pendingItems = items.filter(isPendingDispute);
+  const reviewedItems = items.filter(isReviewedDispute);
+  const view: EmailView = activeTab === 'disputes' ? 'raised' : activeTab;
 
-  const disputesRaisedItems = useMemo(() => {
-    return items.filter(
-      (item) => item.dispute_status === 'Raised' || item.dispute_status === 'Under_Review'
-    );
-  }, [items]);
-
-  const reviewedDisputesItems = useMemo(() => {
-    return items.filter(
-      (item) => item.dispute_status === 'Resolved' || item.dispute_status === 'Rejected' || item.dispute_status === 'TL_Resolved'
-    );
-  }, [items]);
-
-  const currentTabItems = useMemo(() => {
-    let source = evaluatedItems;
-    if (activeTab === 'disputes') source = disputesRaisedItems;
-    else if (activeTab === 'reviewed') source = reviewedDisputesItems;
-
-    return source.filter((item) => {
-      if (activeTab === 'disputes') {
-        if (search.trim()) {
-          const s = search.trim().toLowerCase();
-          const matchTicket = item.ticket_id?.toLowerCase().includes(s);
-          const matchChat = item.chat_id?.toLowerCase().includes(s);
-          if (!matchTicket && !matchChat) return false;
-        }
-        if (disputeStatusFilter === 'pending_tl') {
-          if (item.dispute_status !== 'Raised' && item.dispute_status !== 'Under_Review') return false;
-        }
-        return true;
-      }
-      if (activeTab === 'reviewed') {
-        if (search.trim()) {
-          const s = search.trim().toLowerCase();
-          const matchTicket = item.ticket_id?.toLowerCase().includes(s);
-          const matchChat = item.chat_id?.toLowerCase().includes(s);
-          if (!matchTicket && !matchChat) return false;
-        }
-        if (reviewedOutcomeFilter) {
-          const rawScore = item.effective_score ?? item.quality_score;
-          const scoreChanged =
-            item.quality_score != null &&
-            rawScore != null &&
-            Math.round(Number(item.quality_score)) !== Math.round(Number(rawScore));
-          if (reviewedOutcomeFilter === 'rejected' && item.dispute_status !== 'Rejected') return false;
-          if (reviewedOutcomeFilter === 'score_updated' && (item.dispute_status === 'Rejected' || !scoreChanged)) return false;
-          if (reviewedOutcomeFilter === 'reviewed' && (item.dispute_status === 'Rejected' || scoreChanged)) return false;
-          if (reviewedOutcomeFilter === 'cancelled' && (item.dispute_status as string) !== 'Cancelled') return false;
-        }
-        return true;
-      }
-      if (search) {
-        const s = search.toLowerCase();
-        const matchTicket = item.ticket_id?.toLowerCase().includes(s);
-        const matchChat = item.chat_id?.toLowerCase().includes(s);
-        const matchSub = item.subject_line?.toLowerCase().includes(s);
-        const matchReply = item.agent_reply_text?.toLowerCase().includes(s);
-        const matchEmail = item.customer_email?.toLowerCase().includes(s);
-        if (!matchTicket && !matchChat && !matchSub && !matchReply && !matchEmail) return false;
-      }
-      if (complianceFilter === 'compliant' && item.compliance_passed === false) return false;
-      if (complianceFilter === 'breach' && item.compliance_passed !== false) return false;
-      const rawScore = item.effective_score ?? item.quality_score;
-      const score = rawScore != null ? Math.round(Number(rawScore)) : null;
-      if (iqsMin !== '' && !Number.isNaN(Number(iqsMin))) {
-        if (score === null || score < Number(iqsMin)) return false;
-      }
-      if (iqsMax !== '' && !Number.isNaN(Number(iqsMax))) {
-        if (score === null || score > Number(iqsMax)) return false;
-      }
-      return true;
-    });
-  }, [activeTab, evaluatedItems, disputesRaisedItems, reviewedDisputesItems, search, disputeStatusFilter, reviewedOutcomeFilter, complianceFilter, iqsMin, iqsMax]);
+  const q = search.trim().toLowerCase();
+  const has = (...values: (string | undefined)[]) => !q || values.some(v => v?.toLowerCase().includes(q));
+  const shown =
+    view === 'raised' ? pendingItems.filter(i => has(i.ticket_id, i.chat_id))
+    : view === 'reviewed' ? reviewedItems.filter(i => has(i.ticket_id, i.chat_id) && (!reviewedOutcomeFilter || emailOutcome(i) === reviewedOutcomeFilter))
+    : items.filter(i => has(i.ticket_id, i.chat_id, i.subject_line, i.agent_reply_text, i.customer_email) && matchesEmailFilters(i, { compliance: complianceFilter, iqsMin, iqsMax }));
 
   const [sort, toggleSort] = useSort();
-  const sortedItems = sortRows(currentTabItems, sort, { date: r => r.sent_at, agent: r => r.agent_name, intent: r => r.intent_l1, iqs: r => activeTab === 'reviewed' ? scoreChange(r.quality_score, r.effective_score ?? r.quality_score).old : r.effective_score ?? r.quality_score, newIqs: r => scoreChange(r.quality_score, r.effective_score ?? r.quality_score).updated });
-  // Evaluated: …, Disposition, IQS, Date, Action. Raised: …, IQS, Date, Status. Reviewed: …, Old IQS, Updated IQS, Date, Outcome.
-  const colCount = activeTab === 'disputes' ? 5 : 6;
-  const paging = {
-    ...serverPaging,
-    pageItems: sortedItems,
-    pages: serverPaging.pageCount(serverTotal),
-    total: serverTotal,
-  };
-  const clearFilters = () => {
-    setSearch('');
-    setDisputeStatusFilter('');
-    setReviewedOutcomeFilter('');
-    setComplianceFilter('');
-    setIqsMin('');
-    setIqsMax('');
-  };
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: SANS, fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
-
+  const feedback = (disputeSuccessMsg || disputeError) && (
+    <div role="status" style={{ padding: '8px 14px', borderRadius: 8, fontSize: 12, color: disputeError ? 'var(--fail)' : 'var(--pass)', background: disputeError ? 'var(--fail-soft)' : 'var(--pass-soft)' }}>
+      {disputeError ? `✕ ${disputeError}` : `✓ ${disputeSuccessMsg}`}
+    </div>
+  );
 
   return (
-    <div style={{ fontFamily: SANS, WebkitFontSmoothing: 'antialiased' }}>
-      {/* ── Page Header ── */}
+    <div>
       <div className="dup-title" style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           {mode === 'disputes-only' ? 'Email Disputes' : 'My Quality Emails'}
         </h1>
       </div>
 
       <QueueTabs tabs={mode !== 'evaluated-only' && (<>
-            {mode === 'all' && (
-              <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
-                Evaluated Emails
-                <CountBadge count={evaluatedItems.length} active={activeTab === 'evaluated'} />
-              </button>
-            )}
-            <button style={tabStyle(activeTab === 'disputes')} onClick={() => setActiveTab('disputes')}>
-              Disputes Raised
-              <CountBadge count={disputesRaisedItems.length} active={activeTab === 'disputes'} />
-            </button>
-            <button style={tabStyle(activeTab === 'reviewed')} onClick={() => setActiveTab('reviewed')}>
-              Reviewed Disputes
-              <CountBadge count={reviewedDisputesItems.length} active={activeTab === 'reviewed'} />
-            </button>
+        {mode === 'all' && <QueueTab active={activeTab === 'evaluated'} onClick={() => setActiveTab('evaluated')} count={items.length}>Evaluated Emails</QueueTab>}
+        <QueueTab active={activeTab === 'disputes'} onClick={() => setActiveTab('disputes')} count={pendingItems.length}>Disputes Raised</QueueTab>
+        <QueueTab active={activeTab === 'reviewed'} onClick={() => setActiveTab('reviewed')} count={reviewedItems.length}>Reviewed Disputes</QueueTab>
       </>)}>
-
-
-
-
-      {/* ── Table Container Card ── */}
-      <div
-        style={{
-          background: 'var(--qa-card, #FFFFFF)',
-          border: '1px solid var(--qa-border, var(--qa-border))',
-          borderRadius: 8,
-        }}
-      >
-        {/* Single-line Filter Bar */}
-        <QueueBar
-          count={loading ? 'Loading…' : `Showing ${paging.pageItems.length} of ${paging.total}`}
-          items={[
-            ...(activeTab === 'disputes' ? [] : activeTab === 'reviewed' ? [
-              listItem('Outcome', reviewedOutcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], setReviewedOutcomeFilter),
-            ] : [
-              listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Non-compliant' }], v => setComplianceFilter(v as typeof complianceFilter)),
-              rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
-            ]),
-            periodItem(period, setPeriod),
-          ]}
-          onReset={() => { clearFilters(); setPeriod(DEFAULT_PERIOD); }}
-          search={search} onSearch={setSearch}
-          placeholder={activeTab === 'disputes' || activeTab === 'reviewed' ? 'Search ticket ID…' : 'Search ticket, subject, email…'}
-          pageSize={paging.pageSize} onPageSize={paging.setPageSize}
-        />
-
-        {/* Data Table */}
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-            <colgroup>
-              {(activeTab === 'evaluated' ? [12, 16, 29.4, 14, 14, 14.6] : activeTab === 'disputes' ? [18, 32, 12, 18, 20] : [16, 28, 12, 13, 15, 16]).map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}
-            </colgroup>
-            <thead>
-              <tr>
-                <th style={TH_BASE}>Ticket ID</th>
-                <SortTh k="agent" sort={sort} onSort={toggleSort} style={TH_BASE}>Agent</SortTh>
-                {activeTab === 'evaluated' && <SortTh k="intent" sort={sort} onSort={toggleSort} style={TH_BASE}>Disposition</SortTh>}
-                <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>{activeTab === 'reviewed' ? 'Old IQS' : 'IQS'}</SortTh>
-                {activeTab === 'reviewed' && <SortTh k="newIqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>Updated IQS</SortTh>}
-                <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                {activeTab !== 'evaluated' && <th style={TH_BASE}>{activeTab === 'reviewed' ? 'Outcome' : 'Status'}</th>}
-                {activeTab === 'evaluated' && <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={colCount} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
-                    <Skeleton label="Loading email quality evaluations" />
-                  </td>
-                </tr>
-              ) : currentTabItems.length === 0 ? (
-                <tr>
-                  <td colSpan={colCount} style={{ textAlign: 'center', color: 'var(--qa-text-3)', fontSize: 13, padding: '36px 0' }}>
-                    No evaluations found in this view.
-                  </td>
-                </tr>
-              ) : (
-                paging.pageItems.map((item, idx) => {
-                  const isOpen = expandedId === item.message_id;
-                  const isLast = idx === paging.pageItems.length - 1 && !isOpen;
-                  const score = item.effective_score ?? item.quality_score ?? null;
-                  const isOverridden = item.qa_override_score !== null && item.qa_override_score !== undefined;
-                  const isDisputed = item.dispute_status && item.dispute_status !== 'None';
-                  const isReviewedDispute = item.dispute_status === 'Resolved' || item.dispute_status === 'Rejected' || item.dispute_status === 'TL_Resolved';
-
-                  return (
-                    <Fragment key={item.message_id}>
-                      <tr {...rowProps(() => { setExpandedId(isOpen ? null : item.message_id); setDisputeSuccessMsg(null); })}
-                        style={{
-                          background: isOpen ? 'var(--accent-weak)' : '#FFFFFF',
-                          transition: 'background 0.1s',
-                        }}
-                      >
-                        <td style={{ ...TD_MONO, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                          <TicketLinkButton id={item.chat_id ?? item.ticket_id} label={item.chat_id ?? `${item.ticket_id.slice(0, 12)}…`} />
-                        </td>
-                        <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.agent_name || agentName}</td>
-                        {activeTab === 'evaluated' && (
-                          <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            <span style={{ color: 'var(--qa-text, #111111)' }}>{intentLabel(item.intent_l1)}</span>
-                          </td>
-                        )}
-                        <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                          <IQSBadge score={activeTab === 'reviewed' ? scoreChange(item.quality_score, score).old : score} />
-                        </td>
-                        {activeTab === 'reviewed' && (
-                          <td style={{ ...TD_NUM, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)' }}>
-                            {scoreChange(item.quality_score, score).updated != null ? <IQSBadge score={scoreChange(item.quality_score, score).updated} /> : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
-                          </td>
-                        )}
-                        {(() => {
-                          const dt = formatEmailDateTime(item.sent_at);
-                          return (
-                            <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', whiteSpace: 'nowrap' }}>
-                              <div style={{ fontSize: 13, color: 'var(--qa-text)' }}>{dt.date}</div>
-                              {dt.time && (
-                                <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginTop: 2, fontFamily: MONO }}>
-                                  {dt.time}
-                                </div>
-                              )}
-                            </td>
-                          );
-                        })()}
-                        {activeTab !== 'evaluated' && (
-                          <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', fontSize: 13 }}>
-                            {!isDisputed ? (
-                              <span style={{ color: 'var(--qa-text-3)' }}>—</span>
-                            ) : activeTab === 'reviewed' ? (() => {
-                              const scoreChanged =
-                                item.quality_score != null &&
-                                score != null &&
-                                Math.round(Number(item.quality_score)) !== Math.round(Number(score));
-                              const outcomeLabel =
-                                item.dispute_status === 'Rejected'
-                                  ? 'Rejected'
-                                  : (item.dispute_status as string) === 'Cancelled'
-                                    ? 'Cancelled'
-                                    : scoreChanged
-                                      ? 'Score Updated'
-                                      : 'Reviewed';
-                              return <span style={{ fontSize: 13, color: 'var(--qa-text-2)' }}>{outcomeLabel}</span>;
-                            })() : (
-                              disputeLabel(item.dispute_status)
-                            )}
-                          </td>
-                        )}
-                        {activeTab === 'evaluated' && (
-                          <td style={{ ...TD_BASE, borderBottom: isLast ? 'none' : '1px solid var(--qa-border-sub)', textAlign: 'right' }}>
-                            {(() => {
-                            const actionState: IrDisputeActionState =
-                              item.dispute_status === 'Raised' || item.dispute_status === 'Under_Review'
-                                ? 'pending'
-                                : item.dispute_status === 'Rejected'
-                                  ? 'rejected'
-                                  : isReviewedDispute
-                                    ? 'reviewed'
-                                    : 'none';
-                            return (
-                              <IrDisputeActionCell
-                                state={actionState}
-                                onRaiseDispute={() => {
-                                  setExpandedId(item.message_id);
-                                  setDisputeSuccessMsg(null);
-                                  startDispute(item);
-                                }}
-                              />
-                            );
-                          })()}
-                          </td>
-                        )}
-                      </tr>
-
-                      {/* ── Expanded Detail Drawer (PCG-matched clean layout) ── */}
-                      {isOpen && (
-                        <tr style={{ background: 'var(--qa-gray-50)' }}>
-                          <td colSpan={colCount} style={{ padding: '0 16px 16px' }}>
-                            <div
-                              style={{
-                                display: 'flex',
-                                flexDirection: 'column',
-                                border: '1px solid #e2e8f0',
-                                borderRadius: 12,
-                                background: '#FFFFFF',
-                                overflow: 'hidden',
-                                boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                              }}
-                            >
-                              <div style={{ display: 'flex', justifyContent: 'flex-end', padding: activeTab === 'disputes' ? '10px 12px 0' : 0 }}>
-                              {activeTab === 'disputes' && (item.dispute_status === 'Raised' || item.dispute_status === 'Under_Review') && (
-                                <button
-                                  type="button"
-                                  disabled={submittingDispute}
-                                  onClick={() => handleCancelDispute(item.message_id)}
-                                  style={{
-                                    height: 28,
-                                    padding: '0 10px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: 500,
-                                    background: '#FFFFFF',
-                                    border: '1px solid var(--qa-border)',
-                                    color: 'var(--qa-text)',
-                                    cursor: submittingDispute ? 'default' : 'pointer',
-                                    fontFamily: SANS,
-                                    opacity: submittingDispute ? 0.5 : 1,
-                                  }}
-                                >
-                                  {submittingDispute ? 'Cancelling…' : 'Cancel'}
-                                </button>
-                              )}
-                              </div>
-                              {/* ── 2-COLUMN SPLIT: EMAILS (LEFT) + SCORECARD (RIGHT) ── */}
-                              <div style={{ display: 'flex', minHeight: 460 }}>
-                                {/* ── Left Pane: Customer Email, Internal Notes, Agent Reply & Dispute Box ── */}
-                                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                                  {/* Scrollable message content */}
-                                  <div style={{ flex: 1, padding: 18, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-                                    <CxEmailCoreQueryToggle
-                                      isOpen={Boolean(coreQueryOpen[item.message_id])}
-                                      onToggle={() => setCoreQueryOpen(prev => ({ ...prev, [item.message_id]: !prev[item.message_id] }))}
-                                      threadSummary={item.thread_summary}
-                                      customerMessage={item.customer_message}
-                                      subjectLine={item.subject_line}
-                                      customerEmail={item.customer_email}
-                                      parameterScores={item.parameter_scores}
-                                    />
-
-                                    <CxEmailInboundCard
-                                      customerEmail={item.customer_email}
-                                      subjectLine={item.subject_line}
-                                      customerMessage={item.customer_message}
-                                      chatId={item.chat_id}
-                                      ticketId={item.ticket_id}
-                                      messageId={item.message_id}
-                                      historyOpen={historyOpen}
-                                      onToggleHistory={() => setHistoryOpen(v => !v)}
-                                      onCloseHistory={() => setHistoryOpen(false)}
-                                    />
-
-                                    {/* Internal Working Notes (highlighted amber, matching chat style) */}
-                                    {item.internal_notes && item.internal_notes.length > 0 && (
-                                      <InternalNotesBlock notes={item.internal_notes} />
-                                    )}
-
-                                    {/* Active Reply / My Outbound Reply (neatly formatted matching PCG) */}
-                                    {(() => {
-                                      const activeJourney = item.latest_three_replies?.find(
-                                        (r) => r.id === item.message_id
-                                      );
-                                      const isViewingEvaluated = !activeJourney || activeJourney.id === item.message_id || activeJourney.isEvaluatedReply;
-                                      const replyAuthor = activeJourney?.authorName || item.agent_name || agentName;
-                                      const replyRole = activeJourney?.authorRole || 'agent';
-                                      const replyTime = activeJourney?.sentAt || item.sent_at;
-                                      const replyContent = activeJourney?.content || item.agent_reply_text;
-                                      const replyAtts = activeJourney?.attachments || [];
-                                      return (
-                                        <CxEmailOutboundCard
-                                          authorName={replyAuthor}
-                                          role={replyRole}
-                                          sentAt={replyTime}
-                                          content={replyContent}
-                                          attachments={replyAtts}
-                                          isHighlighted={isViewingEvaluated}
-                                          footerText={isViewingEvaluated && score !== null ? `✓ Quality evaluation applied to this reply with full preceding thread context. · IQS Score: ${Math.round(Number(score))}%` : null}
-                                        />
-                                      );
-                                    })()}
-                                  </div>
-                                </div>
-                                {/* ── Right Pane: PCG-Style Card Stack (Overall Summary, Score Ring, Collapsible Parameters, Dispute) ── */}
-                                <div style={{ width: '42.6%', minWidth: 360, flexShrink: 0, borderLeft: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                                  <div style={{ padding: '16px 16px 0', flexShrink: 0 }}>
-                                  <CxEmailScoreCard
-                                    onClose={() => setExpandedId(null)}
-                                    score={score}
-                                    originalAiScore={item.quality_score}
-                                    isOverridden={isOverridden}
-                                    scoreRing={<ScoreRing score={score} />}
-                                  />
-                                  </div>
-                                  <DisputePane
-                                    data-padded
-                                    style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 14 }}
-                                    thread={isDisputed && activeTab !== 'evaluated' ? (
-                                          <IrDisputeHeaderBlock
-                                            flagId={item.flag_id || item.message_id}
-                                            challengedParams={item.challenged_params}
-                                            formatParamName={(k) => emailParams.find(d => d.key === k)?.name || k}
-                                            agentNote={item.dispute_notes}
-                                            agentName={item.agent_name || agentName}
-                                            raisedByRole="agent"
-                                            raisedByName={item.agent_name || agentName}
-                                            reviewedBy={item.reviewed_by}
-                                            qaName={(item as any).qa_name || item.reviewed_by}
-                                            reviewerRole={item.dispute_status === 'TL_Resolved' ? 'tl' : 'quality'}
-                                            flaggedAt={item.sent_at}
-                                            reviewedAt={item.reviewed_at}
-                                          />
-                                    ) : undefined}
-                                  >
-                                  <CxEmailComplianceBanner
-                                    parameterScores={item.parameter_scores}
-                                    complianceIssues={item.compliance_issues}
-                                    compliancePassed={item.compliance_passed}
-                                  />
-
-                                  <CxEmailParamsAccordion
-                                    emailParams={emailParams}
-                                    parameterScores={item.parameter_scores}
-                                    challengedParams={item.challenged_params}
-                                    isSelectingDispute={disputingId === item.message_id}
-                                    selectedDisputeParams={selectedParams}
-                                    onToggleDisputeParam={toggleParamPick}
-                                  />
-
-                                  {/* Dispute Section right below Parameters (matching Chats & Calls) */}
-                                  {((!isDisputed && disputingId === item.message_id) || disputeSuccessMsg || disputeError) && (
-                                    <div style={{ border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', background: '#FFFFFF', flexShrink: 0 }}>
-                                      {disputeSuccessMsg && (
-                                        <div
-                                          style={{
-                                            padding: '8px 14px',
-                                            fontSize: 12,
-                                            color: '#166534',
-                                            background: '#f0fdf4',
-                                            borderBottom: '1px solid #bbf7d0',
-                                          }}
-                                        >
-                                          ✓ {disputeSuccessMsg}
-                                        </div>
-                                      )}
-
-                                      {disputeError && (
-                                        <div
-                                          style={{
-                                            padding: '8px 14px',
-                                            fontSize: 12,
-                                            color: '#b91c1c',
-                                            background: '#fef2f2',
-                                            borderBottom: '1px solid #fecaca',
-                                          }}
-                                        >
-                                          ✕ {disputeError}
-                                        </div>
-                                      )}
-
-                                      {!isDisputed && disputingId === item.message_id ? (
-                                        <IrDisputeComposeBox
-                                          selectedCount={selectedParams.size}
-                                          note={disputeNotes}
-                                          onNoteChange={setDisputeNotes}
-                                          onCancel={cancelDisputeComposition}
-                                          onSubmit={() => handleRaiseDispute(item.message_id)}
-                                          submitting={submittingDispute}
-                                          helperText="Select parameter(s) to challenge above, then write your reason below."
-                                        />
-                                      ) : null}
-                                    </div>
-                                  )}
-                                  </DisputePane>
-                                </div>
-                              </div>
-
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        <Pager page={paging.page} pages={paging.pages} onPage={paging.setPage} />
-      </div>
-    </QueueTabs>
+        <EmailQueue
+          view={view}
+          loading={loading}
+          loadingLabel="Loading email quality evaluations"
+          emptyText="No evaluations found in this view."
+          filters={{
+            items: [
+              ...(view === 'reviewed' ? [
+                listItem('Outcome', reviewedOutcomeFilter, [{ value: '', label: 'All' }, ...Object.entries(EMAIL_OUTCOMES).map(([value, label]) => ({ value, label }))], setReviewedOutcomeFilter),
+              ] : view === 'evaluated' ? [
+                listItem('Compliance', complianceFilter, [{ value: '', label: 'All' }, { value: 'compliant', label: 'Compliant' }, { value: 'breach', label: 'Non-compliant' }], v => setComplianceFilter(v as typeof complianceFilter)),
+                rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+              ] : []),
+              periodItem(period, setPeriod),
+            ],
+            onReset: () => { setSearch(''); setReviewedOutcomeFilter(''); setComplianceFilter(''); setIqsMin(''); setIqsMax(''); setPeriod(DEFAULT_PERIOD); },
+            search, onSearch: setSearch,
+            placeholder: view === 'evaluated' ? 'Search ticket, subject, email…' : 'Search ticket ID…',
+          }}
+          paging={{ ...serverPaging, pageItems: sortEmails(shown, sort, view), pages: serverPaging.pageCount(serverTotal), total: serverTotal }}
+          sort={sort}
+          onSort={toggleSort}
+          agentFallback={agentName}
+          openId={expandedId}
+          onOpen={id => { setExpandedId(id); setDisputeSuccessMsg(null); }}
+          lastCell={item => view === 'evaluated' ? (
+            <IrDisputeActionCell
+              state={isPendingDispute(item) ? 'pending' : item.dispute_status === 'Rejected' ? 'rejected' : isReviewedDispute(item) ? 'reviewed' : 'none'}
+              onRaiseDispute={() => { setExpandedId(item.message_id); startDispute(item); }}
+            />
+          ) : view === 'reviewed' ? EMAIL_OUTCOMES[emailOutcome(item)] : disputeLabel(item.dispute_status)}
+        >
+          {item => {
+            const sent = item.evaluated_reply;
+            const composing = !isDisputed(item) && disputingId === item.message_id;
+            return (
+              <EmailDetail
+                item={item}
+                onClose={() => setExpandedId(null)}
+                showOriginalScore
+                reply={{ authorName: sent?.authorName || item.agent_name || agentName, role: sent?.authorRole, sentAt: sent?.sentAt, content: sent?.content, attachments: sent?.attachments ?? [] }}
+                thread={isDisputed(item) && view !== 'evaluated' ? (
+                  <EmailDisputeThread item={item} emailParams={emailParams} raisedByRole="agent" raisedByName={item.agent_name || agentName}>
+                    {view === 'raised' && isPendingDispute(item) && (
+                      <button type="button" className="ui-btn ui-btn-sm self-end" disabled={submittingDispute} onClick={() => handleCancelDispute(item.message_id)}>
+                        {submittingDispute ? 'Cancelling…' : 'Cancel'}
+                      </button>
+                    )}
+                    {feedback}
+                  </EmailDisputeThread>
+                ) : undefined}
+                params={
+                  <CxEmailParamsAccordion
+                    emailParams={emailParams}
+                    parameterScores={item.parameter_scores}
+                    challengedParams={item.challenged_params}
+                    isSelectingDispute={disputingId === item.message_id}
+                    selectedDisputeParams={selectedParams}
+                    onToggleDisputeParam={toggleParamPick}
+                  />
+                }
+              >
+                {feedback}
+                {composing && (
+                  <div style={{ border: '1px solid var(--qa-border)', borderRadius: 12, overflow: 'hidden', background: 'var(--qa-card)' }}>
+                    <IrDisputeComposeBox
+                      selectedCount={selectedParams.size}
+                      note={disputeNotes}
+                      onNoteChange={setDisputeNotes}
+                      onCancel={cancelDisputeComposition}
+                      onSubmit={() => handleRaiseDispute(item.message_id)}
+                      submitting={submittingDispute}
+                      helperText="Select parameter(s) to challenge above, then write your reason below."
+                    />
+                  </div>
+                )}
+              </EmailDetail>
+            );
+          }}
+        </EmailQueue>
+      </QueueTabs>
     </div>
   );
 }

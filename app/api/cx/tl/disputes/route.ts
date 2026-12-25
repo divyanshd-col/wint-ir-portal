@@ -44,6 +44,14 @@ export interface TLDisputeRow {
   originalScore?:   number | null;
 }
 
+/** Every status a tab can hold, so the database leaves the rest out; the exact rule, which also depends on who owns disputes, is applied to the rows. */
+const FLAG_STATUSES: Record<string, string[]> = {
+  pending: ['pending', 'ir_pending_tl', 'tl_forwarded'],
+  forwarded_to_tl: ['pending', 'ir_pending_tl', 'tl_forwarded'],
+  resolved: ['tl_forwarded', 'tl_resolved', 'reviewed', 'cancelled'],
+  reviewed: ['tl_resolved', 'reviewed'],
+};
+
 export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const session = await getServerSession(authOptions);
   if (!session?.user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -71,8 +79,13 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   }
 
   const t0 = Date.now();
-  const owner = await getDisputeOwner();
-  const rawFlags = await storeGetIQSFlags();
+  const typeFilter = searchParams.get('type');
+  const [owner, rawFlags] = await Promise.all([getDisputeOwner(), storeGetIQSFlags({
+    search: searchParams.get('q'),
+    kind: typeFilter === 'chats' || typeFilter === 'calls' ? typeFilter : 'items',
+    statuses: FLAG_STATUSES[statusFilter],
+    team: role === 'tl' ? agentNames : undefined,
+  })]);
 
   // Filter by requested status (excluding email disputes which have their own queue)
   const flags: IQSFlag[] = rawFlags
@@ -95,8 +108,6 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
       return false;
     });
 
-  if (!flags.length) return NextResponse.json({ disputes: [] });
-
   // Separate chat vs call flags
   const chatFlags = flags.filter(f => !f.callId && !f.messageId);
   const callFlags = flags.filter(f => Boolean(f.callId) && !f.messageId);
@@ -113,8 +124,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     conversation_type: string | null;
     tags?: any;
   }[] = [];
-  if (chatIds.length > 0) {
-    dbRows = await query(
+  const loadChats = async () => {
+    if (chatIds.length > 0) dbRows = await query(
       `SELECT c.id AS chat_id, c.agent_id, a.name AS agent_name, c.closed_at,
               c.tags,
               c.tags->>'disposition'     AS disposition,
@@ -128,8 +139,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
        WHERE c.id = ANY($1)`,
       [chatIds]
     );
-  }
-  const dbMap = new Map(dbRows.map(r => [r.chat_id, r]));
+  };
 
   // Bulk-fetch call data for call disputes
   let callDbRows: {
@@ -138,8 +148,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
     iqs_percent: string | null; parameters: any; gates: any;
     mobile_number: string | null;
   }[] = [];
-  if (targetCallIds.length > 0 || fallbackChatIds.length > 0) {
-    callDbRows = await query(
+  const loadCalls = async () => {
+    if (targetCallIds.length > 0 || fallbackChatIds.length > 0) callDbRows = await query(
       `SELECT ce.call_id, ce.chat_id, COALESCE(a.name, '') AS agent_name,
               cr.called_at, cr.call_disposition AS disposition,
               cr.call_sub_disposition AS sub_disposition,
@@ -155,7 +165,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
        WHERE ce.call_id = ANY($1) OR ce.chat_id = ANY($1)`,
       [[...targetCallIds, ...fallbackChatIds]]
     );
-  }
+  };
+  await Promise.all([loadChats(), loadCalls()]);
+  const dbMap = new Map(dbRows.map(r => [r.chat_id, r]));
   const callDbMap = new Map<string, typeof callDbRows[0]>();
   callDbRows.forEach(r => {
     if (r.call_id) callDbMap.set(r.call_id, r);

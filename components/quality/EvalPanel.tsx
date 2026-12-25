@@ -1,23 +1,19 @@
 'use client';
 import React, { useState, useEffect, useMemo } from 'react';
-import ScoreRing from './ScoreRing';
 import { useSession } from 'next-auth/react';
 import {
   PARAM_ORDER, PARAM_NAMES, WEIGHTS, calculateIQS, isJunkDisposition,
   BOT_PARAM_ORDER, BOT_PARAM_NAMES, BOT_WEIGHTS, ParamScore, normalizeScore,
   V3_PARAM_ORDER, V3_PARAM_NAMES, V3_WEIGHTS, isV4Evaluation, getDisputeClassification, formatParamLabel,
 } from '@/lib/quality';
-import { ExpandToggle, ExpandBackdrop } from './PanelExpand';
-import TranscriptStream, { SystemNotesToggle } from './TranscriptBubbles';
+import { ChatPanel, GatesCard, PanelHead, PanelTabs, ParamRow, ParamsCard } from './ChatPanelParts';
 import { PASCAL_TO_DB, resolveParamCell } from '@/lib/param-keys';
-import { DisputeThread } from '@/components/quality/DisputeThread';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { CsatPill } from './csat';
 import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox, { type AiAuditSelection } from './AiEvaluationAuditBox';
 import Skeleton from '@/components/shell/Skeleton';
 import OverrideSwitch from './OverrideSwitch';
-import { holdPage } from '@/components/quality/holdPage';
 
 // ── Key maps ──────────────────────────────────────────────────────────────────
 
@@ -61,7 +57,6 @@ export interface EvalPanelProps {
   onDone:        () => void;
   onClose:       () => void;
   colSpan:       number;
-  inset?:        boolean;
   conversationType?: 'bot' | 'agent' | 'hybrid';
   /** The dispute conversation. It gets its own tab beside the parameters, and opens on it. */
   thread?: React.ReactNode;
@@ -106,7 +101,7 @@ export default function EvalPanel({
   mobileNumber, reviewedBy, reviewedAt, reviewerRole, reviewNote,
   allowRaiseDispute,
   allowOverride = false, onDisputeRaised,
-  onDone, onClose, colSpan, inset, conversationType, thread,
+  onDone, onClose, colSpan, conversationType, thread,
 }: EvalPanelProps) {
   const [onThread, setOnThread] = useState(true);
   const threadOpen = !!thread && onThread;
@@ -176,7 +171,6 @@ export default function EvalPanel({
   const isReadOnly = mode === 'view' && !overriding;
 
   const [transcript, setTranscript]  = useState<TMessage[] | null>(null);
-  const [showSystem, setShowSystem]  = useState(false);
   const [callRecordings, setCallRecordings] = useState<any[]>([]);
   const [txLoading,  setTxLoading]   = useState(true);
   const [submitting, setSubmitting]  = useState(false);
@@ -185,7 +179,6 @@ export default function EvalPanel({
 
   const [history,        setHistory]        = useState<HistoryEntry[] | null>(null);
   const [historyOpen,    setHistoryOpen]    = useState(false);
-  const [expanded,       setExpanded]       = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const initialNeedsKbUpdate = Boolean(
@@ -219,7 +212,6 @@ export default function EvalPanel({
   const [auditSelection, setAuditSelection] = useState<AiAuditSelection>(null);
   const [auditValid, setAuditValid] = useState(false);
   const [isAiAuditOpen, setIsAiAuditOpen] = useState(false);
-  const [isComplianceOpen, setIsComplianceOpen] = useState(false);
   const [isParametersOpen, setIsParametersOpen] = useState(false);
 
   const canMarkKb = ['admin', 'quality'].includes((userRole || reviewerRole || '').toLowerCase());
@@ -731,698 +723,337 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
   }
 
   // ── Styles ────────────────────────────────────────────────────────────────
-  const td: React.CSSProperties = {
-    padding: 0, borderBottom: '1px solid var(--qa-border)',
-    background: 'var(--qa-gray-50)',
-  };
-  const panelWrap: React.CSSProperties = {
-    width: inset ? 'auto' : '100%', maxWidth: '100%',
-    border: '1px solid var(--qa-border)', borderRadius: 8,
-    background: 'var(--qa-card)',
-    margin: inset ? '16px 20px' : '16px auto', boxSizing: 'border-box',
-  };
 
   return (
-    <tr className="eval-panel-row" ref={holdPage}>
-      <td colSpan={colSpan} className="eval-panel-cell" style={{ ...td, maxWidth: 0, overflow: 'hidden' }}>
-        {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
-        <div className={`eval-wrap${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
-
-          {/* ── TRANSCRIPT ── */}
-          <div className="eval-pane">
-            {/* Right header */}
-            <div style={{
-              padding: '8px 12px', borderBottom: '1px solid var(--qa-border)',
-              display: 'flex', alignItems: 'center', gap: 6, minHeight: 52, flexShrink: 0,
-              minWidth: 0, flexWrap: 'wrap',
-            }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--qa-text)', marginRight: 4, flexShrink: 0 }}>Transcript</span>
-              {/* History toggle */}
-              <button
-                onClick={() => {
-                  const next = !historyOpen;
-                  setHistoryOpen(next);
-                  if (next) loadHistory();
-                }}
-                title="Previous conversations"
-                style={{
-                  height: 28, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8,
-                  background: historyOpen ? 'var(--ink)' : 'var(--qa-card)',
-                  color: historyOpen ? 'var(--ink-fg)' : 'var(--qa-text-2)',
-                  cursor: 'pointer', fontSize: 12, fontFamily: 'inherit',
-                  display: 'inline-flex', alignItems: 'center', gap: 5,
-                }}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 3h18v4H3z"/><path d="M3 9h18v4H3z"/><path d="M3 15h10v4H3z"/>
-                </svg>
-                History
-              </button>
-              <SystemNotesToggle messages={transcript ?? []} on={showSystem} onToggle={() => setShowSystem(v => !v)} />
-              <ExpandToggle expanded={expanded} onToggle={() => setExpanded(e => !e)} />
-              {/* Reset button (only for editing modes) */}
-              {!isReadOnly && (
-                <button onClick={reset} title="Reset to original" style={{
-                  width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 8,
-                  background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>
-                  </svg>
-                </button>
-              )}
-              {/* Disputed params — truncates so it never pushes the action buttons off */}
-              <div style={{
-                flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8,
-                overflow: 'hidden', whiteSpace: 'nowrap',
+    <ChatPanel
+      colSpan={colSpan}
+      messages={transcript ?? []}
+      calls={callRecordings}
+      loading={txLoading}
+      headStart={<>
+        {/* History toggle */}
+        <button
+          onClick={() => {
+            const next = !historyOpen;
+            setHistoryOpen(next);
+            if (next) loadHistory();
+          }}
+          title="Previous conversations"
+          style={{
+            height: 28, padding: '0 10px', border: '1px solid var(--qa-border)', borderRadius: 8,
+            background: historyOpen ? 'var(--ink)' : 'var(--qa-card)',
+            color: historyOpen ? 'var(--ink-fg)' : 'var(--qa-text-2)',
+            cursor: 'pointer', fontSize: 12, fontFamily: 'inherit',
+            display: 'inline-flex', alignItems: 'center', gap: 5,
+          }}
+        >
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 3h18v4H3z"/><path d="M3 9h18v4H3z"/><path d="M3 15h10v4H3z"/>
+          </svg>
+          History
+        </button>
+      </>}
+      headEnd={<>
+        {/* Reset button (only for editing modes) */}
+        {!isReadOnly && (
+          <button onClick={reset} title="Reset to original" style={{
+            width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 8,
+            background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/>
+            </svg>
+          </button>
+        )}
+        {/* Disputed params — truncates so it never pushes the action buttons off */}
+        <div style={{
+          flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 8,
+          overflow: 'hidden', whiteSpace: 'nowrap',
+        }}>
+          {dispute && dispute.challengedParams.length > 0 && (
+            <>
+              <span style={{
+                height: 18, padding: '0 7px', borderRadius: 999, flexShrink: 0,
+                background: 'var(--ink)', color: 'var(--ink-fg)',
+                fontSize: 10, fontWeight: 600, textTransform: 'uppercase',
+                letterSpacing: '0.04em', display: 'inline-flex', alignItems: 'center',
               }}>
-                {dispute && dispute.challengedParams.length > 0 && (
-                  <>
-                    <span style={{
-                      height: 18, padding: '0 7px', borderRadius: 999, flexShrink: 0,
-                      background: 'var(--ink)', color: 'var(--ink-fg)',
-                      fontSize: 10, fontWeight: 600, textTransform: 'uppercase',
-                      letterSpacing: '0.04em', display: 'inline-flex', alignItems: 'center',
-                    }}>
-                      {dispute.raisedBy} disputed
-                    </span>
-                    <span
-                      title={dispute.challengedParams.map(d => formatParamLabel(d.param) || d.param).join(' · ')}
-                      style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)', overflow: 'hidden', textOverflow: 'ellipsis' }}
-                    >
-                      {dispute.challengedParams.map(d => formatParamLabel(d.param) || d.param).join(' · ')}
-                    </span>
-
-                  </>
-                )}
-              </div>
-              {/* Raise dispute button for TL */}
-              {allowRaiseDispute && mode === 'view' && (
-                disputeDone ? (
-                  <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600, padding: '0 8px' }}>
-                    ✓ Dispute Sent to QA
-                  </span>
-                ) : !disputing ? (
-                  <button
-                    onClick={() => setDisputing(true)}
-                    style={{
-                      height: 32, padding: '0 12px', borderRadius: 8,
-                      fontFamily: 'inherit', fontSize: 12, fontWeight: 500,
-                      border: '1px solid var(--qa-border)', background: 'var(--qa-card)',
-                      color: 'var(--qa-text)', cursor: 'pointer',
-                      display: 'inline-flex', alignItems: 'center', gap: 6,
-                    }}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>
-                    </svg>
-                    Raise Dispute to QA
-                  </button>
-                ) : null
-              )}
-            </div>
-
-            {/* History panel */}
-            {historyOpen && (
-              <div style={{ borderBottom: '1px solid var(--qa-border)', flexShrink: 0, maxHeight: 180, overflowY: 'auto' }}>
-                {historyLoading ? (
-                  <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}><Skeleton label="Loading history" /></div>
-                ) : !history?.length ? (
-                  <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}>No previous conversations found</div>
-                ) : (
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
-                    <thead>
-                      <tr style={{ background: 'var(--qa-gray-50)' }}>
-                        {['Date', 'Chat ID', 'Agent', 'Disposition', 'IQS', 'CSAT'].map(h => (
-                          <th key={h} style={{ padding: '6px 12px', textAlign: 'left', color: 'var(--qa-text-3)', fontWeight: 500, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {history.map((h, i) => (
-                        <tr key={i} style={{ borderTop: '1px solid var(--qa-border-sub)' }}>
-                          <td style={{ padding: '6px 12px', color: 'var(--qa-text-2)', whiteSpace: 'nowrap' }}>{h.date}</td>
-                          <td style={{ padding: '6px 12px', fontFamily: 'ui-monospace, monospace' }}>
-                            {h.chatId && /^\d+$/.test(h.chatId.trim()) ? (
-                              <TicketLinkButton id={h.chatId} label={h.chatId} />
-                            ) : (
-                              h.chatId
-                            )}
-                          </td>
-                          <td style={{ padding: '6px 12px', color: 'var(--qa-text)' }}>{h.agentName}</td>
-                          <td style={{ padding: '6px 12px', color: 'var(--qa-text-2)', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.disposition}</td>
-                          <td style={{ padding: '6px 12px' }}>
-                            {h.iqs != null ? (
-                              <span style={{
-                                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                minWidth: 30, height: 18, borderRadius: 4, fontSize: 11,
-                                fontFamily: 'ui-monospace, monospace',
-                                background: 'var(--qa-fill-light)', color: 'var(--qa-text-2)',
-                                border: '1px solid var(--qa-border)',
-                              }}>{h.iqs}</span>
-                            ) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
-                          </td>
-                          <td style={{ padding: '6px 12px' }}>
-                            <CsatPill value={h.csat} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            )}
-
-            {/* Transcript */}
-            <div className="eval-scroll-t" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '16px 14px', display: 'flex', flexDirection: 'column', gap: 0, minWidth: 0 }}>
-              {txLoading ? (
-                <div style={{ color: 'var(--qa-text-3)', fontSize: 13, textAlign: 'center', marginTop: 40 }}>
-                  <Skeleton label="Loading transcript" />
-                </div>
-              ) : (!transcript?.length && !callRecordings?.length) ? (
-                <div style={{ color: 'var(--qa-text-3)', fontSize: 13, textAlign: 'center', marginTop: 40 }}>
-                  No transcript available
-                </div>
-              ) : (
-                <TranscriptStream messages={transcript ?? []} calls={callRecordings} showSystem={showSystem} />
-              )}
-            </div>
-          </div>
-
-          {/* ── SCORING ── */}
-          <div className="eval-pane">
-            {/* Head */}
-            <div style={{ padding: 16, borderBottom: '1px solid var(--qa-border)', flexShrink: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                <ScoreRing score={shownIqs} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    {agentName}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--qa-text-3)', marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: '0 8px' }}>
-                    <span style={{ fontFamily: 'ui-monospace, monospace', color: 'var(--qa-text-2)' }}>{chatId}</span>
-                    <span>·</span>
-                    <span>{fmtDate(closedAt)}</span>
-                    <span>·</span>
-                    <span>{disposition}</span>
-                    {mobileNumber && (
-                      <>
-                        <span>·</span>
-                        <span style={{ fontFamily: 'ui-monospace, monospace', color: 'var(--qa-text-2)' }}>{mobileNumber}</span>
-                      </>
-                    )}
-                    {dispute && (
-                      <>
-                        <span>·</span>
-                        <span style={{ fontWeight: 500, color: 'var(--qa-text)' }}>
-                          Disputed by {dispute.raisedBy} ({dispute.raisedByName})
-                        </span>
-                        <span style={{
-                          fontSize: 10, fontWeight: 700,
-                          background: disputeTarget.badgeBg, color: disputeTarget.badgeText,
-                          border: `1px solid ${disputeTarget.badgeBorder}`,
-                          borderRadius: 4, padding: '1px 6px', marginLeft: 4,
-                          display: 'inline-block', verticalAlign: 'middle',
-                        }}>
-                          {disputeTarget.label}
-                        </span>
-                      </>
-                    )}
-                    {mode === 'view' && reviewedBy && (
-                      <>
-                        <span>·</span>
-                        <span>Reviewed by <strong style={{ color: 'var(--qa-text)' }}>{reviewedBy}</strong></span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button" onClick={onClose} aria-label="Close evaluation" title="Close"
-                  style={{
-                    marginLeft: 'auto', alignSelf: 'flex-start', flexShrink: 0,
-                    width: 28, height: 28, border: '1px solid var(--qa-border)', borderRadius: 8,
-                    background: 'var(--qa-card)', color: 'var(--qa-text-2)', cursor: 'pointer',
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                  }}
-                >
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-                </button>
-              </div>
-
-            </div>
-
-
-
-            {/* Param list */}
-            {showTabs || thread ? (
-              <div role="tablist" style={{ display: 'flex', gap: 4, padding: '8px 16px 0', borderBottom: '1px solid var(--qa-border)' }}>
-                <button type="button" role="tab" aria-selected={!threadOpen && activeTab === 'agent'} className="eval-rtab" onClick={() => { setActiveTab('agent'); setOnThread(false); }}>
-                  {showTabs ? 'Agent Parameters' : 'Parameters'}
-                </button>
-                {showTabs && (
-                  <button type="button" role="tab" aria-selected={!threadOpen && activeTab === 'bot'} className="eval-rtab" onClick={() => { setActiveTab('bot'); setOnThread(false); }}>
-                    Bot Parameters
-                  </button>
-                )}
-                {thread && (
-                  <button type="button" role="tab" aria-selected={threadOpen} className="eval-rtab" onClick={() => setOnThread(true)}>
-                    Dispute
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div style={{
-                fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em',
-                color: 'var(--qa-text-3)', padding: '16px 16px 4px',
-              }}>
-                Parameter Scores
-              </div>
-            )}
-            <div className="eval-scroll-r" style={{ flex: 1, overflowY: 'auto' }}>
-              {thread && <div className="eval-thread" hidden={!threadOpen}>{thread}</div>}
-              <div hidden={threadOpen}>
-              {isQA && !isReadOnly && (
-                <AiEvaluationAuditBox
-                  type="chat"
-                  id={chatId}
-                  open={isAiAuditOpen}
-                  onOpenChange={setIsAiAuditOpen}
-                  onSelectionChange={setAuditSelection}
-                  onValidChange={setAuditValid}
-                  style={{ margin: '12px 16px 0' }}
-                />
-              )}
-              {/* Compliance Gates (collapsible, hidden by default) */}
-              <div
-                style={{
-                  margin: '12px 16px',
-                  borderRadius: 8,
-                  border: '1px solid var(--qa-border, #e5e7eb)',
-                  background: 'var(--qa-card, #ffffff)',
-                  overflow: 'hidden',
-                }}
+                {dispute.raisedBy} disputed
+              </span>
+              <span
+                title={dispute.challengedParams.map(d => formatParamLabel(d.param) || d.param).join(' · ')}
+                style={{ fontSize: 12, fontWeight: 600, color: 'var(--qa-text)', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
-                <button
-                  type="button"
-                  onClick={() => setIsComplianceOpen((prev) => !prev)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    background: isComplianceOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    transition: 'background 0.15s ease',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <svg
-                      width="13"
-                      height="13"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="#4b5563"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      style={{
-                        transform: isComplianceOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                        transition: 'transform 0.2s ease',
-                      }}
-                    >
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                    <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
-                      Compliance Gates
-                    </h4>
-                    {!gateFail && Object.values(gateState).some(g => g.status !== 'fail' && (g.hasBorderline || g.reasoning?.includes('Borderline:'))) && (
-                      <span
-                        style={{
-                          display: 'inline-block',
-                          padding: '2px 8px',
-                          borderRadius: 999,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: '#fef3c7',
-                          color: '#92400e',
-                          border: '1px solid #f59e0b',
-                        }}
-                      >
-                        Needs Manual Check (Borderline)
-                      </span>
-                    )}
-                  </div>
-                  <span className={`eval-chip ${gateFail ? 'fail' : 'pass'}`}>
-                    {gateFail ? 'BREACHED' : 'PASS'}
-                  </span>
-                </button>
+                {dispute.challengedParams.map(d => formatParamLabel(d.param) || d.param).join(' · ')}
+              </span>
 
-                {isComplianceOpen && (
-                  <div className={`eval-gates${gateFail ? ' failed' : ''}`} style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)', margin: 0, borderRadius: 0 }}>
-                    {COMPLIANCE_GATES_LIST.map(g => {
-                      const gItem = gateState[g.key] || { status: 'pass', reasoning: '' };
-                      return (
-                        <div key={g.key} className="eval-gate">
-                          <div style={{ minWidth: 0 }}>
-                            <b>{g.shortLabel}</b>
-                            <small>{g.label.split('(')[1]?.replace(')', '') || g.label}</small>
-                            {(gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && gItem.status !== 'fail' && (
-                              <span
-                                style={{
-                                  display: 'inline-block',
-                                  marginLeft: 8,
-                                  padding: '2px 8px',
-                                  borderRadius: 999,
-                                  fontSize: 11,
-                                  fontWeight: 600,
-                                  background: '#fef3c7',
-                                  color: '#92400e',
-                                  border: '1px solid #f59e0b',
-                                }}
-                              >
-                                Needs Manual Check (Borderline)
-                              </span>
-                            )}
-                          </div>
-                          <div className="eval-seg gate" role="group" aria-label={`${g.shortLabel} result`}>
-                            {([
-                              { label: 'Pass', val: 'pass' as const },
-                              { label: 'Breach', val: 'fail' as const },
-                              { label: 'NA', val: 'not_applicable' as const },
-                            ]).map(opt => (
-                              <button
-                                key={opt.val} type="button" data-v={opt.val}
-                                aria-pressed={gItem.status === opt.val}
-                                disabled={isReadOnly || roleLoading}
-                                onClick={() => !(isReadOnly || roleLoading) && handleGateStatusChange(g.key, opt.val)}
-                              >
-                                {opt.label}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* Reason for compliance gate (shown for breach, or borderline/manual check for QA & TL) */}
-                          {(gItem.status === 'fail' || gItem.hasBorderline || gItem.reasoning?.includes('Borderline:')) && (
-                            (isReadOnly || roleLoading) ? (
-                              gItem.reasoning ? (
-                                <div className="eval-gate-extra eval-reason" style={gItem.status !== 'fail' ? { background: '#fffbeb', borderColor: '#f59e0b', color: '#92400e' } : undefined}>
-                                  <strong>{gItem.status === 'fail' ? 'Reason: ' : 'Manual Check (Borderline): '}</strong>{gItem.reasoning}
-                                </div>
-                              ) : null
-                            ) : (
-                              <div className="eval-gate-extra">
-                                <div className="eval-reason-label" style={gItem.status !== 'fail' ? { color: '#92400e' } : undefined}>
-                                  {gItem.status === 'fail' ? 'Reason for Breach:' : 'Borderline — Needs Manual QA Check:'}
-                                </div>
-                                <AutoTextarea
-                                  className="eval-reason-input"
-                                  value={gItem.reasoning}
-                                  onChange={e => handleGateReasoningChange(g.key, e.target.value)}
-                                  placeholder="Specify reason / citation for this compliance breach…"
-                                  rows={2}
-                                />
-                              </div>
-                            )
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Parameters (collapsible, hidden by default) */}
-              <div
-                style={{
-                  margin: '0 16px 12px',
-                  borderRadius: 8,
-                  border: '1px solid var(--qa-border, #e5e7eb)',
-                  background: 'var(--qa-card, #ffffff)',
-                  overflow: 'hidden',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', background: isParametersOpen ? 'var(--qa-fill-light, #f9fafb)' : 'var(--qa-card, #ffffff)' }}>
-                  <button
-                    type="button"
-                    onClick={() => setIsParametersOpen((prev) => !prev)}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      padding: '10px 14px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      background: 'transparent',
-                      border: 'none',
-                      cursor: 'pointer',
-                      textAlign: 'left',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <svg
-                        width="13"
-                        height="13"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="#4b5563"
-                        strokeWidth="2.2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        style={{
-                          transform: isParametersOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                          transition: 'transform 0.2s ease',
-                        }}
-                      >
-                        <polyline points="6 9 12 15 18 9" />
-                      </svg>
-                      <h4 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: 'var(--qa-text, #111827)' }}>
-                        Parameters
-                      </h4>
-                    </div>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800 border border-gray-200">
-                      {shownIqs != null ? `IQS ${shownIqs}%` : `${activeParamOrder.length} Parameters`}
-                    </span>
-                  </button>
-                  {allowOverride && userRole === 'tl' && mode === 'view' && (
-                    <OverrideSwitch style={{ paddingRight: 14 }} on={overriding} disabled={submitting} onChange={on => { setOverriding(on); if (on) setIsParametersOpen(true); else reset(); }} />
-                  )}
-                </div>
-
-                {isParametersOpen && (
-                  <div style={{ borderTop: '1px solid var(--qa-border, #e5e7eb)' }}>
-                    {activeParamOrder.map(pascal => {
-                const st       = currentParamState[pascal];
-                const pickKey  = `${activeTab}:${pascal}`;
-                const disputed = (dispute?.challengedParams ?? []).find(c =>
-                  c.param === pickKey || (activeTab === 'agent' && c.param === pascal) || c.param.toLowerCase() === pickKey.toLowerCase()
-                );
-                const paramReadOnly = aiLocked;
-                const scoreLocked = isReadOnly || roleLoading;
-                return (
-                  <div key={pascal} style={{
-                    padding: '14px 16px',
-                    borderBottom: '1px solid var(--qa-border-sub)',
-                    ...(disputed ? {
-                      background: 'var(--qa-gray-50)',
-                      boxShadow: 'inset 3px 0 0 var(--qa-gray-700)',
-                    } : {}),
-                  }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px' }}>
-                      {disputing && (
-                        <input
-                          type="checkbox"
-                          checked={disputePicks.has(pascal)}
-                          onChange={() => toggleDisputePick(pascal)}
-                          style={{ cursor: 'pointer', width: 15, height: 15, accentColor: 'var(--qa-gray-700)' }}
-                        />
+            </>
+          )}
+        </div>
+        {/* Raise dispute button for TL */}
+        {allowRaiseDispute && mode === 'view' && (
+          disputeDone ? (
+            <span style={{ fontSize: 12, color: '#16a34a', fontWeight: 600, padding: '0 8px' }}>
+              ✓ Dispute Sent to QA
+            </span>
+          ) : !disputing ? (
+            <button
+              onClick={() => setDisputing(true)}
+              style={{
+                height: 32, padding: '0 12px', borderRadius: 8,
+                fontFamily: 'inherit', fontSize: 12, fontWeight: 500,
+                border: '1px solid var(--qa-border)', background: 'var(--qa-card)',
+                color: 'var(--qa-text)', cursor: 'pointer',
+                display: 'inline-flex', alignItems: 'center', gap: 6,
+              }}
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>
+              </svg>
+              Raise Dispute to QA
+            </button>
+          ) : null
+        )}
+      </>}
+      belowHead={<>
+      {historyOpen && (
+        <div style={{ borderBottom: '1px solid var(--qa-border)', flexShrink: 0, maxHeight: 180, overflowY: 'auto' }}>
+          {historyLoading ? (
+            <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}><Skeleton label="Loading history" /></div>
+          ) : !history?.length ? (
+            <div style={{ padding: '12px 16px', fontSize: 13, color: 'var(--qa-text-3)' }}>No previous conversations found</div>
+          ) : (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: 'var(--qa-gray-50)' }}>
+                  {['Date', 'Chat ID', 'Agent', 'Disposition', 'IQS', 'CSAT'].map(h => (
+                    <th key={h} style={{ padding: '6px 12px', textAlign: 'left', color: 'var(--qa-text-3)', fontWeight: 500, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((h, i) => (
+                  <tr key={i} style={{ borderTop: '1px solid var(--qa-border-sub)' }}>
+                    <td style={{ padding: '6px 12px', color: 'var(--qa-text-2)', whiteSpace: 'nowrap' }}>{h.date}</td>
+                    <td style={{ padding: '6px 12px', fontFamily: 'ui-monospace, monospace' }}>
+                      {h.chatId && /^\d+$/.test(h.chatId.trim()) ? (
+                        <TicketLinkButton id={h.chatId} label={h.chatId} />
+                      ) : (
+                        h.chatId
                       )}
-                      <span style={{ fontSize: 13, fontWeight: 500, flex: 1, minWidth: 0 }}>
-                        {activeParamNames[pascal]}<span className="eval-weight">{pctLabel(pascal)}</span>
-                        {disputed && (
-                          <span style={{
-                            marginLeft: 8, height: 18, padding: '0 7px', borderRadius: 999,
-                            background: 'var(--ink)', color: 'var(--ink-fg)',
-                            fontSize: 10, fontWeight: 600, textTransform: 'uppercase',
-                            letterSpacing: '0.04em', display: 'inline-flex', alignItems: 'center',
-                            verticalAlign: 'middle',
-                          }}>
-                            {dispute?.raisedBy} disputes
-                          </span>
-                        )}
-                      </span>
-                      {/* Yes / Half / No / NA */}
-                      <div className="eval-seg" role="group" aria-label={`${activeParamNames[pascal]} score`}>
-                        {([1.0, 0.5, 0.0, null] as const).map((val, i) => {
-                          const label = val === 1.0 ? 'Yes' : val === 0.5 ? 'Half' : val === 0.0 ? 'No' : 'NA';
-                          return (
-                            <button key={i} type="button" aria-pressed={st.score === val} disabled={scoreLocked} onClick={() => !scoreLocked && setScore(pascal, val)}>
-                              {label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Reasoning */}
-                    {(st.reasoning || !paramReadOnly) && (
-                      <AutoTextarea
-                        value={st.reasoning}
-                        onChange={e => !paramReadOnly && setReasoning(pascal, e.target.value)}
-                        readOnly={paramReadOnly}
-                        placeholder={paramReadOnly ? '' : 'Add reasoning…'}
-                        rows={st.reasoning ? undefined : 1}
-                        style={{
-                          marginTop: 8, width: '100%', resize: paramReadOnly ? 'none' : 'vertical',
-                          border: '1px solid transparent', borderRadius: 6,
-                          padding: '6px 8px', fontSize: 12, color: 'var(--qa-text-2)',
-                          lineHeight: 1.5, fontFamily: 'inherit',
-                          background: 'transparent', outline: 'none',
-                          transition: 'background 0.12s, border-color 0.12s',
-                          cursor: paramReadOnly ? 'default' : 'text',
-                        }}
-                        onFocus={e => {
-                          if (!paramReadOnly) {
-                            e.target.style.background = 'var(--qa-card)';
-                            e.target.style.borderColor = 'var(--qa-text)';
-                          }
-                        }}
-                        onBlur={e => {
-                          e.target.style.background = 'transparent';
-                          e.target.style.borderColor = 'transparent';
-                        }}
-                      />
-                    )}
-
-                    {/* Dispute claim */}
-                    {disputed && (
-                      <div style={{
-                        marginTop: 8, fontSize: 12, color: 'var(--qa-text-2)',
-                        background: 'var(--qa-card)', border: '1px solid var(--qa-border)',
-                        borderRadius: 6, padding: '8px 10px', lineHeight: 1.5,
-                      }}>
-                        <div style={{
-                          height: 18, padding: '0 7px', borderRadius: 999,
-                          background: 'var(--ink)', color: 'var(--ink-fg)',
-                          fontSize: 10, fontWeight: 600, textTransform: 'uppercase',
-                          letterSpacing: '0.04em', display: 'inline-flex', alignItems: 'center',
-                          marginBottom: 4,
-                        }}>
-                          {dispute?.raisedBy} note
-                        </div>
-                        <div>{disputed.note}</div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-                  </div>
-                )}
-              </div>
-
-              </div>
-
-              {/* Submit evaluation override button placed directly below Parameters */}
-              <div style={{ margin: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {submitErr && <div className="eval-foot-err" role="alert">{submitErr}</div>}
-                {canMarkKb && (
-                  <>
-                    <label className="eval-kb">
-                      <input type="checkbox" checked={needsKbUpdate} onChange={e => setNeedsKbUpdate(e.target.checked)} />
-                      Mark for KB change
-                    </label>
-                    {needsKbUpdate && (
-                      <input
-                        type="text" className="eval-kb-comment" placeholder="Comment on KB update needed..."
-                        value={kbComment} onChange={e => setKbComment(e.target.value)}
-                      />
-                    )}
-                  </>
-                )}
-                {(mode === 'submit' || mode === 'resolve' || isModified || needsKbUpdate !== initialNeedsKbUpdate) && (
-                  <button
-                    type="button"
-                    className="eval-submit"
-                    onClick={submit}
-                    disabled={submitting || (isQA && !isReadOnly && !auditValid)}
-                    style={{
-                      width: '100%',
-                      opacity: submitting || (isQA && !isReadOnly && !auditValid) ? 0.45 : 1,
-                      cursor: submitting || (isQA && !isReadOnly && !auditValid) ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    {submitting ? 'Saving…' : gateFail && mode === 'submit' ? 'Submit Evaluation Override' : primaryLabel}
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Dispute composer for TL */}
-            {disputing && (
-              <div style={{ padding: '12px 16px', borderTop: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)', flexShrink: 0 }}>
-                <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 6 }}>
-                  Reason for Dispute (QA Review)
-                </div>
-                <AutoTextarea
-                  value={disputeReason}
-                  onChange={e => setDisputeReason(e.target.value)}
-                  placeholder="Explain why you disagree with the score on selected parameters…"
-                  rows={3}
-                  style={{
-                    width: '100%', resize: 'vertical',
-                    border: '1px solid var(--qa-border)', borderRadius: 6,
-                    padding: '6px 8px', fontSize: 12, color: 'var(--qa-text)',
-                    lineHeight: 1.5, fontFamily: 'inherit',
-                    background: 'var(--qa-card)', outline: 'none',
-                  }}
-                />
-                {disputeError && (
-                  <div style={{ fontSize: 12, color: '#b91c1c', marginTop: 6 }}>{disputeError}</div>
-                )}
-                <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginRight: 'auto' }}>
-                    {disputePicks.size} parameter{disputePicks.size === 1 ? '' : 's'} selected
+                    </td>
+                    <td style={{ padding: '6px 12px', color: 'var(--qa-text)' }}>{h.agentName}</td>
+                    <td style={{ padding: '6px 12px', color: 'var(--qa-text-2)', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.disposition}</td>
+                    <td style={{ padding: '6px 12px' }}>
+                      {h.iqs != null ? (
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                          minWidth: 30, height: 18, borderRadius: 4, fontSize: 11,
+                          fontFamily: 'ui-monospace, monospace',
+                          background: 'var(--qa-fill-light)', color: 'var(--qa-text-2)',
+                          border: '1px solid var(--qa-border)',
+                        }}>{h.iqs}</span>
+                      ) : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
+                    </td>
+                    <td style={{ padding: '6px 12px' }}>
+                      <CsatPill value={h.csat} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
+      </>}
+    >
+      <PanelHead score={shownIqs} agentName={agentName} onClose={onClose}>
+              <span style={{ fontFamily: 'ui-monospace, monospace', color: 'var(--qa-text-2)' }}>{chatId}</span>
+              <span>·</span>
+              <span>{fmtDate(closedAt)}</span>
+              <span>·</span>
+              <span>{disposition}</span>
+              {mobileNumber && (
+                <>
+                  <span>·</span>
+                  <span style={{ fontFamily: 'ui-monospace, monospace', color: 'var(--qa-text-2)' }}>{mobileNumber}</span>
+                </>
+              )}
+              {dispute && (
+                <>
+                  <span>·</span>
+                  <span style={{ fontWeight: 500, color: 'var(--qa-text)' }}>
+                    Disputed by {dispute.raisedBy} ({dispute.raisedByName})
                   </span>
-                  <button
-                    onClick={() => { setDisputing(false); setDisputePicks(new Set()); setDisputeReason(''); setDisputeError(''); }}
-                    style={{
-                      height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid var(--qa-border)',
-                      background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 12, cursor: 'pointer',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={submitTLDispute}
-                    disabled={disputePicks.size === 0 || !disputeReason.trim() || disputeSubmitting}
-                    style={{
-                      height: 30, padding: '0 14px', borderRadius: 6, border: 'none',
-                      background: 'var(--ink)', color: 'var(--ink-fg)', fontSize: 12, fontWeight: 500,
-                      cursor: disputePicks.size === 0 || !disputeReason.trim() || disputeSubmitting ? 'not-allowed' : 'pointer',
-                      opacity: disputePicks.size === 0 || !disputeReason.trim() || disputeSubmitting ? 0.6 : 1,
-                    }}
-                  >
-                    {disputeSubmitting ? 'Sending to QA…' : 'Submit Dispute to QA'}
-                  </button>
-                </div>
-              </div>
-            )}
+                  <span style={{
+                    fontSize: 10, fontWeight: 700,
+                    background: disputeTarget.badgeBg, color: disputeTarget.badgeText,
+                    border: `1px solid ${disputeTarget.badgeBorder}`,
+                    borderRadius: 4, padding: '1px 6px', marginLeft: 4,
+                    display: 'inline-block', verticalAlign: 'middle',
+                  }}>
+                    {disputeTarget.label}
+                  </span>
+                </>
+              )}
+              {mode === 'view' && reviewedBy && (
+                <>
+                  <span>·</span>
+                  <span>Reviewed by <strong style={{ color: 'var(--qa-text)' }}>{reviewedBy}</strong></span>
+                </>
+              )}
+      </PanelHead>
+      <PanelTabs
+        active={threadOpen ? 'thread' : activeTab} bot={showTabs} thread={!!thread}
+        onSelect={t => { setOnThread(t === 'thread'); if (t !== 'thread') setActiveTab(t); }}
+      />
+      <div className="eval-scroll-r" style={{ flex: 1, overflowY: 'auto' }}>
+        {thread && <div className="eval-thread" hidden={!threadOpen}>{thread}</div>}
+        <div hidden={threadOpen}>
+        {isQA && !isReadOnly && (
+          <AiEvaluationAuditBox
+            type="chat"
+            id={chatId}
+            open={isAiAuditOpen}
+            onOpenChange={setIsAiAuditOpen}
+            onSelectionChange={setAuditSelection}
+            onValidChange={setAuditValid}
+            style={{ margin: '12px 16px 0' }}
+          />
+        )}
+        <GatesCard
+          gates={gateState}
+          onStatus={isReadOnly || roleLoading ? undefined : handleGateStatusChange}
+          onReason={isReadOnly || roleLoading ? undefined : handleGateReasoningChange}
+        />
+        <ParamsCard
+          open={isParametersOpen}
+          onToggle={() => setIsParametersOpen(prev => !prev)}
+          badge={shownIqs != null ? `IQS ${shownIqs}%` : `${activeParamOrder.length} Parameters`}
+          action={allowOverride && userRole === 'tl' && mode === 'view' && (
+            <OverrideSwitch style={{ paddingRight: 14 }} on={overriding} disabled={submitting} onChange={on => { setOverriding(on); if (on) setIsParametersOpen(true); else reset(); }} />
+          )}
+        >
+          {activeParamOrder.map(pascal => {
+            const st = currentParamState[pascal];
+            const pickKey = `${activeTab}:${pascal}`;
+            const disputed = (dispute?.challengedParams ?? []).find(c =>
+              c.param === pickKey || (activeTab === 'agent' && c.param === pascal) || c.param.toLowerCase() === pickKey.toLowerCase()
+            );
+            return (
+              <ParamRow
+                key={pickKey}
+                name={activeParamNames[pascal]}
+                weight={pctLabel(pascal)}
+                score={st.score}
+                reasoning={st.reasoning}
+                tag={disputed && `${dispute?.raisedBy} disputes`}
+                note={disputed && { by: `${dispute?.raisedBy} note`, text: disputed.note }}
+                picked={disputePicks.has(pascal)}
+                onPick={disputing ? () => toggleDisputePick(pascal) : undefined}
+                onScore={isReadOnly || roleLoading ? undefined : val => setScore(pascal, val)}
+                onReasoning={aiLocked ? undefined : text => setReasoning(pascal, text)}
+              />
+            );
+          })}
+        </ParamsCard>
+        </div>
+        {/* Submit evaluation override button placed directly below Parameters */}
+        <div style={{ margin: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {submitErr && <div className="eval-foot-err" role="alert">{submitErr}</div>}
+          {canMarkKb && (
+            <>
+              <label className="eval-kb">
+                <input type="checkbox" checked={needsKbUpdate} onChange={e => setNeedsKbUpdate(e.target.checked)} />
+                Mark for KB change
+              </label>
+              {needsKbUpdate && (
+                <input
+                  type="text" className="eval-kb-comment" placeholder="Comment on KB update needed..."
+                  value={kbComment} onChange={e => setKbComment(e.target.value)}
+                />
+              )}
+            </>
+          )}
+          {(mode === 'submit' || mode === 'resolve' || isModified || needsKbUpdate !== initialNeedsKbUpdate) && (
+            <button
+              type="button"
+              className="eval-submit"
+              onClick={submit}
+              disabled={submitting || (isQA && !isReadOnly && !auditValid)}
+              style={{
+                width: '100%',
+                opacity: submitting || (isQA && !isReadOnly && !auditValid) ? 0.45 : 1,
+                cursor: submitting || (isQA && !isReadOnly && !auditValid) ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {submitting ? 'Saving…' : gateFail && mode === 'submit' ? 'Submit Evaluation Override' : primaryLabel}
+            </button>
+          )}
+        </div>
+      </div>
 
-
-            {isReadOnly && reviewNote && (
-              <div style={{ padding: '12px 16px', borderTop: '1px solid var(--qa-border-sub)', flexShrink: 0 }}>
-                <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 4 }}>
-                  Review Note
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--qa-text-2)', lineHeight: 1.5 }}>{reviewNote}</div>
-              </div>
-            )}
+      {/* Dispute composer for TL */}
+      {disputing && (
+        <div style={{ padding: '12px 16px', borderTop: '1px solid var(--qa-border)', background: 'var(--qa-gray-50)', flexShrink: 0 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 6 }}>
+            Reason for Dispute (QA Review)
+          </div>
+          <AutoTextarea
+            value={disputeReason}
+            onChange={e => setDisputeReason(e.target.value)}
+            placeholder="Explain why you disagree with the score on selected parameters…"
+            rows={3}
+            style={{
+              width: '100%', resize: 'vertical',
+              border: '1px solid var(--qa-border)', borderRadius: 6,
+              padding: '6px 8px', fontSize: 12, color: 'var(--qa-text)',
+              lineHeight: 1.5, fontFamily: 'inherit',
+              background: 'var(--qa-card)', outline: 'none',
+            }}
+          />
+          {disputeError && (
+            <div style={{ fontSize: 12, color: '#b91c1c', marginTop: 6 }}>{disputeError}</div>
+          )}
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end', alignItems: 'center' }}>
+            <span style={{ fontSize: 11, color: 'var(--qa-text-3)', marginRight: 'auto' }}>
+              {disputePicks.size} parameter{disputePicks.size === 1 ? '' : 's'} selected
+            </span>
+            <button
+              onClick={() => { setDisputing(false); setDisputePicks(new Set()); setDisputeReason(''); setDisputeError(''); }}
+              style={{
+                height: 30, padding: '0 12px', borderRadius: 6, border: '1px solid var(--qa-border)',
+                background: 'var(--qa-card)', color: 'var(--qa-text)', fontSize: 12, cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              onClick={submitTLDispute}
+              disabled={disputePicks.size === 0 || !disputeReason.trim() || disputeSubmitting}
+              style={{
+                height: 30, padding: '0 14px', borderRadius: 6, border: 'none',
+                background: 'var(--ink)', color: 'var(--ink-fg)', fontSize: 12, fontWeight: 500,
+                cursor: disputePicks.size === 0 || !disputeReason.trim() || disputeSubmitting ? 'not-allowed' : 'pointer',
+                opacity: disputePicks.size === 0 || !disputeReason.trim() || disputeSubmitting ? 0.6 : 1,
+              }}
+            >
+              {disputeSubmitting ? 'Sending to QA…' : 'Submit Dispute to QA'}
+            </button>
           </div>
         </div>
-      </td>
-    </tr>
+      )}
+
+
+      {isReadOnly && reviewNote && (
+        <div style={{ padding: '12px 16px', borderTop: '1px solid var(--qa-border-sub)', flexShrink: 0 }}>
+          <div style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--qa-text-3)', marginBottom: 4 }}>
+            Review Note
+          </div>
+          <div style={{ fontSize: 12, color: 'var(--qa-text-2)', lineHeight: 1.5 }}>{reviewNote}</div>
+        </div>
+      )}
+    </ChatPanel>
   );
 }

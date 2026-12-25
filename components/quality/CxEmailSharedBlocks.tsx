@@ -1,5 +1,6 @@
 'use client';
 
+import { AttachmentChip, attachmentsNotInText } from './attachments';
 import React, { useState, useEffect } from 'react';
 import EmailMessageView, {
   CustomerCoreQueryCard,
@@ -407,6 +408,7 @@ export function CxEmailOutboundCard({
 }) {
   const safeAuthor = authorName || 'Unassigned';
   const roleLabel = role === 'customer' ? 'Customer' : role === 'ai' ? 'AI' : 'IR';
+  const extraFiles = attachmentsNotInText(attachments, content);
 
   return (
     <div
@@ -453,22 +455,11 @@ export function CxEmailOutboundCard({
         fallback="No text reply content recorded."
       />
 
-      {attachments && attachments.length > 0 && (
-        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #f1f5f9', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {attachments.map((att, aIdx) => (
-            <a
-              key={aIdx}
-              href={att.url || '#'}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                fontSize: 11, fontWeight: 500, padding: '3px 8px', borderRadius: 5,
-                background: '#f8fafc', border: '1px solid #e2e8f0', color: '#334155', textDecoration: 'none',
-              }}
-            >
-              📎 {att.filename}
-            </a>
-          ))}
+      {extraFiles.length > 0 && (
+        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--qa-border-sub)', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {extraFiles.map((f, i) => f.url
+            ? <AttachmentChip key={i} name={f.filename} url={f.url} />
+            : <span key={i} className="attachment-chip"><span className="attachment-name">{f.filename}</span></span>)}
         </div>
       )}
 

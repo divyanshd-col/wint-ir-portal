@@ -106,9 +106,9 @@ export async function getTlAgentNames(email: string): Promise<string[]> {
   return getAgentNamesByTL(tlName || email);
 }
 
-async function readFlags(): Promise<IQSFlag[]> {
+async function readFlags(ids: string[]): Promise<IQSFlag[]> {
   const { storeGetIQSFlags } = await import('@/lib/store');
-  return (await storeGetIQSFlags())
+  return (await storeGetIQSFlags({ ids }))
     .map((r) => { try { return JSON.parse(r) as IQSFlag; } catch { return null; } })
     .filter((f): f is IQSFlag => Boolean(f));
 }
@@ -125,7 +125,7 @@ export async function checkTlOverride(opts: {
 }): Promise<Denial | null> {
   if (opts.role !== 'tl') return null;
   if (!agentInTeam(await getTlAgentNames(opts.email), opts.agentName)) return { status: 403, error: 'Forbidden: this agent is not on your team' };
-  if (hasOpenDispute(await readFlags(), opts.ids)) return { status: 409, error: 'This item has an open dispute: resolve it from Disputes' };
+  if (hasOpenDispute(await readFlags(opts.ids), opts.ids)) return { status: 409, error: 'This item has an open dispute: resolve it from Disputes' };
   return null;
 }
 
@@ -142,7 +142,7 @@ export async function checkTlResolve(opts: {
   const owner = await getDisputeOwner();
   if (owner !== 'tl') return { status: 403, error: 'Disputes are resolved by QA' };
   if (!flagId) return { status: 400, error: 'flagId required to resolve a dispute' };
-  const flag = (await readFlags()).find((f) => f.id === flagId);
+  const flag = (await readFlags([flagId])).find((f) => f.id === flagId);
   if (!flag) return { status: 404, error: 'Dispute not found' };
   if (!isTlActionable(flag, owner)) return { status: 409, error: 'This dispute is not open for TL review' };
   if ((flag.agentEmail || '').toLowerCase() === email.toLowerCase()) return { status: 403, error: 'You cannot resolve a dispute you raised' };

@@ -3,6 +3,7 @@ import { scoreChange } from '@/lib/score-change';
 import { QueueBar, listItem } from '@/components/quality/FilterMenu';
 import { matchesCallSearch } from '@/lib/call-search';
 import React, { useState, useEffect } from 'react';
+import type { OpenTarget } from '@/lib/quality-search';
 import EvalPanel from './EvalPanel';
 import CallEvalPanel from './CallEvalPanel';
 import { ErrorBoundary } from '../../scratch/ErrorBoundary';
@@ -12,7 +13,7 @@ import { DisputeThread } from './DisputeThread';
 import { rowProps } from './rowClick';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from './sort';
-import { DisputeStatusPill } from '@/components/tl/QualityChatsPage';
+import { DisputeStatusPill } from '@/components/quality/DisputeStatus';
 import * as T from './tableStyles';
 import Skeleton from '@/components/shell/Skeleton';
 
@@ -23,6 +24,8 @@ interface Props {
   hasCallsFilter?: 'all' | 'has_calls' | 'no_calls';
   type?: 'chats' | 'calls' | 'all';
   initialMobile?: string;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
 function fmtDate(iso: string) {
@@ -32,13 +35,13 @@ function fmtTime(iso: string) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 }
 
-export default function DisputesTable({ leadingFilter, onCountChange, agentFilter = 'human_only', hasCallsFilter = 'all', type = 'all', initialMobile }: Props) {
+export default function DisputesTable({ leadingFilter, onCountChange, agentFilter = 'human_only', hasCallsFilter = 'all', type = 'all', initialMobile, open }: Props) {
   const [disputes,    setDisputes]    = useState<DisputeRow[]>([]);
   const [loading,     setLoading]     = useState(true);
-  const [expandedId,  setExpandedId]  = useState<string | null>(null);
-  const [search, setSearch] = useState(initialMobile || '');
+  const [expandedId,  setExpandedId]  = useState<string | null>(open?.row ?? null);
+  const [search, setSearch] = useState(open?.id || initialMobile || '');
   const [callsFilter,  setCallsFilter]  = useState<'all' | 'has_calls' | 'no_calls'>(hasCallsFilter);
-  const [disputeStatusFilter, setDisputeStatusFilter] = useState('');
+  const [disputeStatusFilter, setDisputeStatusFilter] = useState(open ? 'all' : ''); // the item may already be decided
   const [page,         setPage]         = useState(1);
   const [pageSize,     setPageSize]     = useState(20);
 

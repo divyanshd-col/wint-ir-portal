@@ -1,8 +1,10 @@
 'use client';
 
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs, tabStyle } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import type { OpenTarget } from '@/lib/quality-search';
+import { usePageTarget } from '@/components/ir/ViewHeader';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { DEFAULT_PERIOD, type PeriodState } from './PeriodFilter';
@@ -194,15 +196,25 @@ const SORTABLE: Col[] = ['dateTime', 'agent', 'intent', 'iqs', 'raised', 'disput
 
 /** `embedded`: rendered inside another page (the TL's Quality Emails → Disputes Raised). It shows only the disputes list, with no page title or
  *  tab bar, and tells the host when a dispute was resolved so its counts refresh. */
-export default function EmailEvaluationPage({
-  embedded = false,
-  hideDisputes = false,
-  onResolved,
-}: {
+interface EmailEvaluationProps {
   embedded?: boolean;
   hideDisputes?: boolean;
   onResolved?: () => void;
-} = {}) {
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
+}
+
+export default function EmailEvaluationPage(props: EmailEvaluationProps = {}) {
+  const open = usePageTarget(props.open);
+  return <EmailEvaluation key={open && `${open.section}|${open.row}`} {...props} open={open} />;
+}
+
+function EmailEvaluation({
+  embedded = false,
+  hideDisputes = false,
+  onResolved,
+  open,
+}: EmailEvaluationProps) {
   const emailParams = useEmailParameters();
   const { data: session } = useSession();
   const isAdmin = (session?.user as any)?.role === 'admin' || Boolean((session?.user as any)?.isAdmin);
@@ -214,7 +226,7 @@ export default function EmailEvaluationPage({
   const [emailAuditOpen, setEmailAuditOpen] = useState<Record<string, boolean>>({});
   const [emailComplianceOpen, setEmailComplianceOpen] = useState<Record<string, boolean>>({});
   const [emailParametersOpen, setEmailParametersOpen] = useState<Record<string, boolean>>({});
-  const [tab, setTab] = useState<Tab>(embedded ? 'disputes' : 'pending');
+  const [tab, setTab] = useState<Tab>(embedded ? 'disputes' : (open?.tab as Tab) || 'pending');
   // A TL resolving a dispute may change any parameter score: reasoning, compliance gates and the overall score stay read-only (the API enforces the same).
   const tlResolving = isTL && tab === 'disputes';
   // Deep link from the TL dispute list: ?tab=disputes&search=<ticket>. A TL with no link lands on Disputes.
@@ -244,15 +256,15 @@ export default function EmailEvaluationPage({
     unscoredCount?: number;
   } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(open?.row ?? null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Filters
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(open?.id ?? '');
   const [agentFilter, setAgentFilter] = useState('');
   const [dispositionFilter, setDispositionFilter] = useState('');
   const [compliance, setCompliance] = useState('');
-  const [disputeFilter, setDisputeFilter] = useState('');
+  const [disputeFilter, setDisputeFilter] = useState(open?.tab === 'disputes' ? 'all' : ''); // the item may already be decided
   const [iqsMin, setIqsMin] = useState('');
   const [iqsMax, setIqsMax] = useState('');
   const [availableDispositions, setAvailableDispositions] = useState<string[]>([]);
@@ -665,15 +677,6 @@ export default function EmailEvaluationPage({
     }
   };
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
-
   const cols = TAB_COLS[tab];
   const iqsOf = (i: EvaluationItem) => Number(i.effective_score ?? i.quality_score ?? -1);
   const sortKey = (i: EvaluationItem, col: SortCol): string | number => {
@@ -805,7 +808,7 @@ export default function EmailEvaluationPage({
             rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
             periodItem(period, setPeriod),
             listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
-            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [])], setDisputeFilter)] : []),
+            ...(!hideDisputes && !embedded ? [listItem('Disputes', disputeFilter, [{ value: '', label: 'All' }, { value: 'forwarded_to_tl', label: 'Disputed' }, { value: 'forwarded_to_qa', label: 'Forwarded to QA' }, { value: 'reviewed', label: 'Reviewed disputes' }, ...(tab !== 'disputes' ? [{ value: 'none', label: 'No dispute' }] : [{ value: 'all', label: 'All incl. reviewed' }])], setDisputeFilter)] : []),
           ]}
           onReset={() => { setSearch(''); setAgentFilter(''); setDispositionFilter(''); setDisputeFilter(''); setCompliance(''); setIqsMin(''); setIqsMax(''); setPeriod({ period: 'all' }); }}
           search={search} onSearch={setSearch} placeholder="Search ticket, query, email…"
@@ -939,8 +942,8 @@ export default function EmailEvaluationPage({
                       {/* ── Expanded inline review: conversation left, scoring right (same layout as chat and call evaluation) ── */}
                       {isExpanded && (
                         <tr className="eval-panel-row" ref={holdPage}>
-                          <td colSpan={cols.length} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
-                            <div className="eval-wrap" style={{ width: '100%', maxWidth: '100%', margin: '16px auto', boxSizing: 'border-box', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)' }}>
+                          <td colSpan={cols.length} className="eval-panel-cell">
+                            <div className="eval-wrap">
                               {/* Conversation */}
                               <div className="eval-pane">
                                 <div style={{ height: 52, padding: '0 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, minWidth: 0 }}>

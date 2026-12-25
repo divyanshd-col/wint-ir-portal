@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { robylonTicketUrl, resolveDateRange, intentLabel, trimEmailBody, paramLabel, dayBoundsISO, disputeLabel, pageSlice, pageCount, paramChoice } from '../lib/email/ui';
+import { robylonTicketUrl, resolveDateRange, intentLabel, trimEmailBody, paramLabel, dayBoundsISO, disputeLabel, pageSlice, pageCount, paramChoice, emailOutcome, matchesEmailFilters } from '../lib/email/ui';
 
 test('robylonTicketUrl - the unified-inbox link for a chat id', () => {
   assert.equal(robylonTicketUrl('110894'), 'https://app.robylon.ai/unified-inbox/share/110894');
@@ -94,3 +94,21 @@ test('formatEmailDateTime - formats email date and time cleanly', async () => {
 });
 
 
+
+test('emailOutcome - rejected and cancelled win over a changed score; otherwise the score decides', () => {
+  assert.equal(emailOutcome({ dispute_status: 'Rejected', quality_score: 80, effective_score: 90 }), 'rejected');
+  assert.equal(emailOutcome({ dispute_status: 'Cancelled', quality_score: 80, effective_score: 90 }), 'cancelled');
+  assert.equal(emailOutcome({ dispute_status: 'Resolved', quality_score: 80, effective_score: 90 }), 'score_updated');
+  assert.equal(emailOutcome({ dispute_status: 'TL_Resolved', quality_score: 80, effective_score: 80.2 }), 'reviewed');
+  assert.equal(emailOutcome({ dispute_status: 'Resolved', quality_score: 80 }), 'reviewed');
+});
+
+test('matchesEmailFilters - compliance and IQS range, on the score after review', () => {
+  const none = { compliance: '', iqsMin: '', iqsMax: '' } as const;
+  assert.equal(matchesEmailFilters({}, none), true);
+  assert.equal(matchesEmailFilters({ quality_score: 60, effective_score: 90 }, { ...none, iqsMin: '85' }), true);
+  assert.equal(matchesEmailFilters({ quality_score: 60 }, { ...none, iqsMin: '85' }), false);
+  assert.equal(matchesEmailFilters({}, { ...none, iqsMax: '85' }), false, 'no score never matches a range');
+  assert.equal(matchesEmailFilters({ compliance_passed: false }, { ...none, compliance: 'compliant' }), false);
+  assert.equal(matchesEmailFilters({ compliance_passed: false }, { ...none, compliance: 'breach' }), true);
+});

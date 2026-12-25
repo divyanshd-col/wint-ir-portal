@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import ViewHeader, { useChatsOnSidebarClick } from '@/components/ir/ViewHeader';
+import ViewHeader, { useChatsOnSidebarClick, useOpenTarget } from '@/components/ir/ViewHeader';
 import MyQualityChatsPage from '@/components/ir/MyQualityChatsPage';
 import MyQualityCallsPage from '@/components/ir/MyQualityCallsPage';
 import MyQualityEmailsPage from '@/components/ir/MyQualityEmailsPage';
@@ -52,6 +52,7 @@ export default function SimplifiedAgentDashboard({
   // for the reasons given in SimplifiedTLDashboard.tsx.
   const query = searchParams.toString();
   useChatsOnSidebarClick(onPage, query, () => { setQualityChannel('chats'); setDisputeChannel('chats'); });
+  const found = useOpenTarget(onPage, query, t => (t.section === 'quality' ? setQualityChannel : setDisputeChannel)(t.channel));
   useEffect(() => {
     if (!onPage) return;
     const tab = section === 'performance' ? `sub=${perfSubTab}` : `channel=${section === 'quality' ? qualityChannel : disputeChannel}`;
@@ -75,13 +76,13 @@ export default function SimplifiedAgentDashboard({
               {/* Render Selected Channel Evaluation Panel */}
               <div className="p-6">
                 <KeepAliveTab active={qualityChannel === 'chats'}>
-                  <MyQualityChatsPage agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
+                  <MyQualityChatsPage key={found.key('quality', 'chats')} open={found.open('quality', 'chats')} agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
                 </KeepAliveTab>
                 <KeepAliveTab active={qualityChannel === 'calls'}>
-                  <MyQualityCallsPage agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
+                  <MyQualityCallsPage key={found.key('quality', 'calls')} open={found.open('quality', 'calls')} agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
                 </KeepAliveTab>
                 <KeepAliveTab active={qualityChannel === 'emails'}>
-                  <MyQualityEmailsPage agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
+                  <MyQualityEmailsPage key={found.key('quality', 'emails')} open={found.open('quality', 'emails')} agentName={agentName} initialTab="evaluated" mode="evaluated-only" />
                 </KeepAliveTab>
               </div>
             </div>
@@ -118,13 +119,13 @@ export default function SimplifiedAgentDashboard({
               {/* Render Channel's Disputes View */}
               <div className="p-6">
                 <KeepAliveTab active={disputeChannel === 'chats'}>
-                  <MyQualityChatsPage agentName={agentName} initialTab="disputes" mode="disputes-only" />
+                  <MyQualityChatsPage key={found.key('disputes', 'chats')} open={found.open('disputes', 'chats')} agentName={agentName} initialTab="disputes" mode="disputes-only" />
                 </KeepAliveTab>
                 <KeepAliveTab active={disputeChannel === 'calls'}>
-                  <MyQualityCallsPage agentName={agentName} initialTab="disputes" mode="disputes-only" />
+                  <MyQualityCallsPage key={found.key('disputes', 'calls')} open={found.open('disputes', 'calls')} agentName={agentName} initialTab="disputes" mode="disputes-only" />
                 </KeepAliveTab>
                 <KeepAliveTab active={disputeChannel === 'emails'}>
-                  <MyQualityEmailsPage agentName={agentName} initialTab="disputes" mode="disputes-only" />
+                  <MyQualityEmailsPage key={found.key('disputes', 'emails')} open={found.open('disputes', 'emails')} agentName={agentName} initialTab="disputes" mode="disputes-only" />
                 </KeepAliveTab>
               </div>
             </div>
