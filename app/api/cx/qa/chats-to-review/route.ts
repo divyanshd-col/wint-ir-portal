@@ -5,6 +5,7 @@ import { PASCAL_TO_DB, ALL_DB_KEY_TO_PASCAL } from '@/lib/param-keys';
 import { readConfig } from '@/lib/config';
 import { qaMayReopen, qaName, qaTopics } from '@/lib/qa-scope';
 import { query } from '@/lib/cx/db';
+import { chatSearchSql } from '@/lib/chat-search';
 import { BOT_AGENT_IDS_SQL, isBotAgent, BOT_AGENT_NAMES_SQL } from '@/lib/cx/bots';
 import { log, withLogging } from '@/lib/log';
 import { computeIqsFromRawParams, isJunkDisposition } from '@/lib/quality';
@@ -130,8 +131,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
 
   const chatId = searchParams.get('chat_id');
   if (chatId) {
-    extraWhere += ` AND c.id LIKE $${paramIdx++}`;
-    sqlParams.push(`${chatId.trim()}%`);
+    const add = (v: string) => { sqlParams.push(v); return `$${paramIdx++}`; };
+    const byId = () => `c.id LIKE ${add(`${chatId.trim()}%`)}`;
+    extraWhere += ` AND ${chatSearchSql(chatId, byId, add)}`;
     filters.chatId = chatId.trim();
   }
 
@@ -287,15 +289,14 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const t0 = Date.now();
 
   // Count query (needs LEFT JOIN agents to support include_robylon filter on agent name)
-  const countRows = await query<{ total: string }>(
+  const countPromise = query<{ total: string }>(
     `SELECT COUNT(*) AS total
      FROM conversations c
      JOIN iqs_scores i ON i.chat_id = c.id
      LEFT JOIN agents a ON a.id = c.agent_id
      WHERE ${baseWhere}${extraWhere}`,
-    sqlParams
+    [...sqlParams]
   );
-  const total = parseInt(countRows[0]?.total ?? '0');
 
   // Data query: push limit & offset parameters dynamically
   const limitIdx = paramIdx++;
@@ -303,7 +304,7 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   const offsetIdx = paramIdx++;
   sqlParams.push(offset);
 
-  const rows = await query<{
+  const rowsPromise = query<{
     chat_id: string;
     agent_id: number | null;
     agent_name: string | null;
@@ -341,6 +342,8 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
      LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
     sqlParams
   );
+  const [countRows, rows] = await Promise.all([countPromise, rowsPromise]);
+  const total = parseInt(countRows[0]?.total ?? '0');
 
   log.info(ROUTE, 'query', {
     total, page, limit,
@@ -355,7 +358,9 @@ export const GET = withLogging(ROUTE, async (req: NextRequest) => {
   let callRecordings: any[] = [];
   if (chatIds.length > 0) {
     const sql = `
-      SELECT id, chat_id, contact_id, called_at, transcript, recording_url
+      SELECT id, chat_id, contact_id, called_at, recording_url,
+             -- a transcript is about 13 KB and only "is there one" is asked below
+             CASE jsonb_typeof(transcript) WHEN 'array' THEN CASE WHEN jsonb_array_length(transcript) > 0 THEN '[1]'::jsonb END WHEN 'string' THEN transcript END AS transcript
       FROM call_recordings
       WHERE chat_id = ANY($1)
          ${contactIds.length > 0 ? `OR contact_id = ANY($2)` : ''}

@@ -148,7 +148,7 @@ export interface CallEvalPanelProps {
   onReevaluate?: (callId: string, revisedIqs: number) => void;
 }
 
-const PARAM_NAMES: Record<string, string> = {
+export const PARAM_NAMES: Record<string, string> = {
   P1: 'Technically / Legally Correct (P1)',
   P2: 'All Questions Addressed (P2)',
   P3: 'Expectation Setting & Follow-up Specificity (P3)',
@@ -1220,12 +1220,6 @@ export default function CallEvalPanel({
 
   const effectiveMobile = mobileNumber || fetchedMobileNumber;
 
-  const panelWrap: React.CSSProperties = {
-    width: '100%', maxWidth: '100%',
-    border: '1px solid var(--qa-border)', borderRadius: 8,
-    background: 'var(--qa-card)',
-    margin: '16px auto', boxSizing: 'border-box',
-  };
   const hasDispute = Boolean(effectiveChallengedParams.length > 0 || dispute?.flagId);
 
   const panelContent = (
@@ -1292,7 +1286,7 @@ export default function CallEvalPanel({
       )}
 
       {expanded && <ExpandBackdrop onClick={() => setExpanded(false)} />}
-      <div className={`eval-wrap${recordingUrl ? ' has-player' : ''}${expanded ? ' is-expanded' : ''}`} style={panelWrap}>
+      <div className={`eval-wrap${recordingUrl ? ' has-player' : ''}${expanded ? ' is-expanded' : ''}`}>
         {recordingUrl && <div className="cp-slot" ref={setPlayerSlot} />}
         <div className="eval-pane">
           {(!recordingUrl || canRaiseDispute) && (
@@ -1988,7 +1982,7 @@ export default function CallEvalPanel({
 
   if (standalone) {
     return (
-      <div className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderRadius: 8 }}>
+      <div className="eval-panel-cell">
         {panelContent}
       </div>
     );
@@ -1996,7 +1990,7 @@ export default function CallEvalPanel({
 
   return (
     <tr className="eval-panel-row" ref={holdPage}>
-      <td colSpan={colSpan} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
+      <td colSpan={colSpan} className="eval-panel-cell">
         {panelContent}
       </td>
     </tr>

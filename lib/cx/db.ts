@@ -64,7 +64,7 @@ export function getPool(): Pool {
       connectionString,
       ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : false,
       max: 10,
-      idleTimeoutMillis: 30000,
+      idleTimeoutMillis: process.env.NODE_ENV === 'development' ? 240000 : 30000, // the dev server only: a new connection from a laptop takes 1.5 s
       connectionTimeoutMillis: 15000,
     });
 

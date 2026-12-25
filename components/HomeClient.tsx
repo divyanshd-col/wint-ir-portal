@@ -39,16 +39,13 @@ export default function HomeClient({ username, isAdmin, role, historyEnabled, fl
         onRestoreConversation={handleRestore}
         onNewChat={handleNewChat}
       />
-      {/* The chat sits on its own panel inside the sidebar-coloured shell, like Settings. */}
-      <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-[var(--sb-bg)] p-2 sm:pl-0">
-        <div className="flex-1 overflow-hidden rounded-xl border border-[var(--qa-border)] bg-[var(--qa-card)]">
-          <ChatInterface
-            key={chatKey}
-            username={username}
-            historyEnabled={historyEnabled}
-            initialConversation={pendingRestore}
-          />
-        </div>
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden bg-[var(--page-bg)]">
+        <ChatInterface
+          key={chatKey}
+          username={username}
+          historyEnabled={historyEnabled}
+          initialConversation={pendingRestore}
+        />
       </main>
     </>
   );

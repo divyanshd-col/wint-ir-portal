@@ -211,12 +211,29 @@ export async function GET(req: NextRequest) {
   }
 
   // Add search/score filters and pagination to dbOpts
-  if (chatIdSearch) dbOpts.chatIdSearch = chatIdSearch;
+  if (chatIdSearch) {
+    dbOpts.chatIdSearch = chatIdSearch;
+    dbOpts.contactSearch = role === 'agent' ? 'whole' : 'part';
+  }
   if (minScore)      dbOpts.iqsMin      = minScore;
   if (maxScore !== 100) dbOpts.iqsMax   = maxScore;
   if (sortBy)        dbOpts.sortBy      = sortBy;
   dbOpts.page = page;
   dbOpts.pageSize = requestedPageSize;
+
+  // Derive available filter values using a cheap SELECT DISTINCT query
+  const filterOpts: GetScoredConversationsOptions = {};
+  if (dateFrom) filterOpts.dateFrom = dateFrom;
+  if (dateTo) filterOpts.dateTo = dateTo;
+  if (scopedAgentNames) {
+    if (agentFilter) filterOpts.agentName = agentFilter;
+    else filterOpts.agentNames = scopedAgentNames;
+  } else if (agentFilter) {
+    filterOpts.agentName = agentFilter;
+  }
+
+  const filtersPromise = getScoredConversationsFilterOptions(filterOpts);
+  filtersPromise.catch(() => {}); // awaited below, after the list
 
   let displayEntries: IQSScoreEntry[] = [];
   let totalFiltered = 0;
@@ -238,24 +255,13 @@ export async function GET(req: NextRequest) {
   const start = page * PAGE_SIZE;
   const hasMore = start + PAGE_SIZE < totalFiltered;
 
-  // Derive available filter values using a cheap SELECT DISTINCT query
-  const filterOpts: GetScoredConversationsOptions = {};
-  if (dateFrom) filterOpts.dateFrom = dateFrom;
-  if (dateTo) filterOpts.dateTo = dateTo;
-  if (scopedAgentNames) {
-    if (agentFilter) filterOpts.agentName = agentFilter;
-    else filterOpts.agentNames = scopedAgentNames;
-  } else if (agentFilter) {
-    filterOpts.agentName = agentFilter;
-  }
-
   let availableAgents: string[] = [];
   let availableDispositions: string[] = [];
   let availableSubDispositions: string[] = [];
   let dispositionSubMap: Record<string, string[]> = {};
 
   try {
-    const filters = await getScoredConversationsFilterOptions(filterOpts);
+    const filters = await filtersPromise;
     availableAgents = filters.availableAgents;
     availableDispositions = strictDispositions
       ? filters.availableDispositions.filter(d => strictDispositions!.includes(d))

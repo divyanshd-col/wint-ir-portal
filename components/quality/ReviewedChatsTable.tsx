@@ -110,7 +110,7 @@ export default function ReviewedChatsTable({ leadingFilter, agentFilter = 'human
           listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
         ]}
         onReset={() => { setChatIdSearch(''); setAgentSearch(''); setCallsFilter('all'); setCompliance(''); setCustomFrom(''); setCustomTo(''); }}
-        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search chat ID…"
+        search={chatIdSearch} onSearch={setChatIdSearch} placeholder="Search ID or phone…"
         pageSize={pageSize} onPageSize={n => { setPageSize(n); fetchData(1, n); }}
       />
 

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import ViewHeader, { useChatsOnSidebarClick } from '@/components/ir/ViewHeader';
+import ViewHeader, { useChatsOnSidebarClick, useOpenTarget } from '@/components/ir/ViewHeader';
 import ChatEvaluationPage from '@/components/quality/ChatEvaluationPage';
 import CallEvaluationPage from '@/components/quality/CallEvaluationPage';
 import EmailEvaluationPage from '@/components/quality/EmailEvaluationPage';
@@ -138,6 +138,7 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
   // Keep the address in step with what is on screen, so refresh and Back return to it (see SimplifiedTLDashboard).
   const query = searchParams.toString();
   useChatsOnSidebarClick(onPage, query, () => { setQualityChannel('chats'); setDisputeChannel('chats'); });
+  const found = useOpenTarget(onPage, query, t => (t.section === 'quality' ? setQualityChannel : setDisputeChannel)(t.channel));
   useEffect(() => {
     if (!onPage) return;
     const tab = section === 'performance' ? `&sub=${view}` : section === 'quality' ? `&channel=${qualityChannel}` : section === 'disputes' ? `&channel=${disputeChannel}` : '';
@@ -577,13 +578,13 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
               {/* Render Respective Evaluation Panel */}
               <div className="p-6">
                 <KeepAliveTab active={qualityChannel === 'calls'}>
-                  <CallEvaluationPage hideDisputes={true} />
+                  <CallEvaluationPage key={found.key('quality', 'calls')} open={found.open('quality', 'calls')} hideDisputes={true} />
                 </KeepAliveTab>
                 <KeepAliveTab active={qualityChannel === 'chats'}>
-                  <ChatEvaluationPage role="quality" hideDisputes={true} />
+                  <ChatEvaluationPage key={found.key('quality', 'chats')} open={found.open('quality', 'chats')} role="quality" hideDisputes={true} />
                 </KeepAliveTab>
                 <KeepAliveTab active={qualityChannel === 'emails'}>
-                  <EmailEvaluationPage embedded={false} hideDisputes={true} />
+                  <EmailEvaluationPage key={found.key('quality', 'emails')} open={found.open('quality', 'emails')} embedded={false} hideDisputes={true} />
                 </KeepAliveTab>
               </div>
             </div>
@@ -594,13 +595,13 @@ export default function SimplifiedQADashboard({ qaName = 'QA' }: Props) {
               <ViewHeader title="Disputes" groups={[{ label: 'Channel', value: disputeChannel, onChange: setDisputeChannel as (v: string) => void, options: CHANNELS }]} />
               <div className="p-6">
                 <KeepAliveTab active={disputeChannel === 'chats'}>
-                  <DisputesTable type="chats" agentFilter="all" />
+                  <DisputesTable key={found.key('disputes', 'chats')} open={found.open('disputes', 'chats')} type="chats" agentFilter="all" />
                 </KeepAliveTab>
                 <KeepAliveTab active={disputeChannel === 'calls'}>
-                  <DisputesTable type="calls" agentFilter="all" />
+                  <DisputesTable key={found.key('disputes', 'calls')} open={found.open('disputes', 'calls')} type="calls" agentFilter="all" />
                 </KeepAliveTab>
                 <KeepAliveTab active={disputeChannel === 'emails'}>
-                  <EmailEvaluationPage embedded />
+                  <EmailEvaluationPage key={found.key('disputes', 'emails')} open={found.open('disputes', 'emails')} embedded />
                 </KeepAliveTab>
               </div>
             </div>

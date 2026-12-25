@@ -36,9 +36,9 @@ export function DateTime({ value }: { value?: string | null }) {
   return (
     <>
       <div style={{ fontSize: 13 }}>{d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
-      <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginTop: 2, fontFamily: MONO }}>
+      {!/^\d{4}-\d{2}-\d{2}$/.test(value) && <div style={{ fontSize: 11, color: 'var(--qa-text-3)', marginTop: 2, fontFamily: MONO }}>
         {d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-      </div>
+      </div>}
     </>
   );
 }

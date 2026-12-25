@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const statusFilter = searchParams.get('status') || ''; // 'pending' | 'resolved'
   const typeFilter = searchParams.get('type') || '';     // 'calls' | 'chats'
 
-  const raw = await storeGetIQSFlags();
+  const raw = await storeGetIQSFlags({ search: searchParams.get('q'), wholeOnly: true, agentEmail: email });
   const all: IQSFlag[] = raw.map(r => { try { return JSON.parse(r); } catch { return null; } }).filter(Boolean);
 
   let flags = all.filter(f => f.agentEmail === email && f.raisedByRole === 'ir' && f.status !== 'cancelled');
@@ -56,7 +56,8 @@ export async function GET(req: NextRequest) {
 
   try {
     const { query } = await import('@/lib/cx/db');
-    if (chatIds.length > 0) {
+    const loadChats = async () => {
+      if (!chatIds.length) return;
       const rows = await query<any>(
         `SELECT s.chat_id, s.iqs_score, c.closed_at, s.parameters, c.csat_score, c.tags, ct.phone AS mobile_number
          FROM iqs_scores s
@@ -68,8 +69,9 @@ export async function GET(req: NextRequest) {
       for (const r of rows) {
         if (r.chat_id) rowMap.set(String(r.chat_id), r);
       }
-    }
-    if (targetCallIds.length > 0 || fallbackChatIds.length > 0) {
+    };
+    const loadCalls = async () => {
+      if (!targetCallIds.length && !fallbackChatIds.length) return;
       const callRows = await query<any>(
         `SELECT ce.call_id, ce.chat_id, ce.iqs_percent, ce.iqs_scores, ce.gates, cr.called_at, cr.call_disposition, cr.call_sub_disposition,
                 COALESCE(ct_cr.phone, ct_c.phone) AS mobile_number
@@ -85,7 +87,8 @@ export async function GET(req: NextRequest) {
         if (r.call_id) callRowMap.set(String(r.call_id), r);
         if (r.chat_id && !callRowMap.has(String(r.chat_id))) callRowMap.set(String(r.chat_id), r);
       }
-    }
+    };
+    await Promise.all([loadChats(), loadCalls()]);
   } catch {
     // DB unavailable — return flag data only
   }

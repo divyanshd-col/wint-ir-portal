@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import ViewHeader, { useChatsOnSidebarClick } from '@/components/ir/ViewHeader';
+import ViewHeader, { useChatsOnSidebarClick, useOpenTarget } from '@/components/ir/ViewHeader';
 import QualityChatsPage from '@/components/tl/QualityChatsPage';
 import TLQualityCallsPage from '@/components/tl/TLQualityCallsPage';
 import TLEmailQualityPage from '@/components/tl/TLEmailQualityPage';
@@ -64,6 +64,7 @@ export default function SimplifiedTLDashboard({
   // Next's state, which leaves popups stuck open and Back doing nothing.
   const query = searchParams.toString();
   useChatsOnSidebarClick(onPage, query, () => { setQualityChannel('chats'); setDisputeChannel('chats'); });
+  const found = useOpenTarget(onPage, query, t => (t.section === 'quality' ? setQualityChannel : setDisputeChannel)(t.channel));
   useEffect(() => {
     if (!onPage) return;
     const tab = section === 'performance' ? `sub=${perfSubTab}` : `channel=${section === 'quality' ? qualityChannel : disputeChannel}`;
@@ -117,13 +118,13 @@ export default function SimplifiedTLDashboard({
               {/* Render Selected Channel Quality Evaluation Panel */}
               <div className="p-6">
                 <KeepAliveTab active={qualityChannel === 'calls'}>
-                  <TLQualityCallsPage mode="evaluated-only" hideHeader initialTab="evaluated" />
+                  <TLQualityCallsPage key={found.key('quality', 'calls')} open={found.open('quality', 'calls')} mode="evaluated-only" hideHeader initialTab="evaluated" />
                 </KeepAliveTab>
                 <KeepAliveTab active={qualityChannel === 'chats'}>
-                  <QualityChatsPage mode="evaluated-only" hideHeader initialTab="evaluated" />
+                  <QualityChatsPage key={found.key('quality', 'chats')} open={found.open('quality', 'chats')} mode="evaluated-only" hideHeader initialTab="evaluated" />
                 </KeepAliveTab>
                 <KeepAliveTab active={qualityChannel === 'emails'}>
-                  <TLEmailQualityPage mode="evaluated-only" hideHeader initialTab="evaluated" />
+                  <TLEmailQualityPage key={found.key('quality', 'emails')} open={found.open('quality', 'emails')} mode="evaluated-only" hideHeader initialTab="evaluated" />
                 </KeepAliveTab>
               </div>
             </div>
@@ -141,13 +142,13 @@ export default function SimplifiedTLDashboard({
               {/* Render Selected Channel Disputes */}
               <div className="p-6">
                 <KeepAliveTab active={disputeChannel === 'chats'}>
-                  <QualityChatsPage mode="disputes-only" hideHeader initialTab="disputes" />
+                  <QualityChatsPage key={found.key('disputes', 'chats')} open={found.open('disputes', 'chats')} mode="disputes-only" hideHeader initialTab="disputes" />
                 </KeepAliveTab>
                 <KeepAliveTab active={disputeChannel === 'calls'}>
-                  <TLQualityCallsPage mode="disputes-only" hideHeader initialTab="disputes" />
+                  <TLQualityCallsPage key={found.key('disputes', 'calls')} open={found.open('disputes', 'calls')} mode="disputes-only" hideHeader initialTab="disputes" />
                 </KeepAliveTab>
                 <KeepAliveTab active={disputeChannel === 'emails'}>
-                  <TLEmailQualityPage mode="disputes-only" hideHeader initialTab="raised" />
+                  <TLEmailQualityPage key={found.key('disputes', 'emails')} open={found.open('disputes', 'emails')} mode="disputes-only" hideHeader initialTab="raised" />
                 </KeepAliveTab>
               </div>
             </div>

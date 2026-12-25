@@ -32,7 +32,7 @@ const submitterCache = new Map<string, string>();
 
 import { readConfig as readPortalConfig } from '@/lib/config';
 import { reviewThreshold } from '@/lib/quality-thresholds';
-import { agentInTeam, disputesOwnedByTL, emailReviewDenial, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '@/lib/dispute-owner';
+import { agentInTeam, disputeOwnerOf, disputesOwnedByTL, emailReviewDenial, tlEditStatus, tlEmailDenial, tlEmailParamScores } from '@/lib/dispute-owner';
 import { calculateEmailIQS, emailWeightMap, resolveEmailParameters } from '@/lib/email/context-builder';
 
 /** SQL for the QA "Pending Review" queue: completed, not yet reviewed, and worth a QA look. Same rule as chats and calls:
@@ -209,7 +209,6 @@ async function getScopedDispositionsForUser(
 }
 
 async function _GET(req: NextRequest) {
-  const pendingSql = pendingReviewSql(reviewThreshold(await readPortalConfig().catch(() => null), 'email'));
   try {
     const { searchParams } = new URL(req.url);
     const session = await getServerSession(authOptions).catch(() => null);
@@ -218,8 +217,13 @@ async function _GET(req: NextRequest) {
     const userName = (((session?.user as any)?.name || '') as string).trim();
     const isAdmin = userRole === 'admin' || Boolean((session?.user as any)?.isAdmin);
 
-    const scopedAgentNames = await getScopedAgentNamesForUser(userEmail, userName, userRole, isAdmin);
-    const { scopedDispositions, allDispositions } = await getScopedDispositionsForUser(userEmail, userRole, isAdmin);
+    const [scopedAgentNames, { scopedDispositions, allDispositions }, portalConfig] = await Promise.all([
+      getScopedAgentNamesForUser(userEmail, userName, userRole, isAdmin),
+      getScopedDispositionsForUser(userEmail, userRole, isAdmin),
+      readPortalConfig().catch(() => null),
+    ]);
+    const pendingSql = pendingReviewSql(reviewThreshold(portalConfig, 'email'));
+    const brief = searchParams.get('brief') === '1'; // the ⌘K search: rows only, no notes, replies or totals
 
     if (scopedAgentNames !== null && scopedAgentNames.length === 0) {
       return NextResponse.json({
@@ -376,7 +380,7 @@ async function _GET(req: NextRequest) {
     }
 
     // When TLs own disputes, every open IR dispute (including ones already forwarded to QA) is in the TL queue; TL-raised ones stay with QA.
-    const tlOwns = await disputesOwnedByTL();
+    const tlOwns = disputeOwnerOf(portalConfig) === 'tl';
     const raisedByTl = `COALESCE(fl.raised_by_role, 'ir') = 'tl'`;
     // The TL's Disputes Raised tab embeds the QA table; an admin opening it must get the TL queue too, not the QA one.
     const tlView = userRole === 'tl' || (isAdmin && searchParams.get('view') === 'tl');
@@ -572,11 +576,11 @@ async function _GET(req: NextRequest) {
       ${statsFrom}
       ${statsWhere}
     `;
-    const statsPromise = query(statsQuery, statsParams);
+    const statsPromise = brief ? Promise.resolve([]) : query(statsQuery, statsParams);
 
     // Calculate total all-time pending review count respecting agent and disposition scoping
     let totalPendingPromise: Promise<any[] | null> = Promise.resolve(null);
-    if (rangeClauses.length > 0) {
+    if (rangeClauses.length > 0 && !brief) {
       const scopeClauses: string[] = [pendingSql];
       const scopeParams: any[] = [];
       if (agentName) {
@@ -664,7 +668,7 @@ async function _GET(req: NextRequest) {
       filteredCountPromise,
       statsPromise,
       totalPendingPromise,
-      query(tlBreakdownQuery, tlBreakdownParams),
+      brief ? Promise.resolve([]) : query(tlBreakdownQuery, tlBreakdownParams),
     ]);
     const filteredTotal = Number(filteredCountRes?.[0]?.total ?? items.length);
     const summary = statsRes?.[0] || {};
@@ -673,14 +677,14 @@ async function _GET(req: NextRequest) {
       : Number(summary.pending_review_count || 0);
 
     // Attach internal notes + pre-resolve reviewer names in parallel
-    const chatIds = items.length > 0
+    const chatIds = items.length > 0 && !brief
       ? Array.from(new Set(items.flatMap((i: any) => [i.chat_id, i.ticket_id].filter(Boolean))))
       : [];
     const uniqueReviewers = Array.from(
       new Set((items || []).flatMap((i: any) => [i.reviewed_by, i.qa_name].filter(Boolean)))
     );
 
-    const [noteRows, msgRows, contextBuilder] = await Promise.all([
+    const [noteRows, msgRows] = await Promise.all([
       chatIds.length > 0
         ? query<any>(
             `SELECT 
@@ -712,19 +716,28 @@ async function _GET(req: NextRequest) {
         : Promise.resolve([]),
       chatIds.length > 0
         ? query<any>(
-            `SELECT w.chat_id, w.event_type, w.received_at, w.payload
+            // Only the evaluated replies: whole threads were most of what this list sent, and no screen shows them from here.
+            // The text is left out when it is the agent_reply_text the row already has.
+            `SELECT w.chat_id, w.event_type, w.received_at, same.yes AS same_text,
+                    CASE WHEN same.yes THEN w.payload #- '{data,message,content}' ELSE w.payload END AS payload
              FROM robylon_webhook_payloads w
+             CROSS JOIN LATERAL (SELECT EXISTS (
+               SELECT 1 FROM email_reply_evaluations e
+                WHERE e.message_id = ANY($2::text[]) AND e.message_id = COALESCE(NULLIF(w.payload->'data'->'message'->>'message_id', ''),
+                        NULLIF(w.payload->'data'->>'message_id', ''), NULLIF(w.payload->>'message_id', ''), w.payload->>'event_id')
+                  AND TRIM(e.agent_reply_text) <> '' AND TRIM(e.agent_reply_text) = TRIM(w.payload->'data'->'message'->>'content')) AS yes) same
              WHERE w.source = 'email'
                AND w.event_type IN ('TICKET_CREATED', 'NEW_MESSAGE', 'REPLY_SENT')
                AND w.chat_id = ANY($1::text[])
+               AND COALESCE(NULLIF(w.payload->'data'->'message'->>'message_id', ''), NULLIF(w.payload->'data'->>'message_id', ''),
+                            NULLIF(w.payload->>'message_id', ''), w.payload->>'event_id') = ANY($2::text[])
              ORDER BY COALESCE((w.payload->'data'->'message'->>'created_at')::timestamptz, w.received_at) ASC`,
-            [chatIds]
+            [chatIds, items.map((i: any) => i.message_id)]
           ).catch((journeyErr: any) => {
             console.warn('[email-evaluations] Failed to fetch email journey:', journeyErr?.message);
             return [];
           })
         : Promise.resolve([]),
-      chatIds.length > 0 ? import('@/lib/email/context-builder') : Promise.resolve(null),
       ...uniqueReviewers.map(r => getSubmitterName(r)),
     ]);
 
@@ -762,63 +775,28 @@ async function _GET(req: NextRequest) {
         }
       }
 
-      if (msgRows.length > 0 && contextBuilder) {
-        const { stripQuotedEmailChain } = contextBuilder;
-        const turnsByChat: Record<string, any[]> = {};
-        for (const r of msgRows) {
-          const p = r.payload || {};
-          const msg = p.data?.message || {};
-          const rawContent = String(msg.content || p.data?.content || p.content || '').trim();
-          if (!rawContent) continue;
-          const cleanText = stripQuotedEmailChain(rawContent);
-          const msgId = String(msg.message_id || p.data?.message_id || p.message_id || p.event_id || `${r.chat_id}_${r.received_at}`);
-          const isInbound = r.event_type === 'NEW_MESSAGE' || r.event_type === 'TICKET_CREATED';
-          const handledBy = String(p.handled_by || msg.author_type || '').toUpperCase();
-          const authorRole = isInbound ? 'customer' : handledBy === 'AI' ? 'ai' : 'agent';
-          const authorName = String(
-            msg.sender || msg.sender_name || p.human_agent_info?.name || (isInbound ? (p.requester_info?.name || 'Customer') : 'Agent')
-          ).trim();
-          const sentAt = msg.created_at || p.created_at || r.received_at;
-          const rawAtts = Array.isArray(msg.attachments) ? msg.attachments : [];
-          const atts = rawAtts
-            .filter((a: any) => a && a.filename)
-            .map((a: any) => ({
-              filename: String(a.filename),
-              contentType: String(a.content_type || ''),
-              url: a.url ? String(a.url) : undefined,
-              inline: Boolean(a.inline),
-            }));
-
-          const key = String(r.chat_id);
-          if (!turnsByChat[key]) turnsByChat[key] = [];
-          const list = turnsByChat[key];
-          if (list.some((t) => t.id === msgId)) continue;
-          list.push({
-            id: msgId,
-            replyNumber: list.length + 1,
-            sentAt,
-            authorName,
-            authorRole,
-            direction: isInbound ? 'inbound' : 'outbound',
-            snippet: cleanText.slice(0, 140) + (cleanText.length > 140 ? '…' : ''),
-            content: rawContent,
-            cleanContent: cleanText,
-            attachments: atts,
-          });
-        }
-
-        for (const item of items) {
-          const allTurns = turnsByChat[String(item.chat_id)] || turnsByChat[String(item.ticket_id)] || [];
-          const itemTime = new Date(item.sent_at).getTime() + 2000;
-          const upToItem = allTurns.filter((t) => new Date(t.sentAt).getTime() <= itemTime || t.id === item.message_id);
-          const numbered = upToItem.map((t, idx) => ({
-            ...t,
-            replyNumber: idx + 1,
-            isEvaluatedReply: t.id === item.message_id,
-          }));
-          item.total_replies_in_thread = numbered.length;
-          item.latest_three_replies = numbered.slice(-3);
-        }
+      // The evaluated reply as it was sent: its author, time and attachments.
+      const replyById = new Map<string, any>();
+      for (const r of msgRows) {
+        const p = r.payload || {};
+        const msg = p.data?.message || {};
+        const content = String(msg.content || p.data?.content || p.content || '').trim();
+        const id = String(msg.message_id || p.data?.message_id || p.message_id || p.event_id);
+        if ((!content && !r.same_text) || replyById.has(`${r.chat_id}|${id}`)) continue;
+        const isInbound = r.event_type === 'NEW_MESSAGE' || r.event_type === 'TICKET_CREATED';
+        const handledBy = String(p.handled_by || msg.author_type || '').toUpperCase();
+        replyById.set(`${r.chat_id}|${id}`, {
+          sentAt: msg.created_at || p.created_at || r.received_at,
+          authorName: String(msg.sender || msg.sender_name || p.human_agent_info?.name || (isInbound ? (p.requester_info?.name || 'Customer') : 'Agent')).trim(),
+          authorRole: isInbound ? 'customer' : handledBy === 'AI' ? 'ai' : 'agent',
+          content: r.same_text ? undefined : content,
+          attachments: (Array.isArray(msg.attachments) ? msg.attachments : []).filter((a: any) => a?.filename).map((a: any) => ({
+            filename: String(a.filename), contentType: String(a.content_type || ''), url: a.url ? String(a.url) : undefined, inline: Boolean(a.inline),
+          })),
+        });
+      }
+      for (const item of items) {
+        item.evaluated_reply = replyById.get(`${item.chat_id}|${item.message_id}`) ?? replyById.get(`${item.ticket_id}|${item.message_id}`);
       }
     }
 

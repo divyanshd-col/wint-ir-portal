@@ -1,6 +1,6 @@
 'use client';
 
-// Icon-only channel swap. The channel is picked by its label, so callers keep their own values.
+// Channel swap: icon and name. The channel is picked by its label, so callers keep their own values.
 const line = { fill: 'none', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
 
 const ICONS: Record<string, React.ReactNode> = {
@@ -32,8 +32,9 @@ export default function ChannelSwitch({ value, onChange, options }: {
   return (
     <div className="chswap" role="group" aria-label="Channel">
       {options.map(([v, label]) => (
-        <button key={v} type="button" aria-label={label} title={label} aria-pressed={value === v} onClick={() => onChange(v)}>
+        <button key={v} type="button" aria-pressed={value === v} onClick={() => onChange(v)}>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">{ICONS[label.toLowerCase()]}</svg>
+          {label}
         </button>
       ))}
     </div>

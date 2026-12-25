@@ -1,7 +1,9 @@
 'use client';
-import { QueueTabs } from '@/components/quality/FilterMenu';
+import { QueueTabs, tabStyle } from '@/components/quality/FilterMenu';
 import AgentFilterSelect from './AgentFilterSelect';
 import { useState, useEffect, Suspense } from 'react';
+import type { OpenTarget } from '@/lib/quality-search';
+import { usePageTarget } from '@/components/ir/ViewHeader';
 import { useSearchParams } from 'next/navigation';
 import CallEvalTable from './CallEvalTable';
 import ReviewedCallsTable from './ReviewedCallsTable';
@@ -12,11 +14,18 @@ type Tab = 'pending' | 'disputes' | 'reviewed';
 
 interface Props {
   hideDisputes?: boolean;
+  /** Opens on this item, chosen in the ⌘K search. */
+  open?: OpenTarget;
 }
 
-function CallEvaluationContent({ hideDisputes = false }: Props) {
+function CallEvaluationTarget(props: Props) {
+  const open = usePageTarget(props.open);
+  return <CallEvaluationContent key={open && `${open.section}|${open.row}`} {...props} open={open} />;
+}
+
+function CallEvaluationContent({ hideDisputes = false, open }: Props) {
   const searchParams = useSearchParams();
-  const targetCallId = searchParams.get('callId') || searchParams.get('call_id') || '';
+  const targetCallId = open?.id || searchParams.get('callId') || searchParams.get('call_id') || '';
   const targetMobile = searchParams.get('mobile') || searchParams.get('phone') || searchParams.get('mobile_number') || '';
 
   const [dispositions, setDispositions] = useState<string[]>([]);
@@ -25,7 +34,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
   const [disputeCount, setDisputeCount] = useState<number | null>(null);
   const [loadingDisp, setLoadingDisp] = useState(true);
   const [tab, setTab] = useState<Tab>(
-    hideDisputes ? 'pending' : 'pending'
+    open?.section === 'disputes' && !hideDisputes ? 'disputes' : 'pending'
   );
   const [agentFilter, setAgentFilter] = useState<'all' | 'human_only'>('all');
 
@@ -43,15 +52,6 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
       }
     })();
   }, []);
-
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
 
   function CountBadge({ count, active }: { count: number; active: boolean }) {
     return (
@@ -99,7 +99,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
           leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }]} />}
           initialCallId={targetCallId}
           initialMobile={targetMobile}
-          onCallNotFound={() => setTab('reviewed')}
+          onCallNotFound={() => setTab(t => t === 'pending' ? 'reviewed' : t)}
         />
       </div>
 
@@ -107,6 +107,7 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
         <div style={{ display: tab === 'disputes' ? 'block' : 'none' }}>
           <DisputesTable
             type="calls"
+            open={open?.section === 'disputes' ? open : undefined}
             onCountChange={setDisputeCount}
             agentFilter={agentFilter}
             leadingFilter={<AgentFilterSelect value={agentFilter} onChange={v => setAgentFilter(v as typeof agentFilter)} options={[{ value: 'all', label: 'All' }, { value: 'human_only', label: 'Human Only' }]} />}
@@ -129,10 +130,10 @@ function CallEvaluationContent({ hideDisputes = false }: Props) {
   );
 }
 
-export default function CallEvaluationPage({ hideDisputes = false }: Props = {}) {
+export default function CallEvaluationPage(props: Props = {}) {
   return (
     <Suspense fallback={<div className="p-6 text-sm text-slate-500"><Skeleton label="Loading call evaluation" /></div>}>
-      <CallEvaluationContent hideDisputes={hideDisputes} />
+      <CallEvaluationTarget {...props} />
     </Suspense>
   );
 }
