@@ -335,7 +335,13 @@ export async function fetchAndTranscribeAudio(
   timeoutMs = 300_000
 ): Promise<{ language: string; segments: any[] }> {
   let mimeType = mimeFromUrl(recordingUrl);
-  const audioRes = await fetch(recordingUrl);
+  let audioRes = await fetch(recordingUrl);
+  // Expired S3 presigned query params return 403 even when the base recording URL is publicly readable.
+  if (audioRes.status === 403 && recordingUrl.includes('?')) {
+    const cleanUrl = recordingUrl.split('?')[0];
+    const retryRes = await fetch(cleanUrl);
+    if (retryRes.ok) audioRes = retryRes;
+  }
   if (!audioRes.ok) {
     throw new Error(`HTTP ${audioRes.status} fetching audio`);
   }
@@ -344,9 +350,17 @@ export async function fetchAndTranscribeAudio(
     mimeType = ct.split(';')[0].trim();
   }
 
-  // Create temporary local file
+  // Create temporary local file (strip query string/hash so signed S3 URLs never exceed OS filename limits)
   const tempDir = os.tmpdir();
-  const tempFileName = `gemini-audio-${randomUUID()}${path.extname(recordingUrl) || '.mp3'}`;
+  let safeExt = '.mp3';
+  try {
+    const ext = path.extname(new URL(recordingUrl).pathname).toLowerCase();
+    if (/^\.[a-z0-9]{1,8}$/.test(ext)) safeExt = ext;
+  } catch {
+    const ext = path.extname(recordingUrl.split(/[?#]/)[0]).toLowerCase();
+    if (/^\.[a-z0-9]{1,8}$/.test(ext)) safeExt = ext;
+  }
+  const tempFileName = `gemini-audio-${randomUUID()}${safeExt}`;
   const tempFilePath = path.join(tempDir, tempFileName);
 
   const arrayBuffer = await audioRes.arrayBuffer();
