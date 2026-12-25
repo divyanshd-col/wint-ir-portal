@@ -1,7 +1,7 @@
 'use client';
 
 import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
+import { QueueBar, agentItem, listItem, periodItem, rangeItem, textItem, QueueTabs, tabStyle } from '@/components/quality/FilterMenu';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
@@ -665,15 +665,6 @@ export default function EmailEvaluationPage({
     }
   };
 
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
-
   const cols = TAB_COLS[tab];
   const iqsOf = (i: EvaluationItem) => Number(i.effective_score ?? i.quality_score ?? -1);
   const sortKey = (i: EvaluationItem, col: SortCol): string | number => {
@@ -939,8 +930,8 @@ export default function EmailEvaluationPage({
                       {/* ── Expanded inline review: conversation left, scoring right (same layout as chat and call evaluation) ── */}
                       {isExpanded && (
                         <tr className="eval-panel-row" ref={holdPage}>
-                          <td colSpan={cols.length} className="eval-panel-cell" style={{ padding: 0, background: 'var(--qa-gray-50)', borderBottom: '1px solid var(--qa-border)' }}>
-                            <div className="eval-wrap" style={{ width: '100%', maxWidth: '100%', margin: '16px auto', boxSizing: 'border-box', border: '1px solid var(--qa-border)', borderRadius: 8, background: 'var(--qa-card)' }}>
+                          <td colSpan={cols.length} className="eval-panel-cell">
+                            <div className="eval-wrap">
                               {/* Conversation */}
                               <div className="eval-pane">
                                 <div style={{ height: 52, padding: '0 12px', borderBottom: '1px solid var(--qa-border)', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0, minWidth: 0 }}>

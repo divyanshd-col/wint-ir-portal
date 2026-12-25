@@ -20,27 +20,27 @@ Defined in `app/globals.css` (light defaults) and `app/dark-theme.css` (shell to
 
 Plus brand: `--accent` (light `#1f7a4d`, dark `#4cc287`), `--accent-hover`, `--accent-active`, `--accent-weak`, `--accent-on`.
 
-Card type: `.stat-label` (Geist Mono), `.stat-value` and `.card-title` (Newsreader), coloured by `--card-ink`, `--card-label`, `--card-sub`; the two fonts are loaded in `app/layout.tsx`. Charts use `--chart-1` to `--chart-8`; a third category colour is `--alt-bg` / `--alt-fg` / `--alt-bd`. Transcript bubbles use `--tx-cust-*` and `--tx-agent-*`. IQS bands (85 / 70) come from `iqsTheme()` in `lib/quality.ts`.
+Card type: `.stat-label`, `.stat-value` and `.card-title`, all Inter, coloured by `--card-ink`, `--card-label`, `--card-sub`. Shadows: `--shadow-card`, `--shadow-menu`, `--shadow-dialog`. Charts use `--chart-1` to `--chart-8`; a third category colour is `--alt-bg` / `--alt-fg` / `--alt-bd`. Transcript bubbles use `--tx-cust-*` and `--tx-agent-*`. IQS bands (85 / 70) come from `iqsTheme()` in `lib/quality.ts`.
 
 Font stacks: `--qa-sans` and `--qa-mono` (in `app/globals.css`, same in both themes). Use these instead of a local `SANS` / `MONO` constant.
 
 Semantic status tokens (Chat Evaluation reference, both themes): `--pass` / `--pass-soft`, `--fail` / `--fail-soft`, `--marker` / `--marker-fg` (blue: **focus outlines and change markers only**), `--ink` / `--ink-fg` (primary action and active chips: use this pair instead of `#fff` on a `--qa-gray-700` fill), `--sunk` (recessed filter bars and notes), `--line` / `--line-strong`, `--faint` (low-priority text).
 
-Light values: muted gray-green `#f5f6f4` for `--page-bg`, `--tb-bg`, `--sb-bg` (top bar, sidebar and page blend as one surface), white `--qa-card` / `--color-background-primary` for cards. Muted / faint text are `#4f584f` / `#667066` (the reference's `#5f685f` / `#8a938a` measured 2.8-3.2:1 on white; these pass AA and stay three distinct tiers). Dark values live under `[data-theme="dark"]` (below).
+Light values: neutral greys. The frame (`--sb-bg`, sidebar and margin) is `#eeeeef`, the page panel (`--page-bg`) `#f9f9fa`, cards white. Muted / faint text are `#4a4b50` / `#626369`. Dark values live under `[data-theme="dark"]` (below).
 
 ### Dark palette (Chat Evaluation reference)
-Dark mode is a deep green-black with green-tinted surface steps and a brighter green accent, taken from `Chat Evaluation Redesign.html`. Values live in `[data-theme="dark"]` in `app/dark-theme.css`. (This replaces the earlier brand-black scheme; green = pass, red = breach, blue = focus/markers.)
+Dark mode is a neutral near-black with a brighter green accent. Values live in `[data-theme="dark"]` in `app/dark-theme.css`. (Green = pass, red = breach, blue = markers.)
 
 | Role | Value | Notes |
 |---|---|---|
-| Page background (`--page-bg`, `--qa-bg`, `--background`) | `#121512` | darkest |
-| Sunk / sidebar (`--sunk`, `--sb-bg`) | `#151815` | filter bars, internal notes |
-| Card / top bar (`--qa-card`, `--color-background-primary`, `--tb-bg`) | `#1a1e1a` | |
-| Raised (`--qa-gray-50`) | `#1e231e` | table headers, drawers |
-| Fill (`--qa-fill-light`, `--qa-gray-100`, `--color-background-secondary`) | `#222722` | |
-| Hover (`--color-background-tertiary`) | `#272d27` | |
-| Lines (`--line`, `--qa-border`) / strong (`--line-strong`) | `#2b312b` / `#3c443c` | |
-| Text / muted / faint | `#e7ebe6` / `#a3ada2` / `#818b80` | faint nudged from the reference `#7a8479` to stay >= 4.5:1 on a card. `--qa-text-4` (disabled) is `#5a645a`. |
+| Page background (`--page-bg`, `--qa-bg`, `--background`) | `#161719` | the page panel |
+| Frame (`--sb-bg`) / sunk (`--sunk`) | `#0d0e0f` / `#131416` | sidebar and margin / internal notes |
+| Card / top bar (`--qa-card`, `--color-background-primary`, `--tb-bg`) | `#1d1e20` | |
+| Raised (`--qa-gray-50`) | `#212225` | table headers, drawers |
+| Fill (`--qa-fill-light`, `--qa-gray-100`, `--color-background-secondary`) | `#242528` | |
+| Hover (`--color-background-tertiary`) | `#2a2b2f` | |
+| Lines (`--line`, `--qa-border`) / strong (`--line-strong`) | `#2c2d31` / `#3e3f45` | |
+| Text / muted / faint | `#e8e8ea` / `#a6a7ad` / `#8b8c93` | `--qa-text-4` (disabled) is `#5d5e65`. |
 | Accent (`--accent`) / links (`--accent-active`) | `#4cc287` / `#7be0a8` | |
 | Accent hover / tint (`--accent-hover`, `--accent-weak`) | `#62cf98` / `#1c3326` | |
 | Text on green (`--accent-on`) | `#0b1a11` | |
@@ -87,8 +87,13 @@ Both sidebars are built on `components/shell/SidebarShell.tsx`, which gives the 
 | `EmailMessageView`, `CustomerCoreQueryCard`, `CustomerEmailThreadCard`, `CustomerSummaryBlock`, `EmailHistoryPanel`, `stripHtml`, `sanitizeEmailHtml` | `components/quality/EmailContentRenderer.tsx` | Email body rendering. `EmailMessageView` runs content through `trimEmailBody` (no trailing blank lines/empty blocks) and uses the `.email-html-body` rules in `app/globals.css` (tight paragraphs, no trailing margin). `CustomerCoreQueryCard` renders the prominent, synthesized user intent; `CustomerEmailThreadCard` renders the inbound email thread separately with proper spacing and collapsible controls; `CustomerSummaryBlock` is the composite wrapper; `EmailHistoryPanel` shows prior-interaction history. |
 | `usePaging`, `ShowingCount`, `Pager` | `components/quality/TablePaging.tsx` | Client-side paging for the email tables, same look as the chat tables: `ShowingCount` = "Showing X of N" + rows-per-page button (20/50/100) at the right end of the filter bar; `Pager` = "Page x of y" + Prev/Next footer (hidden on one page); `usePaging(items, resetKey)` slices the rows and returns to page 1 when `resetKey` changes. Pure helpers `pageSlice` / `pageCount` live in `lib/email/ui.ts`. |
 | `ParamScoreRow` | `components/quality/ParamScoreRow.tsx` | One evaluation parameter laid out like the chat evaluation panel: name on the left, Yes / Half / No (/ NA) buttons and the weight (`25%`) on the same line, the AI reasoning underneath (no description; it is the name's tooltip). Pass `onChange` to make it editable (QA email drawer); without it the buttons are a read-only display with the selected answer highlighted and the rest dimmed (TL and agent drawers). A value that is none of the four (missing, numeric) shows as text. Used for every parameter list on the email pages. |
-| `ScoreRing` | `components/quality/ScoreRing.tsx` | Neutral IQS ring (64px, serif whole-number score, dash when unscored) used in the evaluation panels; token colours so it works in dark mode. The QA email page keeps its own colour-coded ring. |
+| `ScoreRing` | `components/quality/ScoreRing.tsx` | Neutral IQS ring (64px, whole-number score, dash when unscored) used in the evaluation panels; token colours so it works in dark mode. The QA email page keeps its own colour-coded ring. |
 | `StatCard` | `components/shell/StatCard.tsx` | Label, number and optional note (`sub`); `onClick` / `active` for a clickable tile. |
+| `EmailQueue`, `EmailDetail`, `EmailDisputeThread` | `components/quality/EmailQueue.tsx` | The e-mail table, opened row and Dispute tab shared by `MyQualityEmailsPage` (IR) and `TLEmailQualityPage` (TL). |
+| `ChatQueue`, `ChatDisputeThread` | `components/quality/ChatQueue.tsx` | The chat table and Dispute tab shared by `MyQualityChatsPage` (IR) and `QualityChatsPage` (TL). |
+| `CallQueue` | `components/quality/CallQueue.tsx` | The call table shared by `MyQualityCallsPage` (IR) and `TLQualityCallsPage` (TL). Its opened row is `CallEvalPanel`. |
+| `ChatPanel`, `PanelHead`, `PanelTabs`, `GatesCard`, `ParamsCard`, `ParamRow` | `components/quality/ChatPanelParts.tsx` | The opened chat row, used by `IRScorePanel` and `EvalPanel`. |
+| `CommandMenu` | `components/shell/CommandMenu.tsx` | ⌘K / Ctrl+K menu. Lists the rows the sidebar drew and clicks the chosen one, so it never shows a page the role does not have. |
 | `SidebarShell`, `useSidebarCollapsed` | `components/shell/SidebarShell.tsx` | Frame of the CX and PCG sidebars (section 2). |
 | `Modal` | `components/shell/Modal.tsx` | Small dialog on the native `<dialog>`: `title`, `sub`, `busy`, `onClose`. Esc closes only the dialog, not the Settings screen under it. |
 | `renderWithAttachments` | `components/quality/attachments.tsx` | Turns Robylon's `[Image: url]` and `[Attachment: name - url]` into a picture (opens large in `Modal`) or a file link. A new picture host must be added to `img-src` in `next.config.ts`; until then its pictures show as links. |
@@ -150,13 +155,13 @@ Page wrappers: QA and TL pages are a plain `<div>` (full width of `<main>`, same
 
 Follow these on every quality table so views stay consistent.
 
-1. **No coloured pills.** IQS, status, compliance and dispute values are plain text (weight/colour from tokens). Done for the email views, Chat Evaluation, Call Evaluation, TL Quality Calls and the shared dispute label. The one exception is CSAT, which renders `CsatPill` (section 7a). Colour is otherwise allowed only for: the active filter chip (`--ink` fill), the score ring (a chart), message banners (e.g. the compliance-breach box), and the Pass / Breach gate buttons in the evaluation panel (controls). ID links are the neutral `.id-link` chip, not blue.
+1. **No coloured pills.** IQS, status, compliance and dispute values are plain text (weight/colour from tokens). Done for the email views, Chat Evaluation, Call Evaluation, TL Quality Calls and the shared dispute label. The one exception is CSAT, which renders `CsatPill` (section 7a). Colour is otherwise allowed only for: the score ring (a chart), message banners (e.g. the compliance-breach box), and the Pass / Breach gate buttons in the evaluation panel (controls). ID links are the neutral `.id-link` chip, not blue.
 2. **Column order:** ID first, then Agent, then the data columns, then Action last (right-aligned). Numeric columns (IQS) are right-aligned.
 3. **IQS is a whole number.** Postgres returns `numeric` as strings (`"95.00"`); round with `Math.round(Number(x))` before rendering (rings, labels, "Adjusted from …").
 4. **CSAT** column shows "—" for emails until email CSAT exists.
 5. **Row expansion:** click a row to open an inline drawer (`<tr><td colSpan={n}>`); `colSpan` must equal the column count. Drawer background `--qa-gray-50`, cards `--qa-card` with `--qa-border`.
-6. **Tabs** are underlined, on a hairline tab bar: 40px high, 13px, active tab `--qa-text` with a 2px `--qa-text` underline and weight 600, inactive `--qa-text-2` weight 500 (`tabStyle` in each page; see section 7a). Not a pill group.
-7. **Tables** use `tableLayout: fixed` with a `<colgroup>`; header cells are 12px uppercase, 0.08em tracking, `--qa-text-2`, on `--qa-gray-50`.
+6. **Tabs** are pills, 30px high, 13px, weight 500: the active one has a `--qa-fill-med` fill, the others sit on `--qa-card` with `--shadow-card`. Use the shared `tabStyle` from `components/quality/FilterMenu.tsx`; do not write a local copy.
+7. **Tables** use `tableLayout: fixed` with a `<colgroup>`; header cells are sentence case and take their style from `app/globals.css`.
 8. **Period filter** sits at the right of the tab row (the slot the chat pages use for their dropdown) and drives the cards, tab counts and rows together.
 9. Don't use emoji in UI text.
 
@@ -267,7 +272,7 @@ Source of truth: `Chat Evaluation Redesign.html`. Classes live in the "Evaluatio
 - **Sticky footer**: `.eval-foot` at the bottom of the scoring pane: score + gate chip, optional "Mark for KB change", Submit. Close is the icon button in the scoring header, away from Submit.
 - **Internal notes**: `<details class="eval-note">`, collapsed, `--sunk`, secrets masked by `maskText` / `renderMasked` (`ck_live_...`, JWTs).
 - **Rubric tabs**: `.eval-rtab[aria-selected]` (underline uses `--qa-text`; the old `--qa-primary` was never defined, so no underline rendered).
-- **Queue pages**: tabs are underlined (`tabStyle` in each page, hairline tab bar, count chip on `--ink`); the interaction select is `AgentFilterSelect` rendered through each table's `leadingFilter` slot; filter bars sit on `--sunk`; chat tables show Agent IQS first (bold) and Bot IQS muted; the Status column only shows when a re-opened chat is listed.
+- **Queue pages**: tabs are pills (shared `tabStyle`); the interaction select is `AgentFilterSelect` rendered through each table's `leadingFilter` slot; filter bars sit straight on the page panel; chat tables show Agent IQS first (bold) and Bot IQS muted; the Status column only shows when a re-opened chat is listed.
 
 ### Queue consistency rules
 - **Rows**: a click anywhere on a row opens its inline panel (`rowClick` from `components/quality/rowClick.ts`; mark the `<tr>` with `data-row-click`). Buttons, links and inputs inside the row keep their own behaviour.

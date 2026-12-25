@@ -1,4 +1,5 @@
 /** Small pure helpers shared by the Email Quality pages (QA, Team Lead and Agent views). */
+import { scoreChange } from '../score-change';
 
 export const robylonTicketUrl = (chatId: string | number) => `https://app.robylon.ai/unified-inbox/share/${String(chatId).trim()}`;
 
@@ -89,6 +90,35 @@ export function disputeLabel(status: string | null | undefined, qaName?: any): s
     return nameStr && nameStr.toLowerCase() !== 'qa' ? `Rejected by ${nameStr}` : 'Rejected by QA';
   }
   return DISPUTE_LABELS[status ?? ''] ?? '—';
+}
+
+export interface EmailOutcomeItem {
+  quality_score?: number | null;
+  effective_score?: number | null;
+  compliance_passed?: boolean;
+  dispute_status?: string;
+}
+
+export const EMAIL_OUTCOMES = { score_updated: 'Score updated', reviewed: 'Reviewed', rejected: 'Rejected', cancelled: 'Cancelled' } as const;
+
+/** How a reviewed dispute ended. The same key drives the Outcome column and its filter. */
+export function emailOutcome(item: EmailOutcomeItem): keyof typeof EMAIL_OUTCOMES {
+  if (item.dispute_status === 'Rejected') return 'rejected';
+  if (item.dispute_status === 'Cancelled') return 'cancelled';
+  return scoreChange(item.quality_score, item.effective_score ?? item.quality_score).updated != null ? 'score_updated' : 'reviewed';
+}
+
+/** Compliance and IQS-range filters of the evaluated list. */
+export function matchesEmailFilters(item: EmailOutcomeItem, f: { compliance: '' | 'compliant' | 'breach'; iqsMin: string; iqsMax: string }): boolean {
+  if (f.compliance === 'compliant' && item.compliance_passed === false) return false;
+  if (f.compliance === 'breach' && item.compliance_passed !== false) return false;
+  const raw = item.effective_score ?? item.quality_score;
+  const score = raw == null ? null : Math.round(Number(raw));
+  const limit = (v: string) => (v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+  const min = limit(f.iqsMin), max = limit(f.iqsMax);
+  if (min !== null && (score === null || score < min)) return false;
+  if (max !== null && (score === null || score > max)) return false;
+  return true;
 }
 
 export const pageCount = (total: number, size: number) => Math.max(1, Math.ceil(total / size));

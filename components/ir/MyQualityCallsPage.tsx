@@ -1,96 +1,19 @@
 'use client';
 
+import { useState, useEffect, useCallback } from 'react';
+import { isJunkDisposition } from '@/lib/quality';
 import { scoreChange } from '@/lib/score-change';
-import { rowProps } from '@/components/quality/rowClick';
-import { QueueBar, dateItem, listItem, rangeItem, textItem, QueueTabs } from '@/components/quality/FilterMenu';
 import { matchesCallSearch } from '@/lib/call-search';
-import React, { useState, useEffect, useCallback, Fragment } from 'react';
-import type { CSSProperties } from 'react';
-import CallEvalPanel from '../quality/CallEvalPanel';
-import { DisputeThread } from '../quality/DisputeThread';
+import { dateItem, listItem, rangeItem, textItem, QueueTabs, QueueTab } from '@/components/quality/FilterMenu';
+import CallQueue, { sortCalls, type CallRow } from '@/components/quality/CallQueue';
+import CallEvalPanel, { PARAM_NAMES } from '@/components/quality/CallEvalPanel';
+import { DISPUTE_OUTCOMES, DisputeStatusPill, disputeOutcome, isDisputeRejected } from '@/components/quality/DisputeStatus';
+import { usePaging, useServerPaging } from '@/components/quality/TablePaging';
+import { useSort } from '@/components/quality/sort';
 import { IrDisputeActionCell, type IrDisputeActionState } from './IrDisputeActionCell';
 import { IrDisputeComposeBox } from './IrDisputeBlocks';
-import { DisputeStatusPill, isDisputeRejected } from '@/components/tl/QualityChatsPage';
-import TicketLinkButton from '@/components/quality/TicketLinkButton';
-import { useSort, sortRows, SortTh } from '@/components/quality/sort';
-import * as T from '@/components/quality/tableStyles';
-import { isJunkDisposition } from '@/lib/quality';
-import Skeleton from '@/components/shell/Skeleton';
 
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
-const SANS = '-apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif';
-
-const TH_BASE: CSSProperties = T.th;
-
-const TD_BASE: CSSProperties = T.td;
-
-const TD_MONO: CSSProperties = T.tdMono;
-
-const TD_NUM: CSSProperties = T.tdNum;
-
-function IQSBadge({ score }: { score: number | null }) {
-  if (score == null) return <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))', fontSize: 13, fontWeight: 500 }}>NIL</span>;
-  const bg = score >= 85 ? '#f0fdf4' : score >= 70 ? '#fefce8' : '#fef2f2';
-  const color = score >= 85 ? '#166534' : score >= 70 ? '#854d0e' : '#991b1b';
-  const border = score >= 85 ? '#bbf7d0' : score >= 70 ? '#fef08a' : '#fecaca';
-  return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        minWidth: 36,
-        height: 24,
-        borderRadius: 6,
-        fontSize: 13,
-        fontWeight: 600,
-        fontFamily: MONO,
-        background: bg,
-        color: color,
-        border: `1px solid ${border}`,
-      }}
-    >
-      {score}
-    </span>
-  );
-}
-
-function CountBadge({ count, active }: { count: number; active: boolean }) {
-  return (
-    <span
-      style={{
-        fontSize: 11,
-        padding: '1px 6px',
-        borderRadius: 10,
-        fontWeight: 600,
-        lineHeight: '18px',
-        background: active ? 'var(--ink)' : 'var(--qa-fill-light)',
-        color: active ? 'var(--ink-fg)' : 'var(--qa-text-2, var(--qa-text-2))',
-      }}
-    >
-      {count}
-    </span>
-  );
-}
-
-function fmtDuration(secs: number | null) {
-  if (secs == null) return '—';
-  const m = Math.floor(secs / 60), s = secs % 60;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-const CALL_PARAM_NAMES: Record<string, string> = {
-  P1: 'Technically / Legally Correct (P1)',
-  P2: 'All Questions Addressed (P2)',
-  P3: 'Expectation Setting & Follow-up Specificity (P3)',
-  P5: 'Call Opening (P5)',
-  P6: 'Call Closing (P6)',
-  P7: 'Pre-check, No Repeat Asks (P7)',
-  P8: 'Simplifying & Jargon Handling (P8)',
-  P9: 'Active Listening & Interruptions (P9)',
-  P10: 'Fillers & Dead Air (P10)',
-  P11: 'Energy, Warmth, & Pace (P11)',
-};
+/** An IR agent's own calls. The table is the shared CallQueue; this page loads the agent's data and lets them raise or withdraw a dispute. */
 
 interface CallScoreEntry {
   callId: string;
@@ -146,7 +69,6 @@ interface Props {
 }
 
 export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated', mode = 'all' }: Props) {
-  const defaultTab = mode === 'disputes-only' ? 'disputes' : 'evaluated';
   const [activeTab, setActiveTab] = useState<'evaluated' | 'disputes' | 'reviewed'>(
     mode === 'evaluated-only'
       ? 'evaluated'
@@ -163,7 +85,6 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   // Filters state
   const [search, setSearch] = useState('');
   const [disposition, setDisposition] = useState('');
-  const [subDisposition, setSubDisposition] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [iqsMin, setIqsMin] = useState('');
@@ -171,10 +92,8 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   const [compliance, setCompliance] = useState('');
   const [qualityParam, setQualityParam] = useState('');
 
-  // Pagination
-  const [page, setPage] = useState(0);
-  const [limit, setLimit] = useState(20);
   const [totalEntries, setTotalEntries] = useState(0);
+  const serverPaging = useServerPaging([search, disposition, dateFrom, dateTo, iqsMin, iqsMax, compliance, qualityParam].join('|'));
 
   // Disputes state
   const [pendingDisputes, setPendingDisputes] = useState<DisputeRow[]>([]);
@@ -186,26 +105,23 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
 
   // Filter state for Disputes
   const [pendingSearch, setPendingSearch] = useState('');
-  const [pendingOutcomeFilter, setPendingOutcomeFilter] = useState('');
   const [pendingFromFilter, setPendingFromFilter] = useState('');
   const [pendingToFilter, setPendingToFilter] = useState('');
-  const [pendingPage, setPendingPage] = useState(1);
-  const [pendingLimit, setPendingLimit] = useState(20);
 
   const [reviewedSearch, setReviewedSearch] = useState('');
   const [reviewedOutcomeFilter, setReviewedOutcomeFilter] = useState('');
   const [reviewedFromFilter, setReviewedFromFilter] = useState('');
   const [reviewedToFilter, setReviewedToFilter] = useState('');
-  const [reviewedPage, setReviewedPage] = useState(1);
-  const [reviewedLimit, setReviewedLimit] = useState(20);
 
 
   // Raise Dispute Form state for expanded evaluated call
   const [raisingForCallId, setRaisingForCallId] = useState<string | null>(null);
-  const [selectedParams, setSelectedParams] = useState<Record<string, boolean>>({});
-  const [paramNotes, setParamNotes] = useState<Record<string, string>>({});
+  const [selectedParams, setSelectedParams] = useState<Set<string>>(new Set());
   const [agentDisputeNote, setAgentDisputeNote] = useState('');
   const [submittingDispute, setSubmittingDispute] = useState(false);
+
+  /** Opens (or, with null, closes) the dispute form. It always starts empty, so nothing ticked for one call is sent for another. */
+  const startRaising = (callId: string | null) => { setRaisingForCallId(callId); setSelectedParams(new Set()); setAgentDisputeNote(''); };
 
   // Fetch Evaluated Calls
   const fetchEvaluatedCalls = useCallback(async () => {
@@ -213,12 +129,11 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
     try {
       const p = new URLSearchParams({
         agent: agentName,
-        page: String(page),
-        limit: String(limit),
+        page: String(serverPaging.page - 1), // this API counts pages from 0
+        limit: String(serverPaging.pageSize),
       });
       if (search) p.set('q', search);
       if (disposition) p.set('tag', disposition);
-      if (subDisposition) p.set('subTag', subDisposition);
       if (dateFrom) p.set('dateFrom', dateFrom);
       if (dateTo) p.set('dateTo', dateTo);
       if (iqsMin) p.set('minScore', iqsMin);
@@ -242,7 +157,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
     } finally {
       setLoadingEntries(false);
     }
-  }, [agentName, page, limit, search, disposition, subDisposition, dateFrom, dateTo, iqsMin, iqsMax, compliance, qualityParam]);
+  }, [agentName, serverPaging.page, serverPaging.pageSize, search, disposition, dateFrom, dateTo, iqsMin, iqsMax, compliance, qualityParam]);
 
   useEffect(() => {
     fetchEvaluatedCalls();
@@ -294,12 +209,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
   };
 
   const handleRaiseDisputeSubmit = async (callId: string, chatId?: string | null) => {
-    const challenged = Object.entries(selectedParams)
-      .filter(([, checked]) => checked)
-      .map(([paramKey]) => ({
-        param: paramKey,
-        note: paramNotes[paramKey] || '',
-      }));
+    const challenged = [...selectedParams].map(param => ({ param, note: '' }));
 
     if (challenged.length === 0) {
       alert('Please select at least one parameter to challenge.');
@@ -321,10 +231,7 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
 
       if (res.ok) {
         alert('Dispute raised successfully!');
-        setRaisingForCallId(null);
-        setSelectedParams({});
-        setParamNotes({});
-        setAgentDisputeNote('');
+        startRaising(null);
         await fetchDisputes();
       } else {
         const d = await res.json();
@@ -348,585 +255,193 @@ export default function MyQualityCallsPage({ agentName, initialTab = 'evaluated'
     if (d.callId) reviewedCallIdMap.set(d.callId, d);
   });
 
-  // Filter pending disputes
-  const filteredPendingDisputes = pendingDisputes.filter(row => {
-    if (!matchesCallSearch(pendingSearch, row.callId || row.chatId, row.mobileNumber)) return false;
-    if (pendingOutcomeFilter === 'pending_tl') {
-      if (row.status !== 'pending' && row.status !== 'ir_pending_tl' && row.status !== 'tl_forwarded') return false;
-    }
-    if (pendingFromFilter) {
-      const dDate = row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
-      if (dDate < pendingFromFilter) return false;
-    }
-    if (pendingToFilter) {
-      const dDate = row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
-      if (dDate > pendingToFilter) return false;
-    }
-    return true;
-  });
-
-  // Filter reviewed disputes
-  const filteredReviewedDisputes = reviewedDisputes.filter(row => {
-    if (!matchesCallSearch(reviewedSearch, row.callId || row.chatId, row.mobileNumber)) return false;
-    if (reviewedOutcomeFilter) {
-      const rejected = isDisputeRejected(row.status, row.reviewNote, row.parameters);
-      const hasChanges = (Array.isArray(row.parameters?.__answerChanges) && row.parameters.__answerChanges.length > 0) || (row.reviewNote || '').toLowerCase().includes('score updated') || (row.reviewNote || '').toLowerCase().includes('score changed');
-      if (reviewedOutcomeFilter === 'rejected' && !rejected) return false;
-      if (reviewedOutcomeFilter === 'score_updated' && (rejected || !hasChanges)) return false;
-      if (reviewedOutcomeFilter === 'reviewed' && (rejected || hasChanges || (row.status !== 'reviewed' && row.status !== 'tl_resolved'))) return false;
-      if (reviewedOutcomeFilter === 'cancelled' && row.status !== 'cancelled') return false;
-    }
-    if (reviewedFromFilter) {
-      const dDate = row.reviewedAt ? row.reviewedAt.substring(0, 10) : row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
-      if (dDate < reviewedFromFilter) return false;
-    }
-    if (reviewedToFilter) {
-      const dDate = row.reviewedAt ? row.reviewedAt.substring(0, 10) : row.flaggedAt ? row.flaggedAt.substring(0, 10) : '';
-      if (dDate > reviewedToFilter) return false;
-    }
-    return true;
-  });
-
-  const pagedPending = filteredPendingDisputes.slice((pendingPage - 1) * pendingLimit, pendingPage * pendingLimit);
-  const totalPendingPages = Math.max(1, Math.ceil(filteredPendingDisputes.length / pendingLimit));
-
-  const pagedReviewed = filteredReviewedDisputes.slice((reviewedPage - 1) * reviewedLimit, reviewedPage * reviewedLimit);
-  const totalReviewedPages = Math.max(1, Math.ceil(filteredReviewedDisputes.length / reviewedLimit));
-
-  const totalEvaluatedPages = Math.max(1, Math.ceil(totalEntries / limit));
-
-  const tabStyle = (active: boolean): CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: SANS, fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
-
+  // Filter disputes
+  const inRange = (iso: string | undefined, from: string, to: string) => {
+    const d = iso ? iso.substring(0, 10) : '';
+    return (!from || d >= from) && (!to || d <= to);
+  };
+  const filteredPendingDisputes = pendingDisputes.filter(row =>
+    matchesCallSearch(pendingSearch, row.callId || row.chatId, row.mobileNumber) && inRange(row.flaggedAt, pendingFromFilter, pendingToFilter));
+  const filteredReviewedDisputes = reviewedDisputes.filter(row =>
+    matchesCallSearch(reviewedSearch, row.callId || row.chatId, row.mobileNumber)
+    && (!reviewedOutcomeFilter || disputeOutcome(row) === reviewedOutcomeFilter)
+    && inRange(row.reviewedAt || row.flaggedAt, reviewedFromFilter, reviewedToFilter));
 
   const [sort, toggleSort] = useSort();
-  const sorted1 = sortRows(entries, sort, { mobile: c => c.mobileNumber, date: c => c.calledAt ?? c.date, disp: c => c.disposition, iqs: c => c.iqs });
-  const sorted2 = sortRows(pagedPending, sort, { mobile: d => d.mobileNumber, date: d => d.closedAt, iqs: d => d.callIqsScore, status: d => d.status });
-  const sorted3 = sortRows(pagedReviewed, sort, { mobile: d => d.mobileNumber, date: d => d.closedAt, iqs: d => scoreChange(d.originalScore, d.callIqsScore ?? d.iqsScore).old, newIqs: d => scoreChange(d.originalScore, d.callIqsScore ?? d.iqsScore).updated, status: d => d.status, rev: d => d.reviewedAt });
+  const pendingOf = (c: CallScoreEntry) => pendingCallIdMap.get(c.callId) || (c.chatId ? pendingCallIdMap.get(c.chatId) : undefined);
+  const reviewedOf = (c: CallScoreEntry) => reviewedCallIdMap.get(c.callId) || (c.chatId ? reviewedCallIdMap.get(c.chatId) : undefined);
+
+  const evaluatedRows: CallRow<CallScoreEntry>[] = entries.map(c => {
+    const reviewed = reviewedOf(c);
+    const state: IrDisputeActionState = pendingOf(c) ? 'pending'
+      : !reviewed ? 'none'
+      : isDisputeRejected(reviewed.status, reviewed.reviewNote, reviewed.parameters) ? 'rejected' : 'reviewed';
+    return {
+      key: c.callId, callId: c.callId, chatId: c.chatId, disposition: c.disposition, mobile: c.mobileNumber,
+      iqs: isJunkDisposition(c.disposition, c.subDisposition) ? null : c.iqs, date: c.calledAt || c.date, data: c,
+      last: <IrDisputeActionCell state={state} onRaiseDispute={() => { setExpandedCallId(c.callId); startRaising(c.callId); }} />,
+    };
+  });
+  const disputeRow = (d: DisputeRow, reviewed: boolean): CallRow<DisputeRow> => {
+    const final = d.callIqsScore ?? d.iqsScore;
+    const { old, updated } = scoreChange(d.originalScore, final);
+    return {
+      key: d.flagId, callId: d.callId || d.chatId, chatId: d.chatId, mobile: d.mobileNumber, date: d.closedAt, reviewedAt: d.reviewedAt, status: d.status, data: d,
+      ...(reviewed ? { iqs: old, newIqs: updated } : { iqs: final, wasIqs: final != null && d.originalScore !== final ? d.originalScore : null }),
+      last: <DisputeStatusPill status={d.status} raisedByRole={d.raisedByRole} reviewNote={d.reviewNote} parameters={d.parameters} />,
+    };
+  };
+  const pendingPaging = usePaging(sortCalls(filteredPendingDisputes.map(d => disputeRow(d, false)), sort), `${pendingSearch}|${pendingFromFilter}|${pendingToFilter}`);
+  const reviewedPaging = usePaging(sortCalls(filteredReviewedDisputes.map(d => disputeRow(d, true)), sort), `${reviewedSearch}|${reviewedOutcomeFilter}|${reviewedFromFilter}|${reviewedToFilter}`);
+
+  const openDispute = ({ data: d, callId }: CallRow<DisputeRow>, colSpan: number) => (
+    <CallEvalPanel
+      callId={callId}
+      chatId={d.chatId}
+      agentName={d.agentName || agentName}
+      iqsScore={d.callIqsScore ?? d.iqsScore ?? 0}
+      calledAt={d.closedAt}
+      disposition={d.disposition}
+      gates={d.gates || d.parameters?.gates}
+      iqsScores={d.parameters || {}}
+      mode="view"
+      hideBorderline
+      dispute={d}
+      onDone={() => fetchDisputes()}
+      onClose={() => setExpandedDisputeId(null)}
+      colSpan={colSpan}
+      disputeActions={(d.status === 'pending' || d.status === 'ir_pending_tl') && (
+        <button type="button" className="ui-btn ui-btn-sm self-end" disabled={cancellingId === d.flagId} onClick={() => cancelDispute(d.flagId)}>
+          {cancellingId === d.flagId ? 'Cancelling…' : 'Cancel'}
+        </button>
+      )}
+    />
+  );
 
   return (
-    <div style={{ fontFamily: SANS, WebkitFontSmoothing: 'antialiased' }}>
-      {/* Header */}
+    <div>
       <div className="dup-title" style={{ marginBottom: 20 }}>
-        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text, #111111)' }}>
+        <h1 style={{ fontSize: 24, fontWeight: 600, margin: 0, color: 'var(--qa-text)' }}>
           {mode === 'disputes-only' ? 'Call Disputes' : 'My Quality Calls'}
         </h1>
       </div>
 
       <QueueTabs tabs={mode !== 'evaluated-only' && (<>
-          {mode === 'all' && (
-            <button style={tabStyle(activeTab === 'evaluated')} onClick={() => setActiveTab('evaluated')}>
-              Evaluated Calls
-              <CountBadge count={totalEntries} active={activeTab === 'evaluated'} />
-            </button>
-          )}
-          <button style={tabStyle(activeTab === 'disputes')} onClick={() => setActiveTab('disputes')}>
-            Disputes Raised
-            <CountBadge count={filteredPendingDisputes.length} active={activeTab === 'disputes'} />
-          </button>
-          <button style={tabStyle(activeTab === 'reviewed')} onClick={() => setActiveTab('reviewed')}>
-            Reviewed Disputes
-            <CountBadge count={filteredReviewedDisputes.length} active={activeTab === 'reviewed'} />
-          </button>
+        {mode === 'all' && <QueueTab active={activeTab === 'evaluated'} onClick={() => setActiveTab('evaluated')} count={totalEntries}>Evaluated Calls</QueueTab>}
+        <QueueTab active={activeTab === 'disputes'} onClick={() => setActiveTab('disputes')} count={filteredPendingDisputes.length}>Disputes Raised</QueueTab>
+        <QueueTab active={activeTab === 'reviewed'} onClick={() => setActiveTab('reviewed')} count={filteredReviewedDisputes.length}>Reviewed Disputes</QueueTab>
       </>)}>
-
-      {/* ── TAB 1: EVALUATED CALLS ────────────────────────────────────────────── */}
-      {activeTab === 'evaluated' && (
-        <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
-          {/* Filters */}
-          <QueueBar
-            count={totalEntries === 0 ? '0 calls' : `Showing ${page * limit + 1}–${Math.min((page + 1) * limit, totalEntries)} of ${totalEntries}`}
-            items={[
-              textItem('Disposition', disposition, v => { setDisposition(v); setPage(0); }, 'Disposition…'),
-              listItem('Failed check', qualityParam, [{ value: '', label: 'Any' }, ...Object.entries(CALL_PARAM_NAMES).map(([value, label]) => ({ value, label }))], v => { setQualityParam(v); setPage(0); }),
-              rangeItem('IQS', iqsMin, iqsMax, v => { setIqsMin(v); setPage(0); }, v => { setIqsMax(v); setPage(0); }),
-              dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); setPage(0); }),
-              listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], v => { setCompliance(v); setPage(0); }),
-            ]}
-            onReset={() => { setSearch(''); setDisposition(''); setDateFrom(''); setDateTo(''); setQualityParam(''); setIqsMin(''); setIqsMax(''); setCompliance(''); setPage(0); }}
-            search={search} onSearch={v => { setSearch(v); setPage(0); }} placeholder="Search call ID or phone…"
-            pageSize={limit} onPageSize={n => { setLimit(n); setPage(0); }}
-          />
-
-          {/* Table */}
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr>
-                  <th style={TH_BASE}>Call ID</th>
-                  <th style={TH_BASE}>Linked Chat</th>
-                  <SortTh k="disp" sort={sort} onSort={toggleSort} style={TH_BASE}>Disposition</SortTh>
-                  <SortTh k="mobile" sort={sort} onSort={toggleSort} style={TH_BASE}>Mobile</SortTh>
-                  <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>IQS</SortTh>
-                  <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                  <th style={{ ...TH_BASE, textAlign: 'right' }}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loadingEntries ? (
-                  <tr>
-                    <td colSpan={7} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      <Skeleton label="Loading evaluated calls" />
-                    </td>
-                  </tr>
-                ) : entries.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      No evaluated calls found.
-                    </td>
-                  </tr>
-                ) : (
-                  sorted1.map((call) => {
-                    const isExpanded = expandedCallId === call.callId;
-                    const pendingDispute = pendingCallIdMap.get(call.callId) || (call.chatId ? pendingCallIdMap.get(call.chatId) : undefined);
-                    const reviewedDispute = reviewedCallIdMap.get(call.callId) || (call.chatId ? reviewedCallIdMap.get(call.chatId) : undefined);
-                    const isRaising = raisingForCallId === call.callId;
-
-                    return (
-                      <Fragment key={call.callId}>
-                        <tr
-                          onClick={() => setExpandedCallId(isExpanded ? null : call.callId)}
-                          style={{
-                            background: isExpanded ? 'var(--accent-weak)' : undefined,
-                            cursor: 'pointer',
-                            transition: 'background 0.15s ease',
-                          }}
-                        >
-                          <td style={TD_MONO}>{call.callId}</td>
-                          <td style={TD_BASE} onClick={e => e.stopPropagation()}>
-                            {call.chatId ? (
-                              <TicketLinkButton id={call.chatId} />
-                            ) : (
-                              <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))', fontSize: 13 }}>—</span>
-                            )}
-                          </td>
-                          <td style={TD_BASE}>{call.disposition || '—'}</td>
-                          <td style={TD_MONO}>{call.mobileNumber || <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))' }}>—</span>}</td>
-                          <td style={TD_NUM}>
-                            <IQSBadge score={isJunkDisposition(call.disposition, call.subDisposition) ? null : call.iqs} />
-                          </td>
-                          <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
-                            {call.calledAt ? <T.DateTime value={call.calledAt} /> : call.date}
-                          </td>
-                          <td style={{ ...TD_BASE, textAlign: 'right' }}>
-                            {(() => {
-                              const actionState: IrDisputeActionState = pendingDispute
-                                ? 'pending'
-                                : reviewedDispute
-                                  ? (isDisputeRejected(reviewedDispute.status, reviewedDispute.reviewNote, reviewedDispute.parameters) ? 'rejected' : 'reviewed')
-                                  : 'none';
-                              return (
-                                <IrDisputeActionCell
-                                  state={actionState}
-                                  onRaiseDispute={() => {
-                                    setExpandedCallId(call.callId);
-                                    setRaisingForCallId(call.callId);
-                                  }}
-                                />
-                              );
-                            })()}
-                          </td>
-                        </tr>
-
-                        {/* Expanded Call View */}
-                        {isExpanded && (
-                          <CallEvalPanel
-                            callId={call.callId}
-                            chatId={call.chatId}
-                            agentName={call.agentName}
-                            iqsScore={call.iqs ?? 0}
-                            calledAt={call.calledAt}
-                            disposition={call.disposition}
-                            gates={call.gates}
-                            iqsScores={call.rawParameters || { scores: call.scores, evidence: call.reasoning }}
-                            mode="view"
-                            hideBorderline
-                            onDone={() => fetchEvaluatedCalls()}
-                            onClose={() => { setExpandedCallId(null); setRaisingForCallId(null); }}
-                            mobileNumber={call.mobileNumber}
-                            durationSeconds={call.durationSeconds}
-                            colSpan={7}
-                            rightPanelSlot={
-                              isRaising && !pendingDispute && !reviewedDispute ? (
-                                <IrDisputeComposeBox
-                                  selectedCount={Object.values(selectedParams).filter(Boolean).length}
-                                  note={agentDisputeNote}
-                                  onNoteChange={setAgentDisputeNote}
-                                  onCancel={() => setRaisingForCallId(null)}
-                                  onSubmit={() => handleRaiseDisputeSubmit(call.callId, call.chatId)}
-                                  submitting={submittingDispute}
-                                  paramOptions={Object.keys(CALL_PARAM_NAMES).map((pKey) => ({
-                                    key: pKey,
-                                    label: CALL_PARAM_NAMES[pKey],
-                                    score: String(call.scores?.[pKey] ?? 'NA'),
-                                  }))}
-                                  selectedKeys={new Set(Object.entries(selectedParams).filter(([, v]) => v).map(([k]) => k))}
-                                  onToggleParam={(pKey) =>
-                                    setSelectedParams((prev) => ({
-                                      ...prev,
-                                      [pKey]: !prev[pKey],
-                                    }))
-                                  }
-                                />
-                              ) : undefined
-                            }
-                          />
-                        )}
-                      </Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-
-            {/* Pagination footer */}
-            {totalEvaluatedPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderTop: '1px solid var(--qa-border)' }}>
-                <span style={{ fontSize: 13, color: 'var(--qa-text-2)' }}>Page {page + 1} of {totalEvaluatedPages}</span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    onClick={() => setPage(p => Math.max(0, p - 1))}
-                    disabled={page === 0}
-                    style={{ height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 6, background: '#fff', fontSize: 12, cursor: page === 0 ? 'not-allowed' : 'pointer', opacity: page === 0 ? 0.5 : 1 }}
-                  >
-                    ← Prev
-                  </button>
-                  <button
-                    onClick={() => setPage(p => Math.min(totalEvaluatedPages - 1, p + 1))}
-                    disabled={page >= totalEvaluatedPages - 1}
-                    style={{ height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 6, background: '#fff', fontSize: 12, cursor: page >= totalEvaluatedPages - 1 ? 'not-allowed' : 'pointer', opacity: page >= totalEvaluatedPages - 1 ? 0.5 : 1 }}
-                  >
-                    Next →
-                  </button>
-                </div>
-              </div>
+        {activeTab === 'evaluated' && (
+          <CallQueue
+            view="evaluated"
+            loading={loadingEntries}
+            loadingLabel="Loading evaluated calls"
+            emptyText="No evaluated calls found"
+            dateHead="Date"
+            filters={{
+              items: [
+                textItem('Disposition', disposition, setDisposition, 'Disposition…'),
+                listItem('Failed check', qualityParam, [{ value: '', label: 'Any' }, ...Object.entries(PARAM_NAMES).map(([value, label]) => ({ value, label }))], setQualityParam),
+                rangeItem('IQS', iqsMin, iqsMax, setIqsMin, setIqsMax),
+                dateItem(dateFrom, dateTo, (f, t) => { setDateFrom(f); setDateTo(t); }),
+                listItem('Compliance', compliance, [{ value: '', label: 'All' }, { value: 'failed', label: 'Failed' }], setCompliance),
+              ],
+              onReset: () => { setSearch(''); setDisposition(''); setDateFrom(''); setDateTo(''); setQualityParam(''); setIqsMin(''); setIqsMax(''); setCompliance(''); },
+              search, onSearch: setSearch,
+            }}
+            paging={{ ...serverPaging, pageItems: sortCalls(evaluatedRows, sort), pages: serverPaging.pageCount(totalEntries), total: totalEntries }}
+            sort={sort}
+            onSort={toggleSort}
+            openKey={expandedCallId}
+            onOpen={id => { setExpandedCallId(id); startRaising(null); }}
+          >
+            {({ data: call }, colSpan) => (
+              <CallEvalPanel
+                callId={call.callId}
+                chatId={call.chatId}
+                agentName={call.agentName}
+                iqsScore={call.iqs ?? 0}
+                calledAt={call.calledAt}
+                disposition={call.disposition}
+                gates={call.gates}
+                iqsScores={call.rawParameters || { scores: call.scores, evidence: call.reasoning }}
+                mode="view"
+                hideBorderline
+                onDone={() => fetchEvaluatedCalls()}
+                onClose={() => { setExpandedCallId(null); startRaising(null); }}
+                mobileNumber={call.mobileNumber}
+                durationSeconds={call.durationSeconds}
+                colSpan={colSpan}
+                rightPanelSlot={raisingForCallId === call.callId && !pendingOf(call) && !reviewedOf(call) ? (
+                  <IrDisputeComposeBox
+                    selectedCount={selectedParams.size}
+                    note={agentDisputeNote}
+                    onNoteChange={setAgentDisputeNote}
+                    onCancel={() => startRaising(null)}
+                    onSubmit={() => handleRaiseDisputeSubmit(call.callId, call.chatId)}
+                    submitting={submittingDispute}
+                    paramOptions={Object.entries(PARAM_NAMES).map(([key, label]) => ({ key, label, score: String(call.scores?.[key] ?? 'NA') }))}
+                    selectedKeys={selectedParams}
+                    onToggleParam={key => setSelectedParams(prev => {
+                      const next = new Set(prev);
+                      if (!next.delete(key)) next.add(key);
+                      return next;
+                    })}
+                  />
+                ) : undefined}
+              />
             )}
-          </div>
-        </div>
-      )}
+          </CallQueue>
+        )}
 
-      {/* ── TAB 2: DISPUTES RAISED (PENDING TL REVIEW) ───────────────────────── */}
-      {activeTab === 'disputes' && (
-        <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
-          {/* Filters Bar */}
-          <QueueBar
-            count={filteredPendingDisputes.length === 0 ? '0 disputes' : `Showing ${(pendingPage - 1) * pendingLimit + 1}–${Math.min(pendingPage * pendingLimit, filteredPendingDisputes.length)} of ${filteredPendingDisputes.length}`}
-            items={[dateItem(pendingFromFilter, pendingToFilter, (f, t) => { setPendingFromFilter(f); setPendingToFilter(t); setPendingPage(1); })]}
-            onReset={() => { setPendingSearch(''); setPendingOutcomeFilter(''); setPendingFromFilter(''); setPendingToFilter(''); setPendingPage(1); }}
-            search={pendingSearch} onSearch={v => { setPendingSearch(v); setPendingPage(1); }} placeholder="Search call ID or phone…"
-            pageSize={pendingLimit} onPageSize={n => { setPendingLimit(n); setPendingPage(1); }}
-          />
+        {activeTab === 'disputes' && (
+          <CallQueue
+            view="raised"
+            loading={loadingPending}
+            loadingLabel="Loading raised disputes"
+            emptyText="No pending call disputes found"
+            dateHead="Date"
+            filters={{
+              items: [dateItem(pendingFromFilter, pendingToFilter, (f, t) => { setPendingFromFilter(f); setPendingToFilter(t); })],
+              onReset: () => { setPendingSearch(''); setPendingFromFilter(''); setPendingToFilter(''); },
+              search: pendingSearch, onSearch: setPendingSearch,
+            }}
+            paging={pendingPaging}
+            sort={sort}
+            onSort={toggleSort}
+            openKey={expandedDisputeId}
+            onOpen={setExpandedDisputeId}
+          >
+            {openDispute}
+          </CallQueue>
+        )}
 
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr>
-                  <th style={TH_BASE}>Call ID</th>
-                  <th style={TH_BASE}>Linked Chat</th>
-                  <SortTh k="mobile" sort={sort} onSort={toggleSort} style={TH_BASE}>Mobile</SortTh>
-                  <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>IQS</SortTh>
-                  <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                  <SortTh k="status" sort={sort} onSort={toggleSort} style={TH_BASE}>Status</SortTh>
-                </tr>
-              </thead>
-              <tbody>
-                {loadingPending ? (
-                  <tr>
-                    <td colSpan={6} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      <Skeleton label="Loading raised disputes" />
-                    </td>
-                  </tr>
-                ) : filteredPendingDisputes.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      No pending call disputes found.
-                    </td>
-                  </tr>
-                ) : (
-                  sorted2.map((dispute) => {
-                    const isOpen = expandedDisputeId === dispute.flagId;
-                    const callKey = dispute.callId || dispute.chatId;
-
-                    return (
-                      <Fragment key={dispute.flagId}>
-                        <tr
-                          {...rowProps(() => setExpandedDisputeId(isOpen ? null : dispute.flagId))}
-                          style={{
-                            background: isOpen ? 'var(--accent-weak)' : undefined,
-                            cursor: 'pointer',
-                            transition: 'background 0.15s ease',
-                          }}
-                        >
-                          <td style={TD_MONO}>
-                            {/^\d+$/.test(String(callKey).trim()) ? (
-                              <TicketLinkButton id={String(callKey).trim()} label={callKey} />
-                            ) : (
-                              callKey
-                            )}
-                          </td>
-                          <td style={TD_BASE} onClick={e => e.stopPropagation()}>
-                            {dispute.chatId ? (
-                              <TicketLinkButton id={dispute.chatId} />
-                            ) : (
-                              <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))', fontSize: 13 }}>—</span>
-                            )}
-                          </td>
-                          <td style={TD_MONO}>{dispute.mobileNumber || <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))' }}>—</span>}</td>
-                          <td style={TD_NUM}>
-                            {(() => {
-                              const finalIqs = dispute.callIqsScore ?? dispute.iqsScore;
-                              if (dispute.originalScore != null && finalIqs != null && dispute.originalScore !== finalIqs) {
-                                return (
-                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                                    <span style={{ textDecoration: 'line-through', opacity: 0.65 }}>
-                                      <IQSBadge score={dispute.originalScore} />
-                                    </span>
-                                    <span style={{ fontSize: 11, color: 'var(--qa-text-3)' }}>→</span>
-                                    <IQSBadge score={finalIqs} />
-                                  </div>
-                                );
-                              }
-                              return <IQSBadge score={finalIqs} />;
-                            })()}
-                          </td>
-                          <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
-                            {dispute.closedAt ? <T.DateTime value={dispute.closedAt} /> : '—'}
-                          </td>
-                          <td style={TD_BASE}>
-                            <DisputeStatusPill
-                              status={dispute.status}
-                              raisedByRole={dispute.raisedByRole}
-                              reviewNote={dispute.reviewNote}
-                              parameters={dispute.parameters}
-                            />
-                          </td>
-                        </tr>
-
-                        {isOpen && (
-                          <CallEvalPanel
-                            callId={callKey}
-                            chatId={dispute.chatId}
-                            agentName={dispute.agentName || agentName}
-                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
-                            calledAt={dispute.closedAt}
-                            disposition={dispute.disposition}
-                            gates={dispute.gates || dispute.parameters?.gates}
-                            iqsScores={dispute.parameters || {}}
-                            mode="view"
-                            hideBorderline
-                            dispute={dispute}
-                            onDone={() => fetchDisputes()}
-                            onClose={() => setExpandedDisputeId(null)}
-                            colSpan={6}
-                            disputeActions={(dispute.status === 'pending' || dispute.status === 'ir_pending_tl') ? (
-                              <div style={{ textAlign: 'right' }}>
-                              {(dispute.status === 'pending' || dispute.status === 'ir_pending_tl') && (
-                                <button
-                                  onClick={() => cancelDispute(dispute.flagId)}
-                                  disabled={cancellingId === dispute.flagId}
-                                  style={{
-                                    height: 28,
-                                    padding: '0 10px',
-                                    borderRadius: 6,
-                                    fontSize: 12,
-                                    fontWeight: 500,
-                                    background: '#FFFFFF',
-                                    border: '1px solid var(--qa-border)',
-                                    color: 'var(--qa-text)',
-                                    cursor: cancellingId === dispute.flagId ? 'default' : 'pointer',
-                                    fontFamily: SANS,
-                                    opacity: cancellingId === dispute.flagId ? 0.5 : 1,
-                                  }}
-                                >
-                                  {cancellingId === dispute.flagId ? 'Cancelling…' : 'Cancel'}
-                                </button>
-                              )}
-                              </div>
-                            ) : undefined}
-                          />
-                        )}
-                      </Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-
-            {/* Pagination footer */}
-            {totalPendingPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderTop: '1px solid var(--qa-border)' }}>
-                <span style={{ fontSize: 13, color: 'var(--qa-text-2)' }}>Page {pendingPage} of {totalPendingPages}</span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    onClick={() => setPendingPage(p => Math.max(1, p - 1))}
-                    disabled={pendingPage === 1}
-                    style={{ height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 6, background: '#fff', fontSize: 12, cursor: pendingPage === 1 ? 'not-allowed' : 'pointer', opacity: pendingPage === 1 ? 0.5 : 1 }}
-                  >
-                    ← Prev
-                  </button>
-                  <button
-                    onClick={() => setPendingPage(p => Math.min(totalPendingPages, p + 1))}
-                    disabled={pendingPage >= totalPendingPages}
-                    style={{ height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 6, background: '#fff', fontSize: 12, cursor: pendingPage >= totalPendingPages ? 'not-allowed' : 'pointer', opacity: pendingPage >= totalPendingPages ? 0.5 : 1 }}
-                  >
-                    Next →
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ── TAB 3: REVIEWED DISPUTES ────────────────────────────────────────── */}
-      {activeTab === 'reviewed' && (
-        <div style={{ background: 'var(--qa-card)', border: '1px solid var(--qa-border)', borderRadius: 8 }}>
-          {/* Filters Bar */}
-          <QueueBar
-            count={filteredReviewedDisputes.length === 0 ? '0 disputes' : `Showing ${(reviewedPage - 1) * reviewedLimit + 1}–${Math.min(reviewedPage * reviewedLimit, filteredReviewedDisputes.length)} of ${filteredReviewedDisputes.length}`}
-            items={[
-              listItem('Outcome', reviewedOutcomeFilter, [{ value: '', label: 'All' }, { value: 'score_updated', label: 'Score updated' }, { value: 'reviewed', label: 'Reviewed' }, { value: 'rejected', label: 'Rejected' }, { value: 'cancelled', label: 'Cancelled' }], v => { setReviewedOutcomeFilter(v); setReviewedPage(1); }),
-              dateItem(reviewedFromFilter, reviewedToFilter, (f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); setReviewedPage(1); }),
-            ]}
-            onReset={() => { setReviewedSearch(''); setReviewedOutcomeFilter(''); setReviewedFromFilter(''); setReviewedToFilter(''); setReviewedPage(1); }}
-            search={reviewedSearch} onSearch={v => { setReviewedSearch(v); setReviewedPage(1); }} placeholder="Search call ID or phone…"
-            pageSize={reviewedLimit} onPageSize={n => { setReviewedLimit(n); setReviewedPage(1); }}
-          />
-
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-              <thead>
-                <tr>
-                  <th style={TH_BASE}>Call ID</th>
-                  <th style={TH_BASE}>Linked Chat</th>
-                  <SortTh k="mobile" sort={sort} onSort={toggleSort} style={TH_BASE}>Mobile</SortTh>
-                  <SortTh k="iqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>Old IQS</SortTh>
-                  <SortTh k="newIqs" sort={sort} onSort={toggleSort} style={{ ...TH_BASE, textAlign: 'right' }}>Updated IQS</SortTh>
-                  <SortTh k="date" sort={sort} onSort={toggleSort} style={TH_BASE}>Date</SortTh>
-                  <SortTh k="status" sort={sort} onSort={toggleSort} style={TH_BASE}>Outcome</SortTh>
-                  <SortTh k="rev" sort={sort} onSort={toggleSort} style={TH_BASE}>Reviewed</SortTh>
-                </tr>
-              </thead>
-              <tbody>
-                {loadingReviewed ? (
-                  <tr>
-                    <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      <Skeleton label="Loading reviewed disputes" />
-                    </td>
-                  </tr>
-                ) : filteredReviewedDisputes.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} style={{ ...TD_BASE, textAlign: 'center', color: 'var(--qa-text-2)' }}>
-                      No reviewed call disputes found.
-                    </td>
-                  </tr>
-                ) : (
-                  sorted3.map((dispute) => {
-                    const isOpen = expandedDisputeId === dispute.flagId;
-                    const callKey = dispute.callId || dispute.chatId;
-
-                    return (
-                      <Fragment key={dispute.flagId}>
-                        <tr
-                          {...rowProps(() => setExpandedDisputeId(isOpen ? null : dispute.flagId))}
-                          style={{
-                            background: isOpen ? 'var(--accent-weak)' : undefined,
-                            cursor: 'pointer',
-                            transition: 'background 0.15s ease',
-                          }}
-                        >
-                          <td style={TD_MONO}>
-                            {/^\d+$/.test(String(callKey).trim()) ? (
-                              <TicketLinkButton id={String(callKey).trim()} label={callKey} />
-                            ) : (
-                              callKey
-                            )}
-                          </td>
-                          <td style={TD_BASE} onClick={e => e.stopPropagation()}>
-                            {dispute.chatId ? (
-                              <TicketLinkButton id={dispute.chatId} />
-                            ) : (
-                              <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))', fontSize: 13 }}>—</span>
-                            )}
-                          </td>
-                          <td style={TD_MONO}>{dispute.mobileNumber || <span style={{ color: 'var(--qa-text-3, var(--qa-text-3))' }}>—</span>}</td>
-                          <td style={TD_NUM}><IQSBadge score={scoreChange(dispute.originalScore, dispute.callIqsScore ?? dispute.iqsScore).old} /></td>
-                          <td style={TD_NUM}>
-                            {scoreChange(dispute.originalScore, dispute.callIqsScore ?? dispute.iqsScore).updated != null ? <IQSBadge score={scoreChange(dispute.originalScore, dispute.callIqsScore ?? dispute.iqsScore).updated} /> : <span style={{ color: 'var(--qa-text-3)' }}>—</span>}
-                          </td>
-                          <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
-                            {dispute.closedAt ? <T.DateTime value={dispute.closedAt} /> : '—'}
-                          </td>
-                          <td style={TD_BASE}>
-                            <DisputeStatusPill
-                              status={dispute.status}
-                              raisedByRole={dispute.raisedByRole}
-                              reviewNote={dispute.reviewNote}
-                              parameters={dispute.parameters}
-                            />
-                          </td>
-                          <td style={{ ...TD_BASE, whiteSpace: 'nowrap' }}>
-                            {dispute.reviewedAt ? <T.DateTime value={dispute.reviewedAt} /> : '—'}
-                          </td>
-                        </tr>
-
-                        {isOpen && (
-                          <CallEvalPanel
-                            callId={callKey}
-                            chatId={dispute.chatId}
-                            agentName={dispute.agentName || agentName}
-                            iqsScore={dispute.callIqsScore ?? dispute.iqsScore ?? 0}
-                            calledAt={dispute.closedAt}
-                            disposition={dispute.disposition}
-                            gates={dispute.gates || dispute.parameters?.gates}
-                            iqsScores={dispute.parameters || {}}
-                            mode="view"
-                            hideBorderline
-                            dispute={dispute}
-                            onDone={() => fetchDisputes()}
-                            onClose={() => setExpandedDisputeId(null)}
-                            colSpan={8}
-                          />
-                        )}
-                      </Fragment>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-
-            {/* Pagination footer */}
-            {totalReviewedPages > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderTop: '1px solid var(--qa-border)' }}>
-                <span style={{ fontSize: 13, color: 'var(--qa-text-2)' }}>Page {reviewedPage} of {totalReviewedPages}</span>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    onClick={() => setReviewedPage(p => Math.max(1, p - 1))}
-                    disabled={reviewedPage === 1}
-                    style={{ height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 6, background: '#fff', fontSize: 12, cursor: reviewedPage === 1 ? 'not-allowed' : 'pointer', opacity: reviewedPage === 1 ? 0.5 : 1 }}
-                  >
-                    ← Prev
-                  </button>
-                  <button
-                    onClick={() => setReviewedPage(p => Math.min(totalReviewedPages, p + 1))}
-                    disabled={reviewedPage >= totalReviewedPages}
-                    style={{ height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 6, background: '#fff', fontSize: 12, cursor: reviewedPage >= totalReviewedPages ? 'not-allowed' : 'pointer', opacity: reviewedPage >= totalReviewedPages ? 0.5 : 1 }}
-                  >
-                    Next →
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </QueueTabs>
+        {activeTab === 'reviewed' && (
+          <CallQueue
+            view="reviewed"
+            loading={loadingReviewed}
+            loadingLabel="Loading reviewed disputes"
+            emptyText="No reviewed call disputes found"
+            dateHead="Date"
+            reviewed
+            filters={{
+              items: [
+                listItem('Outcome', reviewedOutcomeFilter, [{ value: '', label: 'All' }, ...Object.entries(DISPUTE_OUTCOMES).map(([value, label]) => ({ value, label }))], setReviewedOutcomeFilter),
+                dateItem(reviewedFromFilter, reviewedToFilter, (f, t) => { setReviewedFromFilter(f); setReviewedToFilter(t); }),
+              ],
+              onReset: () => { setReviewedSearch(''); setReviewedOutcomeFilter(''); setReviewedFromFilter(''); setReviewedToFilter(''); },
+              search: reviewedSearch, onSearch: setReviewedSearch,
+            }}
+            paging={reviewedPaging}
+            sort={sort}
+            onSort={toggleSort}
+            openKey={expandedDisputeId}
+            onOpen={setExpandedDisputeId}
+          >
+            {openDispute}
+          </CallQueue>
+        )}
+      </QueueTabs>
     </div>
   );
 }

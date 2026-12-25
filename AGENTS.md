@@ -19,16 +19,19 @@ before writing anything new. Detail: `docs/UI_COMPONENT_GUIDE.md`.
 - Label, number and note: use `<StatCard>` (`components/shell/StatCard.tsx`). A card with a
   richer body uses `.stat-card`, `.stat-label`, `.stat-value` (`.stat-value-md` for several
   numbers in one card, `.stat-value-sm` for comparisons) and `.stat-sub`. Card and section
-  titles use `.card-title`. These give the serif numbers and titles and the mono labels: do not
-  set font, size, weight or colour yourself, except a status colour on a number.
-- Everything else is Inter (`--qa-mono` for IDs and table figures). Page headings stay Inter.
+  titles use `.card-title`. Do not set font, size, weight or colour yourself, except a status
+  colour on a number.
+- Everything is Inter (`--qa-mono` for IDs and table figures). No serif. Labels and table headers are
+  sentence case, not uppercase.
   Nothing smaller than 11px.
 - Rows of cards must wrap: `repeat(auto-fit, minmax(240px, 1fr))`, not `repeat(3, 1fr)`.
 
 **Controls**
 - Date filter: `PeriodFilter` (`components/quality/PeriodFilter.tsx`). Other ranges go in
   `presets`; narrow panels use `compact`; PCG uses `PcgPeriodFilter`. Do not build another.
-- Buttons: `.ui-btn`, plus `.ui-btn-primary`, `.ui-btn-danger` or `.ui-btn-sm`.
+- Buttons: `.ui-btn`, plus `.ui-btn-primary`, `.ui-btn-danger` or `.ui-btn-sm`. They are pills.
+- Tabs are pills: `tabStyle` from `components/quality/FilterMenu.tsx`, or `.page-head-tabs` in a title bar.
+  The selected tab, chip or period is grey (`--qa-fill-med`), never black or green.
 - Inputs and selects are styled in `app/globals.css`; do not restyle them. Filter bars use
   `.qfilters` with `UISelect`.
 - A field inside a bordered box takes `border-0`, and the box shows focus (`focus-within:`).
@@ -38,11 +41,23 @@ before writing anything new. Detail: `docs/UI_COMPONENT_GUIDE.md`.
 **Navigation**
 - One sidebar per workspace: `components/tl/TLNav.tsx` (CX) and `components/admin/PcgNav.tsx`
   (PCG), both on `components/shell/SidebarShell.tsx`. Add a row there; no per-page header or
-  second sidebar.
+  second sidebar. The ⌘K menu (`components/shell/CommandMenu.tsx`) lists the rows the sidebar drew, so it
+  needs no entry of its own.
+- The page is one rounded panel (`--page-bg`) inside a grey frame (`--sb-bg`), drawn in `app/topbar.css`.
+  Do not put a second page-sized card inside it. Anything sticky starts at `top: var(--frame-gap)`.
 
 **Evaluation views (chat, call, email)**
 - `.eval-wrap` with two `.eval-pane`s: conversation on the **left**, score and parameters on the
   **right**, for every role.
+- The e-mail list is one component for IR agents and team leads: `EmailQueue` / `EmailDetail` in
+  `components/quality/EmailQueue.tsx`. Change the table or the opened row there. The role's page passes in only its
+  data, filters and actions; do not copy the table back into it.
+- Chats work the same way: the table is `ChatQueue` (`components/quality/ChatQueue.tsx`), and the opened rows
+  (`IRScorePanel` for agents, `EvalPanel` for team leads and QA) are both built from `components/quality/ChatPanelParts.tsx`.
+  Dispute status and outcome come from `components/quality/DisputeStatus.tsx`.
+- Calls too: the table is `CallQueue` (`components/quality/CallQueue.tsx`) and the opened row is `CallEvalPanel` for every role.
+- The opened row is `<tr className="eval-panel-row" ref={holdPage}><td className="eval-panel-cell">`, and e-mail uses
+  `EmailSplit` inside it for every role. Its margins and frame are in `app/globals.css`; do not set them inline.
 - A dispute's comments, disputed parameters and action buttons sit in a **Dispute** tab in the right pane:
   `thread` on `EvalPanel` / `IRScorePanel`, `DisputePane` for calls and e-mail. Never above the panes.
 - Chat transcripts use `TranscriptStream` (`components/quality/TranscriptBubbles.tsx`): investor on

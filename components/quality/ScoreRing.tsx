@@ -21,7 +21,7 @@ export default function ScoreRing({ score, size = 64, color = 'var(--qa-gray-700
           transform="rotate(-90 32 32)" className="motion-ring" style={{ transition: 'stroke-dashoffset 0.3s', '--ring-from': circ } as React.CSSProperties}
         />
       )}
-      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={suffix ? 16 : 18} fontWeight={500} fill="var(--card-ink)" style={{ fontFamily: 'var(--font-newsreader), Georgia, serif' }}>
+      <text x={32} y={33} textAnchor="middle" dominantBaseline="central" fontSize={suffix ? 16 : 18} fontWeight={600} fill="var(--card-ink)">
         {has ? `${val}${suffix}` : '—'}
       </text>
     </svg>

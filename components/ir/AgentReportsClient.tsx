@@ -319,7 +319,7 @@ export default function AgentReportsClient({ agentName, role = 'agent' }: Props)
   return (
     <div className="panel-view flex flex-col h-[calc(var(--vh100)_-_64px)] overflow-hidden bg-surface-secondary">
       {/* History filter bar */}
-      <div className="panel-bar shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-edge bg-white">
+      <div className="panel-bar shrink-0 flex flex-wrap items-center gap-2 px-4 py-2 border-b border-edge">
         <span className="text-xs font-bold uppercase tracking-wide text-gray-500 mr-1">Scorecard History</span>
         {role !== 'agent' && uniqueAgents.length > 0 && (
           <UISelect plain aria-label="Agent" value={activeReport?.agent_name ?? ''} onChange={(e) => openAgent(e.target.value)}>

@@ -72,6 +72,12 @@ export function renderWithAttachments(text: string, renderRest: (s: string) => R
   return out;
 }
 
+/** The files a message does not already link to in its text, so none is listed twice. */
+export function attachmentsNotInText<A extends { filename: string; url?: string }>(files: A[] | null | undefined, text: string | null | undefined): A[] {
+  const body = (text ?? '').replace(/&amp;/g, '&');
+  return (files ?? []).filter(f => !(f.url && body.includes(f.url)) && !body.includes(`[Attachment: ${f.filename} - `));
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // An HTML converter may already have wrapped the URL in an anchor.
 const ATTACH_HTML_RE = /\[(Attachment|Image):\s*(?:((?:(?!https?:\/\/).)+?)\s+-\s+)?(?:<a\b[^>]*>)?(https?:\/\/[^\s\]<"]+)(?:<\/a>)?\s*\]/g;

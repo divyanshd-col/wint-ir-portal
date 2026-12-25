@@ -36,21 +36,21 @@ export default function PeriodFilter<P extends string = Period>({
   const options = presets ?? (DEFAULT_PRESETS.filter(([id]) => showAll || id !== 'all') as unknown as [P, string][]);
   const [showPicker, setShowPicker] = useState(false);
   const on = (active: boolean) => ({
-    background: active ? 'var(--qa-text)' : 'transparent',
-    color: active ? 'var(--qa-on-text, #fff)' : 'var(--qa-text-2)',
+    background: active ? 'var(--qa-fill-med)' : 'transparent',
+    color: active ? 'var(--qa-text)' : 'var(--qa-text-3)',
   });
-  const base = { height: compact ? 30 : 36, padding: compact ? '0 8px' : '0 14px', border: 0, fontSize: compact ? 12 : 13, cursor: 'pointer', fontFamily: 'inherit' } as const;
+  const base = { height: compact ? 26 : 28, padding: compact ? '0 8px' : '0 12px', border: 0, borderRadius: 999, fontWeight: 500, fontSize: compact ? 12 : 13, cursor: 'pointer', fontFamily: 'inherit' } as const;
 
   return (
     <div style={{ position: 'relative' }}>
-      <div style={{ display: 'inline-flex', flexWrap: 'wrap', border: '1px solid var(--qa-border)', borderRadius: 8, overflow: 'hidden', background: 'var(--qa-card)' }}>
-        {options.map(([id, label], i) => (
+      <div style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 2, padding: 2, border: '1px solid var(--qa-border)', borderRadius: 17, background: 'var(--qa-card)', boxShadow: 'var(--shadow-card)' }}>
+        {options.map(([id, label]) => (
           <button
             key={id}
             type="button"
             aria-pressed={value.period === id}
             onClick={() => { onChange({ period: id }); setShowPicker(false); }}
-            style={{ ...base, ...on(value.period === id), borderRight: custom || i < options.length - 1 ? '1px solid var(--qa-border)' : 0 }}
+            style={{ ...base, ...on(value.period === id) }}
           >
             {label}
           </button>

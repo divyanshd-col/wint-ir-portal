@@ -11,6 +11,7 @@ Object.assign(globalThis, {
     innerHeight: 800, matchMedia: () => ({ matches: wide }), removeEventListener() {},
     addEventListener(type: string, fn: (e: unknown) => void) { if (type === 'wheel') wheel = fn; },
   },
+  getComputedStyle: () => ({ getPropertyValue: () => '8px' }),
   ResizeObserver: class { constructor(private run: () => void) {} observe() { this.run(); } disconnect() {} },
 });
 let scrolls = 0;
@@ -39,7 +40,7 @@ test('lets go on the second scroll outside the transcript', () => {
     timeStamp, deltaY: 100, deltaX: 0,
     target: { classList: { contains: () => transcript }, parentElement: null, scrollHeight: 0, clientHeight: 0, scrollTop: 0 },
   });
-  Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: 'visible' }) });
+  Object.assign(globalThis, { getComputedStyle: () => ({ overflowY: 'visible', getPropertyValue: () => '8px' }) });
   const close = open(700);
   at(1000, true); at(2000, true); at(3000, true);
   assert.equal(root.style.overflow, 'hidden', 'transcript scrolling never counts');

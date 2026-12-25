@@ -26,9 +26,10 @@ export function holdPage(panel: HTMLElement | null) {
     const opened = (panel.previousElementSibling as HTMLElement | null) ?? panel;
     const header = document.querySelector<HTMLElement>('.page-head');
     const head = header?.getBoundingClientRect().height ?? 0;
+    const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--frame-gap')) || 0; // the margin round the page panel
     const height = panel.getBoundingClientRect().bottom - opened.getBoundingClientRect().top;
     // Two panes side by side only: stacked (see .eval-wrap in globals.css), the panel is taller than the screen.
-    const fits = !released && window.matchMedia('(min-width: 981px)').matches && height + head <= window.innerHeight;
+    const fits = !released && window.matchMedia('(min-width: 981px)').matches && height + head + 2 * gap <= window.innerHeight;
     if (fits && !held.has(panel)) {
       held.add(panel);
       opened.style.scrollMarginTop = `${header?.offsetHeight ?? 0}px`; // CSS px, unlike the measured sizes under page zoom

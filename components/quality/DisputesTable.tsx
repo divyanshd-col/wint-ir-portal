@@ -12,7 +12,7 @@ import { DisputeThread } from './DisputeThread';
 import { rowProps } from './rowClick';
 import TicketLinkButton from '@/components/quality/TicketLinkButton';
 import { useSort, sortRows, SortTh } from './sort';
-import { DisputeStatusPill } from '@/components/tl/QualityChatsPage';
+import { DisputeStatusPill } from '@/components/quality/DisputeStatus';
 import * as T from './tableStyles';
 import Skeleton from '@/components/shell/Skeleton';
 

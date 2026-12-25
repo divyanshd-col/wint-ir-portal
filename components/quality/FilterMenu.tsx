@@ -174,6 +174,23 @@ export function QueueTabs({ tabs, children }: { tabs: React.ReactNode; children:
   return tabs ? <TabsContext.Provider value={tabs}>{children}</TabsContext.Provider> : <>{children}</>;
 }
 
+/** A pill tab for QueueTabs; the row's spacing and count come from .page-tabs in globals.css. */
+export const tabStyle = (active: boolean): React.CSSProperties => ({
+  height: 30, padding: '0 12px', border: '1px solid var(--qa-border)', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 6,
+  background: active ? 'var(--qa-fill-med)' : 'var(--qa-card)', boxShadow: active ? 'none' : 'var(--shadow-card)',
+  color: active ? 'var(--qa-text)' : 'var(--qa-text-3)', fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap', cursor: 'pointer',
+});
+
+/** One queue tab with its count. */
+export function QueueTab({ active, onClick, count, children }: { active: boolean; onClick: () => void; count?: number; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={active} onClick={onClick} style={tabStyle(active)}>
+      {children}
+      {count != null && <span style={{ fontSize: 11, padding: '1px 6px', borderRadius: 10, fontWeight: 600, lineHeight: '18px', background: 'var(--qa-fill-light)', color: 'var(--qa-text-2)' }}>{count}</span>}
+    </button>
+  );
+}
+
 /** The bar above every queue: tabs or count on the left; Filters, search and rows-per-page on the right. */
 export function QueueBar({ leading, count, items, onReset, search, onSearch, placeholder, pageSize, onPageSize, actions }: {
   leading?: React.ReactNode;

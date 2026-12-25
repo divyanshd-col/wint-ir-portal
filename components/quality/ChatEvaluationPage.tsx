@@ -1,5 +1,5 @@
 'use client';
-import { QueueTabs } from '@/components/quality/FilterMenu';
+import { QueueTabs, tabStyle } from '@/components/quality/FilterMenu';
 import AgentFilterSelect from './AgentFilterSelect';
 
 import { useState, useEffect } from 'react';
@@ -49,15 +49,6 @@ export default function ChatEvaluationPage({ role, hideDisputes = false }: Props
       }
     })();
   }, []);
-
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    height: 40, padding: '0 14px', border: 'none', borderRadius: 0, marginBottom: -1,
-    background: 'transparent',
-    color: active ? 'var(--qa-text)' : 'var(--qa-text-2)',
-    borderBottom: `2px solid ${active ? 'var(--qa-text)' : 'transparent'}`, whiteSpace: 'nowrap', flexShrink: 0,
-    fontFamily: 'inherit', fontSize: 13, fontWeight: active ? 600 : 500,
-    cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6,
-  });
 
   function CountBadge({ count, active }: { count: number; active: boolean }) {
     return (
