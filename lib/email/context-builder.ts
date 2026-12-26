@@ -219,24 +219,24 @@ export const DEFAULT_EMAIL_PARAMETERS: EvaluationParameterConfig[] = [
   {
     key: 'sentences_simple_to_understand',
     name: 'Sentences (Simple to understand)',
-    description: 'Easy to read, short sentences without unexplained jargon, formatted with emphasis (bold/italics) where needed, error-free, and natural/non-robotic tone.',
+    description: 'Easy to read, short sentences without unexplained jargon, readable structure (paragraphs or lists), error-free, and natural/non-robotic tone.',
     defaultWeight: 10,
     instructions: `- Objective: Response is easy to read, correctly written, and sounds like a real person.
 - What to check:
   • Simple and clear: Sentences are short and easy to follow; technical jargon avoided or explained.
-  • Well formatted: Important details (amounts, dates, TAT, steps) are emphasized with bold, italics, or underline where needed so user finds them quickly. If key details are already bolded, do not deduct for lack of emphasis.
+  • Well formatted: Readable structure, with short paragraphs or lists so the user finds key details (amounts, dates, TAT, steps) quickly. Bold, italics and underline are optional: never deduct for missing emphasis. You may suggest it in the reasoning, but it must not change the verdict.
   • Lists: points that are already numbered or bulleted in the email count as formatted lists, including numbered text typed inline. Do not say "a colon followed by a block of text should be bulleted" when the points are numbered.
   • Error-free: No spelling mistakes, typos, omitted words, or grammatical errors.
   • Not robotic: Natural and conversational tone. Does not read as stiff script. Filler and stock phrases in body judged here (e.g. "We understand your concern" when none raised; not when a concern was raised).
 - Scoring:
-  • "yes": All four checks pass: clear, simple, well formatted, error-free, and sounds natural.
-  • "half": Understandable, but dense, cluttered, or lacks emphasis on key details; or minor errors that don't affect understanding; or partly scripted/stiff; or contains filler/stock phrases in body that add nothing.
+  • "yes": All four checks pass: clear, simple, readable structure, error-free, and sounds natural. Missing bold or italics never stops a "yes".
+  • "half": Understandable, but dense or cluttered (e.g. one long block where paragraphs or a list were needed); or minor errors that don't affect understanding; or partly scripted/stiff; or contains filler/stock phrases in body that add nothing.
   • "no": Confusing, jargon-heavy, or hard to read; errors change meaning or make message unclear; whole response sounds robotic or like a copy-paste template.`,
     allowNA: true,
     aliases: ['sentences_simple_to_understand', 'sentences', 'Sentences', 'readability_and_tone', 'clarity'],
     scoringGuide: {
-      yes: 'All four checks pass: simple and clear, well formatted (key details emphasized), error-free, and sounds natural.',
-      half: "Understandable, but dense/cluttered/lacks emphasis; or minor errors that don't affect understanding; or partly scripted/stiff; or contains filler/stock phrases in the body.",
+      yes: 'All four checks pass: simple and clear, readable structure, error-free, and sounds natural. Bold or italics are optional and never needed for a yes.',
+      half: "Understandable, but dense/cluttered (no paragraphs or lists where needed); or minor errors that don't affect understanding; or partly scripted/stiff; or contains filler/stock phrases in the body.",
       no: 'Confusing, jargon-heavy, hard to read; errors change meaning; whole response sounds robotic or like a copy-pasted template.',
       na: 'Not applicable to this email context.',
     },
@@ -389,8 +389,9 @@ export function calculateEmailIQS(
 
 /**
  * Normalizes any parameter value string or number to a valid toggle value.
+ * Missing or unknown values give null (shown as unscored), never a made-up "yes".
  */
-export function normalizeParamScoreValue(val: any): ParameterScoreValue {
+export function normalizeParamScoreValue(val: any): ParameterScoreValue | null {
   if (val === 'yes' || val === 'half' || val === 'partial' || val === 'no' || val === 'na') {
     return val === 'partial' ? 'half' : val;
   }
@@ -406,7 +407,14 @@ export function normalizeParamScoreValue(val: any): ParameterScoreValue {
     if (val >= 40) return 'half';
     return 'no';
   }
-  return 'yes';
+  return null;
+}
+
+/** Keys of the parameters with no usable verdict in `params` (aliases count, as in calculateEmailIQS). Empty means fully scored. */
+export function missingEmailParameters(params: Record<string, unknown> | null | undefined): string[] {
+  return DEFAULT_EMAIL_PARAMETERS
+    .filter(def => normalizeParamScoreValue([def.key, ...(def.aliases ?? [])].map(k => params?.[k]).find(v => v != null)) === null)
+    .map(def => def.key);
 }
 
 /**

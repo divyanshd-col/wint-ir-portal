@@ -15,7 +15,8 @@ import { GoogleGenAI } from '@google/genai';
 import { query } from '@/lib/cx/db';
 import { readConfig } from '@/lib/config';
 import { getKbContextForScoring } from '../scoring/engine';
-import { buildEmailEvaluationPrompt, calculateEmailIQS, emailWeightMap, resolveEmailParameters, stripQuotedEmailChain, ThreadSummary } from './context-builder';
+import { buildEmailEvaluationPrompt, calculateEmailIQS, emailWeightMap, missingEmailParameters, resolveEmailParameters, stripQuotedEmailChain, ThreadSummary } from './context-builder';
+import { recordItemFailure } from '@/lib/system-health/logger';
 import { sendEmailComplianceSlackAlert } from './compliance-alert';
 import { recordLlmUsage } from '@/lib/tokens/usage';
 
@@ -196,6 +197,11 @@ async function loadEmailParameters() {
 
 /** Low temperature: the same email should get (nearly) the same score every time it is evaluated. */
 const EVAL_GENERATION = { responseMimeType: 'application/json', temperature: 0.1 };
+
+/** A blank or partial AI answer (#517). Thrown instead of saving it as Completed with IQS 0, so the reply is scored again. */
+function blankOutputError(missing: string[], rawText: string): Error {
+  return new Error(`AI returned no verdict for: ${missing.join(', ')}. Raw output: ${String(rawText).slice(0, 300)}`);
+}
 
 const KB_MAX_CHARS = 15_000;
 
@@ -490,6 +496,18 @@ export async function collectAndProcessEmailBatchResults(targetJobName?: string)
                 isJunkEmail = true;
               }
             }
+            const missing = missingEmailParameters(rawParamScores);
+            if (missing.length && !isJunkEmail) {
+              const err = blankOutputError(missing, rawText);
+              console.error(`[gemini-batch] ${messageId}: ${err.message}`);
+              const rec = await recordItemFailure({ source: 'cron:email-batch-collect', domain: 'email', entityType: 'email', entityId: messageId, err });
+              // Back in the queue for the next run; Failed for good once the retry limit is reached.
+              await query(
+                `UPDATE email_reply_evaluations SET evaluation_status = $1, updated_at = NOW() WHERE message_id = $2`,
+                [rec.markedFailed ? 'Failed' : 'Pending', messageId]
+              );
+              continue;
+            }
             const calculatedScore = calculateEmailIQS(rawParamScores, emailWeights, emailIntent);
             const qualityScore = isJunkEmail || calculatedScore === null
               ? null
@@ -686,6 +704,9 @@ export async function evaluateSingleReplySync(messageId: string): Promise<any> {
   };
   const ticketId = row.ticket_id;
   const isJunkEmail = Boolean(row.intent_l1 && row.intent_l1.toLowerCase().includes('junk'));
+  // Callers record the failure and leave the reply Pending, so the cron scores it again.
+  const missing = missingEmailParameters(rawParamScores);
+  if (missing.length && !isJunkEmail) throw blankOutputError(missing, text);
   const calculatedScore = calculateEmailIQS(rawParamScores, emailWeightMap(email.parameters), row.intent_l1);
   const qualityScore = isJunkEmail || calculatedScore === null
     ? null
