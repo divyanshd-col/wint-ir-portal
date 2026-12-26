@@ -1,14 +1,15 @@
 /** Issuer → ISIN → offers grouping, positions, repayment and the Wint listing fix, on synthetic fixtures. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commonWithWint, issuerGroups, issuerKeyFromIsin, nameAliases } from '../lib/bonds/entity';
+import { commonWithWint, distinctProductName, issuerGroups, issuerKeyFromIsin, nameAliases } from '../lib/bonds/entity';
 import { normFrequency } from '../lib/bonds/repayment';
 import { buildWintRows, parseWintProducts, type WintProduct } from '../lib/bonds/sources/wint';
-import { isinsToDetail, mergePasses, parseStableItems, parseStablePayout } from '../lib/bonds/sources/stablebonds';
+import { collectPasses, isinsToDetail, mergePasses, parseStableItems, parseStablePayout } from '../lib/bonds/sources/stablebonds';
+import { carryForward } from '../lib/bonds/derive';
 import { parseGrowwList } from '../lib/bonds/sources/groww';
 import { buildGripRows, parseGripDeals, parseGripExplore, type GripDeal } from '../lib/bonds/sources/grip';
 import { compareWithWint } from '../lib/bonds/compare';
-import type { BondView, Platform } from '../lib/bonds/types';
+import type { BondRow, BondView, Platform } from '../lib/bonds/types';
 
 const v = (platform: Platform, over: Partial<BondView> = {}): BondView => ({
   platform, platformBondId: over.isin ?? 'INE549K07JC1', isin: 'INE549K07JC1', issuer: 'Muthoot Fincorp', name: null, status: 'live',
@@ -168,4 +169,54 @@ test('Stable passes merge: first pass sets positions, a retry pass only adds wha
 test('issuer ratings: the same grade with and without an outlook is listed once', () => {
   const [g] = issuerGroups([v('wint', { rating: 'A+' }), v('stable_money', { rating: 'A+ (Stable)' }), v('grip', { rating: 'A' })]);
   assert.deepEqual(g.ratings, ['A+', 'A']);
+});
+
+/** A fake Stable: each request is answered by the "full" server (7 listings) or the "short" one (5, missing two live). */
+const FULL = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((c) => ({ isin: `INE000${c}00001` }));
+const SHORT = FULL.filter((_, i) => i !== 1 && i !== 4);
+const fakeStable = (servers: ('full' | 'short')[]) => {
+  let n = 0;
+  return async (page: number, size: number) => {
+    const s = servers[Math.min(n++, servers.length - 1)];
+    const list = s === 'full' ? FULL : SHORT;
+    return { count: list.length, items: list.slice(page * size, page * size + size) };
+  };
+};
+
+test('Stable passes: at least two, then stop as soon as every reported listing is in', async () => {
+  const r = await collectPasses(fakeStable(['full']), { pageSize: 3 });
+  assert.equal(r.passes, 2);
+  assert.equal(r.items.length, 7);
+  assert.equal(r.reportedTotal, 7);
+});
+
+test('Stable passes: a short server early is made up by later passes, positions from the first pass', async () => {
+  const r = await collectPasses(fakeStable(['short', 'short', 'full']), { pageSize: 3 });
+  assert.equal(r.items.length, 7);
+  assert.equal(r.items.find((i) => i.isin === 'INE000A00001')?.listPosition, 1);
+});
+
+test('Stable passes: never complete stops at the cap and says so', async () => {
+  let n = 0;
+  const lying = async (page: number, size: number) => ({ count: 7, items: SHORT.slice(page * size, page * size + size), n: n++ });
+  const r = await collectPasses(lying, { pageSize: 3 });
+  assert.equal(r.passes, 5);
+  assert.ok(r.items.length < r.reportedTotal);
+});
+
+test('carry forward: only rows missing from a short run, flagged, never carried twice', () => {
+  const prev = [v('stable_money', { isin: 'INE000A00001', platformBondId: 'INE000A00001' }), v('stable_money', { isin: 'INE000B00002', platformBondId: 'INE000B00002' }),
+    v('stable_money', { isin: 'INE000C00003', platformBondId: 'INE000C00003', flags: ['carried'] })];
+  const cur = [v('stable_money', { isin: 'INE000A00001', platformBondId: 'INE000A00001' })];
+  const carried = carryForward(cur as BondRow[], prev as BondRow[]);
+  assert.deepEqual(carried.map((r) => [r.platformBondId, r.flags]), [['INE000B00002', ['carried']]]);
+  assert.deepEqual(carryForward(prev as BondRow[], prev as BondRow[]), []);
+});
+
+test('product names shown only when they add something to the issuer name', () => {
+  assert.equal(distinctProductName('Kissht', 'Si Creva Capital Services Private Limited'), 'Kissht');
+  assert.equal(distinctProductName('Marwadi Series A MLD', 'MARWADI SHARES AND FINANCE LIMITED'), 'Marwadi Series A MLD');
+  assert.equal(distinctProductName('Marwadi Shares and Finance', 'MARWADI SHARES AND FINANCE LIMITED'), null);
+  assert.equal(distinctProductName('IIFL Samasta', 'IIFL Samasta'), null);
+  assert.equal(distinctProductName(null, 'X'), null);
 });

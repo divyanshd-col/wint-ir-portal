@@ -67,7 +67,7 @@ export function FilterBar({ value, onChange, interestOptions, showStatus }: {
       <Multi label="Platform" options={SOURCES} value={value.platforms} onChange={(platforms) => set({ platforms })} show={(p) => PLATFORM_LABEL[p]} />
       <Multi label="Rating" options={RATING_BANDS} value={value.ratings} onChange={(ratings) => set({ ratings })} />
       <Range label="YTM" unit="%" min={value.ytmMin} max={value.ytmMax} onChange={(ytmMin, ytmMax) => set({ ytmMin, ytmMax })} />
-      <Range label="Tenure" unit=" mo" min={value.tenureMin} max={value.tenureMax} onChange={(tenureMin, tenureMax) => set({ tenureMin, tenureMax })} />
+      <Range label="Tenure" unit="M" min={value.tenureMin} max={value.tenureMax} onChange={(tenureMin, tenureMax) => set({ tenureMin, tenureMax })} />
       <Multi label="Interest" options={[...interestOptions, UNKNOWN]} value={value.interest} onChange={(interest) => set({ interest })} />
       <Multi label="Type" options={OFFER_TYPES} value={value.types} onChange={(types) => set({ types })} />
       {showStatus && <Multi label="Status" options={STATUSES} value={value.statuses} onChange={(statuses) => set({ statuses })} show={(s) => STATUS_LABEL[s]} />}
