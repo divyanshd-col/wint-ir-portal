@@ -276,7 +276,7 @@ function EmailEvaluation({
 
   // QA action state
   const [overrideScores, setOverrideScores] = useState<Record<string, number | null>>({});
-  const [overrideParams, setOverrideParams] = useState<Record<string, Record<string, ParameterScoreValue>>>({});
+  const [overrideParams, setOverrideParams] = useState<Record<string, Record<string, ParameterScoreValue | null>>>({});
   const [overrideReasoning, setOverrideReasoning] = useState<Record<string, Record<string, string>>>({});
   const [overrideGates, setOverrideGates] = useState<Record<string, Record<string, GateParamState>>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
@@ -284,20 +284,16 @@ function EmailEvaluation({
   const [coreQueryOpen, setCoreQueryOpen] = useState<Record<string, boolean>>({});
   const [submittingAction, setSubmittingAction] = useState(false);
 
-  const normalizeToggleValue = (val: any): ParameterScoreValue => {
-    return normalizeParamScoreValue(val);
-  };
-
-  const calculateIQS = (params: Record<string, ParameterScoreValue>, intent?: string | null): number | null => {
+  const calculateIQS = (params: Record<string, ParameterScoreValue | null>, intent?: string | null): number | null => {
     return calculateEmailIQS(params, emailWeightMap(emailParams), intent);
   };
 
-  const getParamsForItem = (item: EvaluationItem): Record<string, ParameterScoreValue> => {
+  const getParamsForItem = (item: EvaluationItem): Record<string, ParameterScoreValue | null> => {
     if (overrideParams[item.message_id]) {
       return overrideParams[item.message_id];
     }
     const current = item.parameter_scores || {};
-    const initial: Record<string, ParameterScoreValue> = {};
+    const initial: Record<string, ParameterScoreValue | null> = {};
     emailParams.forEach(def => {
       let raw = current[def.key];
       if (raw === undefined && def.aliases) {
@@ -418,7 +414,7 @@ function EmailEvaluation({
   const handleParamChange = (messageId: string, paramKey: string, val: ParameterScoreValue) => {
     const item = items.find(i => i.message_id === messageId);
     const existing = overrideParams[messageId] || (item ? getParamsForItem(item) : {});
-    const updated: Record<string, ParameterScoreValue> = {
+    const updated: Record<string, ParameterScoreValue | null> = {
       ...existing,
       [paramKey]: val,
     };
@@ -512,6 +508,8 @@ function EmailEvaluation({
     const currentComplianceIssues = getComplianceIssuesForItem(item);
     const currentCompliancePassed = !isGateFail;
     const isJunk = Boolean(item.intent_l1 && item.intent_l1.toLowerCase().includes('junk'));
+    // A blank AI evaluation shows its parameters unscored (#517): every one needs a verdict before the review is saved.
+    if (!isJunk && Object.values(currentParams).some(v => v === null)) { alert('Score every parameter before submitting.'); return; }
     const scoreVal = isJunk
       ? null
       : (overrideScores[item.message_id] !== undefined
@@ -606,6 +604,7 @@ function EmailEvaluation({
     const currentComplianceIssues = getComplianceIssuesForItem(item);
     const currentCompliancePassed = !isGateFail;
     const isJunk = Boolean(item.intent_l1 && item.intent_l1.toLowerCase().includes('junk'));
+    if (decision === 'Resolved' && !isJunk && Object.values(currentParams).some(v => v === null)) { alert('Score every parameter before resolving.'); return; }
     const scoreVal = isJunk
       ? null
       : (overrideScores[item.message_id] !== undefined
@@ -1299,7 +1298,7 @@ function EmailEvaluation({
                                                   key={def.key}
                                                   name={def.name}
                                                   description={def.description}
-                                                  value={currentParams[def.key] ?? 'yes'}
+                                                  value={currentParams[def.key]}
                                                   allowNA={def.allowNA}
                                                   weight={def.defaultWeight}
                                                   disputed={isDisputed}
