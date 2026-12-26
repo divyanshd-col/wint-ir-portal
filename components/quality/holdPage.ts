@@ -24,12 +24,14 @@ export function holdPage(panel: HTMLElement | null) {
   let released = false;
   const apply = () => {
     const opened = (panel.previousElementSibling as HTMLElement | null) ?? panel;
-    const header = document.querySelector<HTMLElement>('.page-head');
+    // Visited views stay mounted but hidden (KeepAliveTab), each with its own title bar: measure the one on screen.
+    const header = [...document.querySelectorAll<HTMLElement>('.page-head')].find(h => h.offsetHeight > 0);
     const head = header?.getBoundingClientRect().height ?? 0;
     const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--frame-gap')) || 0; // the margin round the page panel
     const height = panel.getBoundingClientRect().bottom - opened.getBoundingClientRect().top;
+    // No height: its view is hidden, so let go and line the row up again on return.
     // Two panes side by side only: stacked (see .eval-wrap in globals.css), the panel is taller than the screen.
-    const fits = !released && window.matchMedia('(min-width: 981px)').matches && height + head + 2 * gap <= window.innerHeight;
+    const fits = !released && height > 0 && window.matchMedia('(min-width: 981px)').matches && height + head + 2 * gap <= window.innerHeight;
     if (fits && !held.has(panel)) {
       held.add(panel);
       opened.style.scrollMarginTop = `${header?.offsetHeight ?? 0}px`; // CSS px, unlike the measured sizes under page zoom

@@ -6,15 +6,16 @@ const root = { style: { overflow: '' }, classList: { contains: () => false } };
 let wide = true;
 let wheel: (e: unknown) => void = () => {};
 Object.assign(globalThis, {
-  document: { documentElement: root, querySelector: () => ({ offsetHeight: 50, getBoundingClientRect: () => ({ height: 50 }) }) },
+  document: { documentElement: root, querySelectorAll: () => [0, 50].map(h => ({ offsetHeight: h, getBoundingClientRect: () => ({ height: h }) })) },
   window: {
     innerHeight: 800, matchMedia: () => ({ matches: wide }), removeEventListener() {},
     addEventListener(type: string, fn: (e: unknown) => void) { if (type === 'wheel') wheel = fn; },
   },
   getComputedStyle: () => ({ getPropertyValue: () => '8px' }),
-  ResizeObserver: class { constructor(private run: () => void) {} observe() { this.run(); } disconnect() {} },
+  ResizeObserver: class { constructor(private run: () => void) {} observe() { resize = this.run; this.run(); } disconnect() {} },
 });
 let scrolls = 0;
+let resize = () => {};
 const open = (height: number) => holdPage({
   previousElementSibling: { style: {}, scrollIntoView: () => { scrolls++; }, getBoundingClientRect: () => ({ top: 0 }) },
   getBoundingClientRect: () => ({ bottom: height }),
@@ -48,5 +49,18 @@ test('lets go on the second scroll outside the transcript', () => {
   assert.equal(root.style.overflow, 'hidden', 'one continuous scroll counts once');
   at(5000);
   assert.equal(root.style.overflow, '', 'second scroll lets go');
+  close();
+});
+
+test('keeps the opened row below the visible title bar, also after its view was hidden', () => {
+  const row = { style: { scrollMarginTop: '' }, scrollIntoView: () => { scrolls++; }, getBoundingClientRect: () => ({ top: 0 }) };
+  let height = 700;
+  const close = holdPage({ previousElementSibling: row, getBoundingClientRect: () => ({ bottom: height }) } as unknown as HTMLElement)!;
+  assert.equal(row.style.scrollMarginTop, '50px', 'the hidden view\'s title bar (height 0) is skipped');
+  const before = scrolls;
+  height = 0; resize();
+  assert.equal(root.style.overflow, '', 'a hidden view does not lock the page');
+  height = 700; resize();
+  assert.equal(scrolls, before + 1, 'coming back lines the row up again');
   close();
 });
