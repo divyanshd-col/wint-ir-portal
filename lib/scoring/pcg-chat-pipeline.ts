@@ -251,12 +251,19 @@ export function sanitizeChatTurns(turns: any[]): any[] {
     if (!t) return false;
     const text = (t.text || '').trim();
     if (!text) return false;
-    // Exclude automated system notices
+    // Exclude automated system notices & non-working-hours bot / webinar / assignment templates
     const lower = text.toLowerCase();
     if (lower.startsWith('your chat has been assigned to') ||
       lower.startsWith('we are currently offline') ||
       lower.startsWith('thank you for contacting wint wealth. our working hours are') ||
       lower.includes('automated message') ||
+      lower.includes('your dedicated relationship manager isn’t available at the moment') ||
+      lower.includes("your dedicated relationship manager isn't available at the moment") ||
+      lower.includes('relationship manager availability: monday to friday') ||
+      lower.includes('you can also watch our aif webinar') ||
+      lower.includes('you can also watch our webinar recording') ||
+      lower.includes('has been assigned as your relationship manager') ||
+      lower.includes('this is an update regarding your wint wealth account') ||
       t.type === 'system_notification') {
       return false;
     }

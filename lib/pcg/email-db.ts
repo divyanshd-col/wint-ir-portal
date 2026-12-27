@@ -17,27 +17,40 @@ import { emailInboxOf } from '@/lib/email/inbox';
 import { canonicalizePcgRmName, isPcgAm } from '@/lib/pcg/canonical-names';
 
 let tablesEnsured = false;
-let rmDirectoryCache: Map<string, { tl_name: string; role: string }> | null = null;
+let rmDirectoryCache: Map<string, { rm_name: string; tl_name: string; role: string }> | null = null;
+let rmDirectoryEmailCache: Map<string, { rm_name: string; tl_name: string; role: string }> | null = null;
 let rmDirectoryCacheExpiry = 0;
 
-async function getRmDirectoryMap(): Promise<Map<string, { tl_name: string; role: string }>> {
+async function getRmDirectoryMaps(): Promise<{
+  byName: Map<string, { rm_name: string; tl_name: string; role: string }>;
+  byEmail: Map<string, { rm_name: string; tl_name: string; role: string }>;
+}> {
   const now = Date.now();
-  if (rmDirectoryCache && now < rmDirectoryCacheExpiry) {
-    return rmDirectoryCache;
+  if (rmDirectoryCache && rmDirectoryEmailCache && now < rmDirectoryCacheExpiry) {
+    return { byName: rmDirectoryCache, byEmail: rmDirectoryEmailCache };
   }
   try {
-    const rows = await query<any>(`SELECT rm_name, tl_name, role FROM pcg_rm_directory`);
-    const map = new Map<string, { tl_name: string; role: string }>();
+    const rows = await query<any>(`SELECT rm_name, email, tl_name, role FROM pcg_rm_directory`);
+    const byName = new Map<string, { rm_name: string; tl_name: string; role: string }>();
+    const byEmail = new Map<string, { rm_name: string; tl_name: string; role: string }>();
     for (const r of rows) {
+      const entry = { rm_name: r.rm_name, tl_name: r.tl_name, role: r.role };
       if (r.rm_name) {
-        map.set(r.rm_name.toLowerCase().trim(), { tl_name: r.tl_name, role: r.role });
+        byName.set(String(r.rm_name).toLowerCase().trim(), entry);
+      }
+      if (r.email) {
+        byEmail.set(String(r.email).toLowerCase().trim(), entry);
       }
     }
-    rmDirectoryCache = map;
+    rmDirectoryCache = byName;
+    rmDirectoryEmailCache = byEmail;
     rmDirectoryCacheExpiry = now + 10 * 60 * 1000; // 10 min TTL
-    return map;
+    return { byName, byEmail };
   } catch {
-    return rmDirectoryCache || new Map();
+    return {
+      byName: rmDirectoryCache || new Map(),
+      byEmail: rmDirectoryEmailCache || new Map(),
+    };
   }
 }
 
@@ -251,7 +264,7 @@ function extractIntentL1(payload: any): string | null {
 /**
  * Extracts assigned agent info from Robylon properties.
  */
-function extractAssignedAgent(payload: any): { agentId: string | null; agentName: string | null } {
+function extractAssignedAgent(payload: any): { agentId: string | null; agentName: string | null; agentEmail: string | null } {
   const props = Array.isArray(payload?.data?.properties)
     ? payload.data.properties
     : Array.isArray(payload?.properties)
@@ -266,6 +279,7 @@ function extractAssignedAgent(payload: any): { agentId: string | null; agentName
 
   const candidateName = rawName || payload?.human_agent_info?.name || payload?.handled_by_name || null;
   const candidateId = rawId || payload?.human_agent_info?.agent_id || payload?.handled_by_id || null;
+  const candidateEmail = payload?.human_agent_info?.email || payload?.handled_by_email || null;
 
   // Filter out automated bot names (e.g. Myra, Robylon AI) — PCG tracks human RMs & AMs
   const isBot =
@@ -276,6 +290,7 @@ function extractAssignedAgent(payload: any): { agentId: string | null; agentName
   return {
     agentId: isBot ? null : candidateId,
     agentName: isBot ? null : candidateName,
+    agentEmail: isBot ? null : candidateEmail,
   };
 }
 
@@ -418,8 +433,17 @@ export async function ingestPcgEmailEvent(
       let isAmMatch = isPcgAm(sender);
       let isTlMatch = false;
       try {
-        const dirMap = await getRmDirectoryMap();
-        const match = dirMap.get(sender.toLowerCase().trim()) || dirMap.get(canonicalizePcgRmName(sender).toLowerCase().trim());
+        const { byName, byEmail } = await getRmDirectoryMaps();
+        const personalEmail =
+          fromEmail && fromEmail.toLowerCase().includes('@wintwealth.com') && !fromEmail.toLowerCase().startsWith('hnidesk@')
+            ? fromEmail.toLowerCase().trim()
+            : assigned.agentEmail && (!assigned.agentName || assigned.agentName.toLowerCase().trim() === sender.toLowerCase().trim())
+              ? assigned.agentEmail.toLowerCase().trim()
+              : '';
+        const match =
+          (personalEmail ? byEmail.get(personalEmail) : undefined) ||
+          byName.get(sender.toLowerCase().trim()) ||
+          byName.get(canonicalizePcgRmName(sender).toLowerCase().trim());
         if (match) {
           if (match.role === 'am') isAmMatch = true;
           if (match.role === 'tl') isTlMatch = true;
@@ -458,24 +482,52 @@ export async function ingestPcgEmailEvent(
   );
   const existing = existingRows[0] || null;
 
-  // Resolve RM & TL
-  let effectiveRmName = existing?.rm_name || assigned.agentName || replyAuthorName || '';
-  if (replyAuthorName) {
+  // Resolve RM & TL (prefer exact official email lookup in pcg_rm_directory before name canonicalization
+  // so RMs sharing a first name like Vaishnavi N J vs Vaishnavi Naghat never collide)
+  let emailResolvedEntry: { rm_name: string; tl_name: string; role: string } | null = null;
+  try {
+    const { byEmail } = await getRmDirectoryMaps();
+    const canUseAssignedEmail =
+      !replyAuthorName ||
+      !assigned.agentName ||
+      assigned.agentName.toLowerCase().trim() === replyAuthorName.toLowerCase().trim();
+    const candidateEmails = [
+      messageTurn?.authorEmail && messageTurn.authorEmail.toLowerCase().includes('@wintwealth.com') && !messageTurn.authorEmail.toLowerCase().startsWith('hnidesk@')
+        ? messageTurn.authorEmail
+        : null,
+      canUseAssignedEmail ? assigned.agentEmail : null,
+    ].filter(Boolean) as string[];
+    for (const em of candidateEmails) {
+      const hit = byEmail.get(em.toLowerCase().trim());
+      if (hit) {
+        emailResolvedEntry = hit;
+        break;
+      }
+    }
+  } catch {
+    // Best effort lookup
+  }
+
+  let effectiveRmName = emailResolvedEntry?.rm_name || existing?.rm_name || assigned.agentName || replyAuthorName || '';
+  if (replyAuthorName && !emailResolvedEntry) {
     effectiveRmName = replyAuthorName;
   }
-  if (effectiveRmName) {
+  if (effectiveRmName && !emailResolvedEntry) {
     effectiveRmName = canonicalizePcgRmName(effectiveRmName);
   }
 
-  let effectiveTlName = existing?.tl_name || '';
+  let effectiveTlName = emailResolvedEntry?.tl_name || existing?.tl_name || '';
   let isAm = existing?.is_am || false;
   let isTl = existing?.is_tl || false;
 
-  if (effectiveRmName) {
+  if (emailResolvedEntry) {
+    if (emailResolvedEntry.role === 'am') isAm = true;
+    if (emailResolvedEntry.role === 'tl') isTl = true;
+  } else if (effectiveRmName) {
     isAm = isPcgAm(effectiveRmName);
     try {
-      const dirMap = await getRmDirectoryMap();
-      const match = dirMap.get(effectiveRmName.toLowerCase().trim());
+      const { byName } = await getRmDirectoryMaps();
+      const match = byName.get(effectiveRmName.toLowerCase().trim());
       if (match) {
         effectiveTlName = match.tl_name;
         if (match.role === 'am') isAm = true;
