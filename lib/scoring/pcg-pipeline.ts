@@ -885,8 +885,18 @@ ${JSON.stringify(transcriptTurns, null, 2)}`;
   const kbContext = await getPcgKbContextForScoring(transcriptText.slice(0, 800), 6);
 
   // 5. LLM Quality & Compliance Evaluation
+  const callDirectionLabel =
+    String(call.call_type || '').toLowerCase() === 'incoming' ||
+    String(call.raw_payload?.callDirection || '').toUpperCase() === 'INCOMING'
+      ? 'INCOMING (Client called the RM)'
+      : 'OUTGOING (RM called the Client)';
+  const endedByRaw = call.raw_payload?.endedBy ? String(call.raw_payload.endedBy).trim() : '';
+
   const userPrompt = `CALL TRANSCRIPT:
 ${transcriptText}
+
+CALL METADATA:
+- Call Direction: ${callDirectionLabel}${endedByRaw ? `\n- Ended By: ${endedByRaw}` : ''}
 
 AUDIO SIGNALS:
 - Duration: ${call.duration_seconds} seconds
