@@ -14,6 +14,7 @@ import AutoTextarea from './AutoTextarea';
 import AiEvaluationAuditBox, { type AiAuditSelection } from './AiEvaluationAuditBox';
 import Skeleton from '@/components/shell/Skeleton';
 import OverrideSwitch from './OverrideSwitch';
+import CsatReasonPanel from './CsatReasonPanel';
 
 // ── Key maps ──────────────────────────────────────────────────────────────────
 
@@ -958,6 +959,9 @@ function resolveGateData(rawGates: any, gateKey: string, altKey?: string, params
             );
           })}
         </ParamsCard>
+        <div style={{ margin: '0 16px 12px' }}>
+          <CsatReasonPanel chatId={chatId} />
+        </div>
         </div>
         {/* Submit evaluation override button placed directly below Parameters */}
         <div style={{ margin: '0 16px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>

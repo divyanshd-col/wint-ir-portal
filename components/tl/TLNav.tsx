@@ -18,6 +18,7 @@ export const ICONS = {
   performance: icon(<path d="M18 20V10M12 20V4M6 20v-6" />),
   quality: icon(<><path d={BADGE_PATH} /><path d="m9 12 2 2 4-4" /></>),
   disputes: icon(<><path d={BADGE_PATH} /><path d="M12 8v4M12 16h.01" /></>),
+  'csat-reviews': icon(<><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M9 10h6M9 14h3" /></>),
   'ai-accuracy': icon(<><circle cx="12" cy="12" r="10" /><circle cx="12" cy="12" r="6" /><circle cx="12" cy="12" r="2" /></>),
   notes: icon(<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8" />),
   calendar: icon(<path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM16 2v4M8 2v4M3 10h18" />),
@@ -86,6 +87,7 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
                 {row(p.href, p.label, <p.icon />, pathname === p.href || (p.href.endsWith('-evaluation') && pathname.endsWith('-evaluation')))}
               </Fragment>
             ))}
+            {page('csat-reviews', '/csat-reviews', 'CSAT Reviews')}
             <div className="quality-shell-sidebar-title">Team</div>
             {page('roster', '/roster', 'Roster')}
             {page('leave', '/leave', 'Leave')}
@@ -96,6 +98,7 @@ export default function TLNav({ bell, usage, account }: { bell: ReactNode; usage
             {link('performance', '/quality?section=performance', 'Performance')}
             {link('quality', '/quality?section=quality', 'Quality')}
             {link('disputes', '/quality?section=disputes', 'Disputes')}
+            {role === 'tl' && page('csat-reviews', '/csat-reviews', 'CSAT Reviews')}
             {role === 'quality' && link('ai-accuracy', '/quality?section=ai-accuracy', 'AI Accuracy')}
           </>
         )}
