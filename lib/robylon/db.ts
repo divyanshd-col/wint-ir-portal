@@ -414,11 +414,12 @@ export async function updateConversationCsat(
     [csatScore, csatLabel, bifurcation, bifurcatedLabel, chatId],
   );
 
-  // Fire-and-forget AI CSAT explanation for Bad / Could Be Better chats (respects Admin Settings toggle & live categories)
+  // Await AI CSAT explanation for Bad / Could Be Better chats so serverless runtimes don't drop it early
   if (csatScore === 1 || csatScore === 3 || csatLabel === 'bad' || csatLabel === 'could_be_better') {
-    import('@/lib/csat-reason-ai')
-      .then(m => m.maybeTagCsatReasonInBackground(chatId))
-      .catch(() => {});
+    try {
+      const { maybeTagCsatReasonInBackground } = await import('@/lib/csat-reason-ai');
+      await maybeTagCsatReasonInBackground(chatId);
+    } catch {}
   }
 }
 
