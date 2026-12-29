@@ -418,6 +418,13 @@ export async function executeScoring(
     bifurcatedCsatLabel: bifurcationInfo.bifurcatedCsatLabel,
   });
 
+  // Fire-and-forget AI CSAT explanation if this chat already has a Bad / Could Be Better rating
+  if (conv.csat_label === 'bad' || conv.csat_label === 'could_be_better' || conv.csat_score === 1 || conv.csat_score === 3) {
+    import('@/lib/csat-reason-ai')
+      .then(m => m.maybeTagCsatReasonInBackground(chatId))
+      .catch(() => {});
+  }
+
   const finalAgentName = effectiveAgentName;
   console.log(`[scoring-engine] Scored chat ${chatId} → IQS ${isJunk ? 'NIL' : `${primaryPass.iqs_score}%`} type=${timing.conversationType}`);
 

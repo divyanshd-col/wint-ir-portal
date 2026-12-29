@@ -18,6 +18,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'thresholds', label: 'Quality Thresholds', group: 'Quality', only: 'cx', keywords: 'dispute owner pass fail score' },
   { id: 'rubric', label: 'Scoring Rubric', group: 'Quality', only: 'cx', keywords: 'email parameters weights' },
   { id: 'csat-bifurcation', label: 'CSAT Bifurcation', group: 'Quality', only: 'cx', keywords: 'disposition rating' },
+  { id: 'csat-review', label: 'CSAT Review', group: 'Quality', only: 'cx', wide: true, keywords: 'ai explanation categories bad could be better reason' },
   { id: 'chatbot', label: 'Chatbot Prompts', group: 'Chatbot', only: 'cx', wide: true, keywords: 'assistant router triage extractor' },
   { id: 'kb', label: 'Knowledge Base', group: 'Chatbot', shared: true, keywords: 'google docs documents refresh cache' },
   { id: 'users', label: 'Users & Permissions', group: 'People', only: 'cx', wide: true, keywords: 'roles permissions skills teams agents tl qa' },
