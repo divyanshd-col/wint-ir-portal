@@ -418,11 +418,12 @@ export async function executeScoring(
     bifurcatedCsatLabel: bifurcationInfo.bifurcatedCsatLabel,
   });
 
-  // Fire-and-forget AI CSAT explanation if this chat already has a Bad / Could Be Better rating
+  // Await AI CSAT explanation if this chat already has a Bad / Could Be Better rating so serverless runtimes don't drop it early
   if (conv.csat_label === 'bad' || conv.csat_label === 'could_be_better' || conv.csat_score === 1 || conv.csat_score === 3) {
-    import('@/lib/csat-reason-ai')
-      .then(m => m.maybeTagCsatReasonInBackground(chatId))
-      .catch(() => {});
+    try {
+      const { maybeTagCsatReasonInBackground } = await import('@/lib/csat-reason-ai');
+      await maybeTagCsatReasonInBackground(chatId);
+    } catch {}
   }
 
   const finalAgentName = effectiveAgentName;
