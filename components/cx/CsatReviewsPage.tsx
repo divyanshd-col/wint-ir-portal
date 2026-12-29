@@ -9,6 +9,7 @@ import {
   CSAT_REASON_CATEGORIES,
   CSAT_SIDE_LABELS,
   formatCsatLabel,
+  type CsatReasonCategoryDef,
   type CsatReasonSide,
 } from '@/lib/csat-reason';
 
@@ -104,6 +105,7 @@ export default function CsatReviewsPage({ isAdmin }: { isAdmin: boolean }) {
   const [requests, setRequests] = useState<CsatReviewRow[]>([]);
   const [tlStats, setTlStats] = useState<TlStat[]>([]);
   const [categories, setCategories] = useState<CategoryCount[]>([]);
+  const [activeCategories, setActiveCategories] = useState<readonly CsatReasonCategoryDef[]>(CSAT_REASON_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -175,6 +177,17 @@ export default function CsatReviewsPage({ isAdmin }: { isAdmin: boolean }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    fetch('/api/cx/csat-reviews/settings')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => {
+        if (d?.ok && Array.isArray(d.categories) && d.categories.length > 0) {
+          setActiveCategories(d.categories);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Real-time background refresh for comment counts & new requests
   useEffect(() => {
@@ -729,7 +742,7 @@ export default function CsatReviewsPage({ isAdmin }: { isAdmin: boolean }) {
                 style={{ fontSize: 13, padding: '8px 10px', width: '100%' }}
               >
                 <option value="">Keep current category</option>
-                {CSAT_REASON_CATEGORIES.map(c => (
+                {activeCategories.map(c => (
                   <option key={c.id} value={c.label}>{c.label}</option>
                 ))}
               </select>

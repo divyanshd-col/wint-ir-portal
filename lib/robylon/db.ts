@@ -413,6 +413,13 @@ export async function updateConversationCsat(
      WHERE id = $5`,
     [csatScore, csatLabel, bifurcation, bifurcatedLabel, chatId],
   );
+
+  // Fire-and-forget AI CSAT explanation for Bad / Could Be Better chats (respects Admin Settings toggle & live categories)
+  if (csatScore === 1 || csatScore === 3 || csatLabel === 'bad' || csatLabel === 'could_be_better') {
+    import('@/lib/csat-reason-ai')
+      .then(m => m.maybeTagCsatReasonInBackground(chatId))
+      .catch(() => {});
+  }
 }
 
 export async function updateConversationTags(

@@ -7,6 +7,7 @@ import {
   CSAT_SIDE_LABELS,
   formatCsatLabel,
   isBadOrCbbCsat,
+  type CsatReasonCategoryDef,
   type CsatReasonSide,
 } from '@/lib/csat-reason';
 
@@ -74,6 +75,7 @@ export default function CsatReasonPanel({
 
   const [conv, setConv] = useState<CsatConversationInfo | null>(null);
   const [requests, setRequests] = useState<CsatReviewRequest[]>([]);
+  const [categories, setCategories] = useState<readonly CsatReasonCategoryDef[]>(CSAT_REASON_CATEGORIES);
   const [loaded, setLoaded] = useState(false);
 
   const [expanded, setExpanded] = useState(false);
@@ -89,7 +91,16 @@ export default function CsatReasonPanel({
   const load = useCallback(async () => {
     if (!chatId || !canView) return;
     try {
-      const res = await fetch(`/api/cx/csat-reviews?chatId=${encodeURIComponent(chatId)}`);
+      const [res, settingsRes] = await Promise.all([
+        fetch(`/api/cx/csat-reviews?chatId=${encodeURIComponent(chatId)}`),
+        fetch('/api/cx/csat-reviews/settings'),
+      ]);
+      if (settingsRes.ok) {
+        const sData = await settingsRes.json().catch(() => null);
+        if (sData?.ok && Array.isArray(sData.categories) && sData.categories.length > 0) {
+          setCategories(sData.categories);
+        }
+      }
       if (!res.ok) return;
       const data = await res.json();
       if (data.ok) {
@@ -384,17 +395,17 @@ export default function CsatReasonPanel({
               >
                 <option value="">Select category…</option>
                 <optgroup label="Our Side">
-                  {CSAT_REASON_CATEGORIES.filter(c => c.side === 'our_side').map(c => (
+                  {categories.filter(c => c.side === 'our_side').map(c => (
                     <option key={c.id} value={c.label}>{c.label}</option>
                   ))}
                 </optgroup>
                 <optgroup label="Outside Agent's Control">
-                  {CSAT_REASON_CATEGORIES.filter(c => c.side === 'outside_control').map(c => (
+                  {categories.filter(c => c.side === 'outside_control').map(c => (
                     <option key={c.id} value={c.label}>{c.label}</option>
                   ))}
                 </optgroup>
                 <optgroup label="Fallback">
-                  {CSAT_REASON_CATEGORIES.filter(c => c.side === 'other').map(c => (
+                  {categories.filter(c => c.side === 'other').map(c => (
                     <option key={c.id} value={c.label}>{c.label}</option>
                   ))}
                 </optgroup>

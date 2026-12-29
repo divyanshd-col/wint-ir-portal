@@ -17,6 +17,7 @@ import QualityThresholdsSection from './settings/QualityThresholdsSection';
 import PcgEmailInboxSection from './settings/PcgEmailInboxSection';
 import ScoringRubricSection from './settings/ScoringRubricSection';
 import CsatBifurcationSection from './settings/CsatBifurcationSection';
+import CsatReviewSection from './settings/CsatReviewSection';
 import PromptsSection from './settings/PromptsSection';
 import ChangeHistorySection from './settings/ChangeHistorySection';
 
@@ -82,6 +83,7 @@ const SECTION_ICON_PATHS: Record<string, React.ReactNode> = {
   thresholds:   <><line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" /><line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" /><line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" /><line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" /></>,
   rubric:       <><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /><rect x="8" y="2" width="8" height="4" rx="1" /><path d="M9 14l2 2 4-4" /></>,
   'csat-bifurcation': <><path d="M16 3h5v5" /><path d="M8 21H3v-5" /><path d="M21 3l-7.5 7.5" /><path d="M3 21l7.5-7.5" /></>,
+  'csat-review': <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M9 10h6M9 14h3" /></>,
   history:      <><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></>,
   security:     <><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></>,
 };
@@ -183,6 +185,7 @@ export default function SettingsClient({ config, isAdmin = false, isSuperAdmin =
           {pane('thresholds', <QualityThresholdsSection initial={config.qualityThresholds ?? DEFAULT_QUALITY_THRESHOLDS} initialDisputeOwner={config.disputeOwner ?? 'qa'} onSaved={showToast} />)}
           {config.emailParameters && pane('rubric', <ScoringRubricSection initial={config.emailParameters} onSaved={showToast} />)}
           {pane('csat-bifurcation', <CsatBifurcationSection initial={config.csatBifurcationMap ?? []} onSaved={showToast} />)}
+          {pane('csat-review', <CsatReviewSection onSaved={showToast} />)}
           {pane('integrations', <IntegrationsSection config={config} onSaved={showToast} />)}
           {pane('pcg-email', <PcgEmailInboxSection initial={config.pcgEmailInboxes ?? []} onSaved={showToast} />)}
           {pane('history', <ChangeHistorySection workspace={activeDomain} active={activeId === 'history'} />)}

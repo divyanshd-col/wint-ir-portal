@@ -2,8 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/auth';
 import { query } from '@/lib/cx/db';
-import { ensureCsatReasonSchema, type CsatReviewRequestRow } from '@/lib/csat-reason-db';
-import { normalizeCsatCategory } from '@/lib/csat-reason';
+import {
+  ensureCsatReasonSchema,
+  getActiveCsatCategories,
+  type CsatReviewRequestRow,
+} from '@/lib/csat-reason-db';
+import type { CsatReasonCategoryDef } from '@/lib/csat-reason';
+
+function resolveCategory(
+  input: string,
+  categories: readonly CsatReasonCategoryDef[]
+): CsatReasonCategoryDef | null {
+  const norm = input.trim().toLowerCase();
+  if (!norm) return null;
+  return (
+    categories.find(c => c.label.toLowerCase() === norm || c.id.toLowerCase() === norm) || null
+  );
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -207,12 +222,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Please add a short reason/comment before submitting.' }, { status: 400 });
   }
 
-  const normalizedReqCat = requestedCategoryRaw
-    ? normalizeCsatCategory(requestedCategoryRaw).label
+  const activeCategories = await getActiveCsatCategories();
+  const matchedReqCat = requestedCategoryRaw
+    ? resolveCategory(requestedCategoryRaw, activeCategories)
     : null;
+  const normalizedReqCat = matchedReqCat ? matchedReqCat.label : null;
 
   if ((requestType === 'category' || requestType === 'both') && !normalizedReqCat) {
-    return NextResponse.json({ error: 'Please select a category.' }, { status: 400 });
+    return NextResponse.json({ error: 'Please select a valid category.' }, { status: 400 });
   }
 
   const [convRows, existingPending] = await Promise.all([
@@ -407,8 +424,17 @@ export async function PATCH(req: NextRequest) {
     const updateRating = existing.request_type === 'rating' || existing.request_type === 'both';
     const updateCategory = existing.request_type === 'category' || existing.request_type === 'both' || Boolean(finalCategoryRaw);
 
-    const catObj = updateCategory && (finalCategoryRaw || existing.requested_category)
-      ? normalizeCsatCategory(finalCategoryRaw || existing.requested_category)
+    const activeCategories = updateCategory ? await getActiveCsatCategories() : [];
+    const targetCatInput = finalCategoryRaw || existing.requested_category || '';
+    const catObj = updateCategory && targetCatInput
+      ? resolveCategory(targetCatInput, activeCategories) || {
+          id: 'custom',
+          label: targetCatInput,
+          side: (existing.ai_side === 'our_side' || existing.ai_side === 'outside_control'
+            ? existing.ai_side
+            : 'other') as CsatReasonCategoryDef['side'],
+          description: '',
+        }
       : null;
 
     if (updateRating && catObj) {
