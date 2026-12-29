@@ -8,6 +8,7 @@ import {
   DEFAULT_EMAIL_PARAMETERS,
   calculateEmailIQS,
   normalizeParamScoreValue,
+  missingEmailParameters,
   buildEmailEvaluationPrompt,
 } from '../lib/email/context-builder';
 
@@ -53,6 +54,12 @@ assert(normalizeParamScoreValue('no') === 'no', 'normalize no');
 assert(normalizeParamScoreValue('fail') === 'no', 'normalize fail -> no');
 assert(normalizeParamScoreValue('na') === 'na', 'normalize na');
 assert(normalizeParamScoreValue('n/a') === 'na', 'normalize n/a -> na');
+assert(normalizeParamScoreValue(undefined) === null, 'missing value stays unscored, not yes (#517)');
+assert(normalizeParamScoreValue('garbage') === null, 'unknown value stays unscored, not yes (#517)');
+
+// 2b. Blank AI output is detected, so it is retried instead of saved as IQS 0 (#517)
+assert(missingEmailParameters({}).length === 7, 'empty parameter_scores: all 7 missing');
+assert(missingEmailParameters(undefined).length === 7, 'no parameter_scores: all 7 missing');
 
 // 3. IQS Calculation Tests
 const allYes: Record<string, any> = {
@@ -65,6 +72,13 @@ const allYes: Record<string, any> = {
   opening_and_closing: 'yes',
 };
 assert(calculateEmailIQS(allYes) === 100, `All Yes should produce IQS 100, got ${calculateEmailIQS(allYes)}`);
+assert(missingEmailParameters(allYes).length === 0, 'fully scored: nothing missing');
+assert(missingEmailParameters({ ...allYes, empathy: 'na' }).length === 0, 'N/A counts as a verdict');
+assert(missingEmailParameters({ ...allYes, empathy: undefined }).join() === 'empathy', 'one blank parameter is reported');
+
+// Bold and italics are optional in Sentences (#489)
+const sentences = DEFAULT_EMAIL_PARAMETERS.find(p => p.key === 'sentences_simple_to_understand')!;
+assert(!/lacks emphasis|key details emphasized|formatted with emphasis/i.test(sentences.instructions + sentences.description + JSON.stringify(sentences.scoringGuide)), 'Sentences never requires bold or italics (#489)');
 
 const allHalf: Record<string, any> = {
   issue_resolution: 'half',
