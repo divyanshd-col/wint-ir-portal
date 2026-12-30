@@ -44,6 +44,8 @@ export interface SafeConfig {
   cxDashboardEnabled?: boolean;
   hasSlackToken?: boolean;
   qualityAlertSheetUrl?: string;
+  /** CX workspace only. */
+  botFlagChannel?: string;
   hasPyannoteKey?: boolean;
   qualityThresholds?: QualityThresholds;
   disputeOwner?: 'qa' | 'tl';

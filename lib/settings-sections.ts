@@ -22,7 +22,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'kb', label: 'Knowledge Base', group: 'Chatbot', shared: true, keywords: 'google docs documents refresh cache' },
   { id: 'users', label: 'Users & Permissions', group: 'People', only: 'cx', wide: true, keywords: 'roles permissions skills teams agents tl qa' },
   { id: 'pcg-users', label: 'Users & Permissions', group: 'People', only: 'pcg', wide: true, keywords: 'roles permissions teams agents rm tl' },
-  { id: 'integrations', label: 'Integrations', group: 'Connections', shared: true, keywords: 'slack pyannote quality alert sheet' },
+  { id: 'integrations', label: 'Integrations', group: 'Connections', shared: true, keywords: 'slack pyannote quality alert sheet bot flag channel' },
   { id: 'pcg-email', label: 'Email Inbox', group: 'Connections', only: 'pcg', keywords: 'mailbox' },
   { id: 'tokens', label: 'Token Usage', group: 'pinned', shared: true, keywords: 'cost spend' },
   { id: 'history', label: 'Change History', group: 'pinned', keywords: 'audit changes restore' },

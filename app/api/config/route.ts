@@ -12,6 +12,7 @@ import { LOCKED_OUTPUT_DEFAULTS } from '@/lib/prompt-defaults';
 import { diffTrackedSettings } from '@/lib/settings-history-keys';
 import { recordSettingChanges } from '@/lib/settings-history';
 import { parseEmailRubric } from '@/lib/email/context-builder';
+import { saveBotFlagChannel } from '@/lib/quality-alert';
 
 async function getAdminSession() {
   const session = await getServerSession(authOptions);
@@ -65,7 +66,7 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: 'The output format section is locked and cannot be changed. Edit only the instructions above it.' }, { status: 400 });
     }
   }
-  if ((body.qualityThresholds !== undefined || body.emailRubric !== undefined || body.disputeOwner !== undefined) && !workspaceAccess(adminSession.user).cx) {
+  if ((body.qualityThresholds !== undefined || body.emailRubric !== undefined || body.disputeOwner !== undefined || body.botFlagChannel !== undefined) && !workspaceAccess(adminSession.user).cx) {
     return NextResponse.json({ error: 'Not allowed to edit CX settings' }, { status: 403 });
   }
 
@@ -131,6 +132,17 @@ export async function PATCH(req: NextRequest) {
     } catch (err) {
       console.error('[config] could not record settings history:', err instanceof Error ? err.message : err);
       return NextResponse.json({ error: 'Could not record the change history, so nothing was saved. Please try again.' }, { status: 500 });
+    }
+  }
+
+  // Settings → Integrations → Slack alerts: stored in app_config (Postgres), not in the Redis config.
+  if (body.botFlagChannel !== undefined) {
+    try {
+      const r = await saveBotFlagChannel(String(body.botFlagChannel).trim(), adminSession.user?.email || adminSession.user?.name || 'unknown');
+      if (!r.ok) return NextResponse.json({ error: r.error }, { status: 400 });
+    } catch (err) {
+      console.error('[config] could not save the bot flag channel:', err instanceof Error ? err.message : err);
+      return NextResponse.json({ error: 'Could not save the channel. Please try again.' }, { status: 500 });
     }
   }
 

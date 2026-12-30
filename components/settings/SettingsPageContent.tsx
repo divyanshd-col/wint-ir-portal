@@ -16,6 +16,7 @@ import { pcgInboxesOf } from '@/lib/email/inbox';
 import { visiblePromptFields } from '@/lib/prompt-overrides';
 import { PROMPT_DEFAULTS } from '@/lib/prompt-defaults';
 import { getCsatBifurcationList } from '@/lib/csat-bifurcation';
+import { getBotFlagChannel } from '@/lib/quality-alert';
 
 /** The whole Settings screen, as a server component: used by the full page (/settings) and by the popup (@modal/(.)settings). */
 export default async function SettingsPageContent({ inModal = false }: { inModal?: boolean }) {
@@ -75,6 +76,7 @@ export default async function SettingsPageContent({ inModal = false }: { inModal
       disputeOwner: (config.disputeOwner === 'tl' ? 'tl' : 'qa') as 'qa' | 'tl',
       emailParameters: resolveEmailParameters(config.emailRubric),
       csatBifurcationMap: getCsatBifurcationList(config),
+      ...(isAdmin && { botFlagChannel: await getBotFlagChannel() }),
     }),
     prompts,
     readOnlyPrompts,
