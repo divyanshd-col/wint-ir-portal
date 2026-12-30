@@ -7,6 +7,7 @@
  * Call-interaction chats are flagged separately and skipped from scoring.
  */
 
+import { getAppConfig, setAppConfig } from './app-config';
 import { sendSlackMessage, postSlackMessage } from './slack';
 import { storeHasQualityAlert, storeMarkQualityAlert, storeHasBotQualityAlert, storeMarkBotQualityAlert, storeClaimSlotAlert, storeReleaseSlotAlert } from './store';
 import { appendQualityAlertToSheet } from './quality-sheet';
@@ -659,8 +660,26 @@ async function botFlagTarget(): Promise<{ token: string; channel: string }> {
       token = config.slackUserToken || '';
     } catch {}
   }
-  const channel = process.env.BOT_FAIL_SLACK_CHANNEL || process.env.BOT_SLACK_CHANNEL || 'C0BRE1U3X62';
-  return { token, channel };
+  return { token, channel: await getBotFlagChannel() };
+}
+
+export async function getBotFlagChannel(): Promise<string> {
+  return (await getAppConfig('BOT_FAIL_SLACK_CHANNEL')) || process.env.BOT_SLACK_CHANNEL || 'C0BRE1U3X62';
+}
+
+/** Settings → Integrations. Posts to the new channel before saving: a failed alert is never re-sent, so a channel the bot cannot reach is refused. */
+export async function saveBotFlagChannel(channel: string, updatedBy: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!/^[CG][A-Z0-9]{8,}$/.test(channel)) return { ok: false, error: 'Enter a Slack channel ID, such as C0123ABCDEF' };
+  const { token } = await botFlagTarget();
+  if (!token) return { ok: false, error: 'No Slack bot token is set on this server' };
+  const post = await postSlackMessage(channel, 'Bot flag alerts will be posted in this channel.', token, undefined, BOT_FLAG_IDENTITY);
+  if (!post.ok) {
+    return { ok: false, error: ['not_in_channel', 'channel_not_found'].includes(post.error || '')
+      ? 'The bot cannot post there. Check the ID and invite the bot-flag app to the channel.'
+      : `Slack refused the test message (${post.error || 'unknown error'}), so nothing was saved.` };
+  }
+  await setAppConfig('BOT_FAIL_SLACK_CHANNEL', channel, updatedBy);
+  return { ok: true };
 }
 
 function botFlagChatLink(chatId: string): string {
