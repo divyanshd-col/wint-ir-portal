@@ -413,6 +413,14 @@ export async function updateConversationCsat(
      WHERE id = $5`,
     [csatScore, csatLabel, bifurcation, bifurcatedLabel, chatId],
   );
+
+  // Await AI CSAT explanation for Bad / Could Be Better chats so serverless runtimes don't drop it early
+  if (csatScore === 1 || csatScore === 3 || csatLabel === 'bad' || csatLabel === 'could_be_better') {
+    try {
+      const { maybeTagCsatReasonInBackground } = await import('@/lib/csat-reason-ai');
+      await maybeTagCsatReasonInBackground(chatId);
+    } catch {}
+  }
 }
 
 export async function updateConversationTags(

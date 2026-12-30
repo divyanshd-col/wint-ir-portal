@@ -41,10 +41,11 @@ For EVERY parameter without exception, you MUST provide a detailed, context-spec
 - Criteria:
   * RM opens warmly and respectfully, addressing the client as Sir or Ma'am.
   * Identifies self and Wint Wealth (or Wint Wealth PCG) clearly in the opening few seconds.
-  * Explicitly checks client availability to talk before starting the agenda ("Is this a good time to speak?", "Do you have 2 minutes?").
+  * For OUTGOING calls only: Explicitly checks client availability to talk before starting the agenda ("Is this a good time to speak?", "Do you have 2 minutes?").
+  * For INCOMING calls (when Call Direction is INCOMING / client initiated the call): Checking availability ("Is this a good time to speak?") is NOT required — do NOT penalize the RM for omitting it.
 - Explanation Standard:
-  * Yes: State exact Turn X [RM], detailing the respectful salutation (Sir/Ma'am), brand identification (Wint Wealth), and the exact availability question asked before starting the agenda.
-  * No: State exact Turn X [RM] and pinpoint what was missing — e.g. skipped checking availability and jumped straight into the pitch, omitted Wint Wealth brand, or lacked respectful greeting.
+  * Yes: State exact Turn X [RM], detailing the respectful salutation (Sir/Ma'am), brand identification (Wint Wealth), and (for outgoing calls) the exact availability question asked before starting the agenda.
+  * No: State exact Turn X [RM] and pinpoint what was missing — e.g. on an outgoing call, skipped checking availability and jumped straight into the pitch, or omitted Wint Wealth brand / respectful greeting.
   * NA: Explain why opening was not applicable (e.g. client called in and launched immediately into agenda, or immediate reconnection within minutes of a dropped call).
 
 ### 2. Call Closing (Weight: 5%) — key: CallClosing

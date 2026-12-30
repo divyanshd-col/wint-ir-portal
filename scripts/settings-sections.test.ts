@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { settingsSections, type SettingsViewer } from '../lib/settings-sections';
 
 const ids = (v: Partial<SettingsViewer>) => settingsSections({ isAdmin: true, isSuperAdmin: false, platformDomain: 'cx', activeDomain: 'cx', ...v }).map(s => s.id).sort();
-const CX = ['chatbot', 'csat-bifurcation', 'general', 'history', 'integrations', 'kb', 'prompt', 'rubric', 'security', 'thresholds', 'tokens', 'users'];
+const CX = ['chatbot', 'csat-bifurcation', 'csat-review', 'general', 'history', 'integrations', 'kb', 'prompt', 'rubric', 'security', 'thresholds', 'tokens', 'users'];
 const PCG = ['general', 'history', 'integrations', 'kb', 'pcg-email', 'pcg-users', 'prompt', 'security', 'tokens'];
 
 test('settings sections: each workspace shows only its own', () => {

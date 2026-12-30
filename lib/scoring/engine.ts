@@ -418,6 +418,14 @@ export async function executeScoring(
     bifurcatedCsatLabel: bifurcationInfo.bifurcatedCsatLabel,
   });
 
+  // Await AI CSAT explanation if this chat already has a Bad / Could Be Better rating so serverless runtimes don't drop it early
+  if (conv.csat_label === 'bad' || conv.csat_label === 'could_be_better' || conv.csat_score === 1 || conv.csat_score === 3) {
+    try {
+      const { maybeTagCsatReasonInBackground } = await import('@/lib/csat-reason-ai');
+      await maybeTagCsatReasonInBackground(chatId);
+    } catch {}
+  }
+
   const finalAgentName = effectiveAgentName;
   console.log(`[scoring-engine] Scored chat ${chatId} → IQS ${isJunk ? 'NIL' : `${primaryPass.iqs_score}%`} type=${timing.conversationType}`);
 
