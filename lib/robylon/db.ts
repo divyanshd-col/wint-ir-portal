@@ -1,4 +1,5 @@
 import { chatSearchSql } from '@/lib/chat-search';
+import { redactTokensReplacer } from '../mask-secrets';
 import { callSearchTerms } from '../call-search';
 import { callComplianceFailedSql, chatComplianceFailedSql } from '@/lib/cx/compliance';
 import { query } from '@/lib/cx/db';
@@ -368,14 +369,14 @@ export async function upsertConversation(data: {
     data.conversationType ?? null,
     data.startedAt ?? null,
     data.closedAt ?? null,
-    data.transcript ? JSON.stringify(data.transcript) : null,
+    data.transcript ? JSON.stringify(data.transcript, redactTokensReplacer) : null,
     data.tags ? JSON.stringify(data.tags) : null,
     data.frtSeconds ?? null,
     data.botToTeamSeconds ?? null,
     data.resolutionSeconds ?? null,
     data.csatBifurcation ?? null,
     data.bifurcatedCsatLabel ?? null,
-    data.rawPayload ? JSON.stringify(data.rawPayload) : null,
+    data.rawPayload ? JSON.stringify(data.rawPayload, redactTokensReplacer) : null,
     data.webhookTrigger ?? null,
   ]);
 }

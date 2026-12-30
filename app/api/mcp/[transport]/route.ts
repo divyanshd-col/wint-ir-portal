@@ -6,6 +6,7 @@ import { executeReadOnlyQuery, writeAuditLog, isReadQuery } from '@/lib/analytic
 import { verifyAccessToken, OAUTH_SCOPE } from '@/lib/mcp/oauth';
 import { verifyToken as verifyStaticToken } from '@/lib/mcp/tokens';
 import { readTranscripts } from '@/lib/analytics/transcript-reader';
+import { maskText, maskReplacer } from '@/lib/mask-secrets';
 
 // pg needs a TCP socket → Node runtime, not Edge. maxDuration mirrors the
 // analytics functions (30s query timeout + headroom).
@@ -58,12 +59,12 @@ function maskPhonesInText(text: string): string {
   });
 }
 
-// PII redaction hook for transcript message content. Currently phone-only, to
-// keep the connector's "phone numbers stay masked" guarantee. Broader free-text
+// Redaction hook for transcript message content: secrets first, so the phone
+// pass cannot split a token, then phones. Broader free-text
 // PII redaction (emails, PANs, account numbers, names) is a pending product
 // decision — extend this one function when that's decided.
 function redactTranscriptText(text: string): string {
-  return maskPhonesInText(text);
+  return maskPhonesInText(maskText(text));
 }
 
 // ── MCP server ─────────────────────────────────────────────────────────────────
@@ -111,13 +112,13 @@ const handler = createMcpHandler(
 
           return {
             content: [
-              { type: 'text' as const, text: JSON.stringify({ rowCount, rows }, null, 2) },
+              { type: 'text' as const, text: JSON.stringify({ rowCount, rows }, maskReplacer, 2) },
             ],
           };
         } catch (err: unknown) {
           const message = err instanceof Error ? err.message : String(err);
           return {
-            content: [{ type: 'text' as const, text: `Query error: ${message}` }],
+            content: [{ type: 'text' as const, text: maskText(`Query error: ${message}`) }],
             isError: true,
           };
         }
