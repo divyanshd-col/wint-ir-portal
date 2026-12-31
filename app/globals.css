@@ -758,7 +758,7 @@ tr[style*="--accent-weak"] > td:first-child { box-shadow: inset 3px 0 0 var(--ac
 .roster-month-c .more { font-size: 11px; color: var(--qa-text-3); padding-left: 2px; }
 
 /* ── Workspace switcher (sidebar top): a pill, opening a card of pills with a tick on the current one ── */
-.ws-root { min-width: 0; }
+.ws-root { position: relative; min-width: 0; }
 .ws-tile { flex-shrink: 0; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
 .ws-trigger { display: flex; align-items: center; gap: 8px; max-width: 100%; height: 36px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--qa-text); font-size: 14px; font-weight: 600; letter-spacing: -.01em; cursor: pointer; }
 .ws-trigger .ws-tile { width: 24px; height: 24px; border-radius: 6px; }

@@ -1,0 +1,48 @@
+/* The New Year greeting. The night layer is cut open by NewYear.tsx (clip-path); everything else here only fades or slides. */
+.ny { --w: min(440px, 64vw); --qa-text: #e8e8ea; zoom: calc(1 / var(--ui-zoom)); /* its sizes are screen sizes */ position: fixed; inset: 0; z-index: 1100; outline: none; color: #f4f5f8; }
+.ny canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ny-night {
+  position: absolute; inset: 0; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background:
+    radial-gradient(1px 1px at 12% 18%, #fff, transparent), radial-gradient(1.5px 1.5px at 27% 9%, #cfe0ff, transparent),
+    radial-gradient(1px 1px at 41% 24%, #fff, transparent), radial-gradient(1px 1px at 58% 12%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 73% 21%, #cfe0ff, transparent), radial-gradient(1px 1px at 88% 8%, #fff, transparent),
+    radial-gradient(1px 1px at 7% 47%, #fff, transparent), radial-gradient(1px 1px at 93% 39%, #fff, transparent),
+    radial-gradient(1px 1px at 19% 66%, #9fb4e0, transparent), radial-gradient(1px 1px at 81% 61%, #9fb4e0, transparent),
+    radial-gradient(max(300px, 34vw) 190px at 50% 50%, rgb(6 10 28 / .8), transparent), /* keeps the page from showing through behind the words */
+    linear-gradient(rgb(5 8 20 / .78), rgb(10 18 48 / .8) 60%, rgb(26 38 80 / .72));
+  animation: enter-fade .6s ease-out;
+}
+.ny-logo { position: relative; width: var(--w); aspect-ratio: 480 / 113; }
+.ny-logo .wint-logo { width: 100%; }
+/* From the left edge of the screen to where the logo's own line starts: x 38, y 124 in its 480-wide drawing. The dash slips out of
+   sight at the right end while that line grows out of the same point, so the two read as one. */
+.ny-line { position: absolute; right: calc(var(--w) * .921); width: calc(50vw - var(--w) * .421); top: calc(var(--w) * .2542); height: calc(var(--w) * .0083); overflow: hidden; }
+.ny-line::before { content: ""; position: absolute; inset-block: 0; left: -45%; width: 45%; background: linear-gradient(90deg, transparent, rgb(0 161 68) 40%); animation: ny-line .9s .35s linear both; }
+@keyframes ny-line { to { left: 100%; } }
+.ny-words { min-height: 8.5rem; padding: 2.75rem 1.5rem 0; }
+.ny-words h2 { font-size: clamp(1.75rem, 4.4vw, 3rem); font-weight: 600; letter-spacing: -.02em; line-height: 1.1; animation: enter-rise .7s cubic-bezier(.16, 1, .3, 1) backwards; }
+.ny-words p { margin-top: .875rem; text-wrap: balance; font-size: clamp(1rem, 1.6vw, 1.25rem); color: #b9c3dd; animation: enter-rise .7s .25s cubic-bezier(.16, 1, .3, 1) backwards; }
+.ny-skip { position: absolute; right: 1.5rem; bottom: 1.5rem; padding: .5rem 1rem; border-radius: 8px; font-size: 13px; color: #b9c3dd; }
+.ny-skip:hover, .ny-skip:focus-visible { background: rgb(255 255 255 / .1); color: #fff; }
+.ny-skip:focus-visible { outline: 2px solid #4cc287; }
+/* The tear (startTear in NewYear.tsx): the picture of the dark page lies over the live light one, the lightning over both. */
+.ny-tear .ny canvas { view-transition-name: ny-glow; }
+.ny-tear::view-transition { pointer-events: none; }
+.ny-tear::view-transition-group(*), .ny-tear::view-transition-old(*), .ny-tear::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+.ny-tear::view-transition-old(root) { z-index: 1; }
+.ny-tear::view-transition-old(ny-glow) { display: none; }
+@media (prefers-reduced-motion: reduce) { .ny-line { display: none; } }
+
+/* The logo that plays the greeting again (NewYearLogo in NewYear.tsx). */
+.ny-star { position: absolute; left: 8px; top: 6px; width: 24px; height: 24px; padding: 0; border: 0; background: none; border-radius: 6px; cursor: pointer; animation: ny-pulse 4s ease-out infinite; }
+.ny-star::before, .ny-star::after {
+  content: ""; position: absolute; width: 9px; height: 9px; background: #f2b233; scale: 0; animation: ny-twinkle 4s ease-in-out infinite;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.ny-star::before { top: -5px; right: -5px; }
+.ny-star::after { bottom: -4px; left: -4px; width: 7px; height: 7px; animation-delay: .35s; }
+.ny-star:is(:hover, :focus-visible), .ny-star:is(:hover, :focus-visible)::before, .ny-star:is(:hover, :focus-visible)::after { animation-duration: 1.2s; }
+.ny-star:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@keyframes ny-pulse { 0% { box-shadow: 0 0 0 0 rgb(0 161 68 / .5); } 30%, 100% { box-shadow: 0 0 0 7px rgb(0 161 68 / 0); } }
+@keyframes ny-twinkle { 0%, 40%, 100% { scale: 0; rotate: 0deg; } 18% { scale: 1; rotate: 45deg; } }

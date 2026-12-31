@@ -7,6 +7,9 @@ import './topbar.css';
 import './dark-theme.css';
 import Providers from '@/components/Providers';
 import TopBar from '@/components/shell/TopBar';
+import NewYear from '@/components/new-year/NewYear';
+import { todayIST } from '@/lib/ist';
+import { inNewYear } from '@/lib/new-year';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 
@@ -44,9 +47,11 @@ export default async function RootLayout({ children, modal }: { children: React.
       </head>
       <body className={`${inter.variable} font-sans antialiased`} suppressHydrationWarning>
         <Providers session={session}>
-          <TopBar />
-          {children}
-          {modal}
+          <NewYear due={inNewYear(todayIST())}>
+            <TopBar />
+            {children}
+            {modal}
+          </NewYear>
         </Providers>
       </body>
     </html>
