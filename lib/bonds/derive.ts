@@ -12,6 +12,7 @@ export const FLAG_TEXT: Record<string, string> = {
   tenure_not_positive: 'Tenure is zero or negative',
   ytm_jump: `Yield moved more than ${YTM_JUMP_PP} pp since last run`,
   no_isin: 'No public ISIN',
+  carried: 'Not returned this run (site answered short); last value shown',
 };
 
 /** Flags are shown next to a row and never cause it to be dropped. */
@@ -84,6 +85,18 @@ export function toCsv(headers: string[], rows: (string | number | boolean | null
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return [headers, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
+}
+
+/**
+ * Rows from the last good run that a short run did not return, to keep with their last values (flag `carried`), so a
+ * live bond is not shown as gone because one server answered short. A row already carried once is not carried again:
+ * missing from two short runs in a row, it drops out. Pure, so it is unit-tested.
+ */
+export function carryForward(current: BondRow[], previous: BondRow[]): BondRow[] {
+  const have = new Set(current.map(rowKey));
+  return previous
+    .filter((p) => !have.has(rowKey(p)) && !p.flags.includes('carried'))
+    .map((p) => ({ ...p, flags: ['carried'] }));
 }
 
 /** "a,b" → set of known platform ids. */
