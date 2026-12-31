@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { usePathname } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { brandName } from '@/lib/nav';
+import { NewYearLogo } from '@/components/new-year/NewYear';
 
 type Domain = 'cx' | 'pcg';
 
@@ -60,6 +61,7 @@ export default function WorkspaceSwitcher() {
         <WorkspaceIcon domain={activeDomain} />
         <span className="ws-trigger-name">{brand}</span>
       </span>
+      <NewYearLogo />
     </div>
   );
 
@@ -102,6 +104,7 @@ export default function WorkspaceSwitcher() {
           <svg className="ws-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 6l4 4 4-4" /></svg>
         )}
       </button>
+      <NewYearLogo />
 
       {open && createPortal(
         <div ref={menuRef} className="ws-menu" role="menu" aria-label="Switch workspace" style={{ top: pos.top, left: pos.left }}>
